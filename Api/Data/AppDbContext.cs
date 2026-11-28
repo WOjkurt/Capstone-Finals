@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<StudyLoadChange> StudyLoadChanges { get; set; }
     public DbSet<SchoolSettings> SchoolSettings { get; set; }
     public DbSet<EnrollmentHold> EnrollmentHolds { get; set; }
+    public DbSet<DocumentRequest> DocumentRequests { get; set; }
     public DbSet<Api.Domain.Audit.ActivityLog> ActivityLogs { get; set; }
 
     // IdentityAccess
@@ -436,6 +437,20 @@ public class AppDbContext : DbContext
             entity.HasOne(h => h.User)
                 .WithMany()
                 .HasForeignKey(h => h.UserID)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<DocumentRequest>(entity =>
+        {
+            // The office's two questions: everything ever released to one student, and what is
+            // still outstanding. ReleasedAt leads the second index so the open ones sit together.
+            entity.HasIndex(d => new { d.StudentUserID, d.RecordedAt }).HasDatabaseName("IX_DocumentRequests_StudentUserID_RecordedAt");
+            entity.HasIndex(d => new { d.ReleasedAt, d.RecordedAt }).HasDatabaseName("IX_DocumentRequests_ReleasedAt_RecordedAt");
+            entity.Ignore(d => d.IsReleased);
+
+            entity.HasOne(d => d.Student)
+                .WithMany()
+                .HasForeignKey(d => d.StudentUserID)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

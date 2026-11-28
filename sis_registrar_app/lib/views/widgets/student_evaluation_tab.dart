@@ -2,6 +2,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../../injection.dart';
+import '../../models/document_models.dart';
+import '../../repositories/document_repository.dart';
 import '../../models/record_models.dart';
 import '../../repositories/student_record_repository.dart';
 import '../../theme/app_theme.dart';
@@ -67,6 +69,7 @@ class _StudentEvaluationTabState extends State<StudentEvaluationTab> {
         logo: await loadSchoolLogo(),
       );
       await printPdf(bytes, 'Evaluation_${name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf');
+      await getIt<DocumentRepository>().recordPrinted(widget.userId, documentKind: DocumentKinds.evaluationChecklist);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

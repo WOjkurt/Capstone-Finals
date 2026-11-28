@@ -9,7 +9,7 @@ import 'study_load_pdf.dart' show pdfSafe;
 import 'transcript_pdf.dart' show kSchoolAddress;
 import 'numbers.dart';
 
-enum CertificateKind { enrollment, grades }
+enum CertificateKind { enrollment, grades, goodMoral }
 
 /// What a certificate says. One term only; [subjects] are that term's loads.
 class CertificateData {
@@ -45,7 +45,14 @@ class CertificateData {
     DateTime? issuedOn,
   }) : issuedOn = issuedOn ?? DateTime.now();
 
-  String get title => kind == CertificateKind.enrollment ? 'CERTIFICATE OF ENROLLMENT' : 'CERTIFICATE OF GRADES';
+  String get title => switch (kind) {
+        CertificateKind.enrollment => 'CERTIFICATE OF ENROLLMENT',
+        CertificateKind.grades => 'CERTIFICATE OF GRADES',
+        CertificateKind.goodMoral => 'CERTIFICATE OF GOOD MORAL CHARACTER',
+      };
+
+  /// Good moral says nothing about what was studied, so it carries no subject table.
+  bool get listsSubjects => kind != CertificateKind.goodMoral;
 }
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -75,6 +82,15 @@ String certificateBody(CertificateData c) {
   final who = '${c.studentName.toUpperCase()}${hasId ? ', Student ID ${c.studentId}' : ''}';
   final term = '${c.semester == 3 ? 'the Summer term' : 'the ${semesterName(c.semester)}'} of School Year ${c.schoolYear}';
   final asWhat = c.yearLevel != null ? 'a ${_yearWord(c.yearLevel!)} year student of ${c.program}' : 'a student of ${c.program}';
+  if (c.kind == CertificateKind.goodMoral) {
+    // "a bonafide second year student", not "a bonafide a second year student": asWhat carries
+    // its own article, which the other two certificates need and this one does not.
+    final bonafide = asWhat.startsWith('a ') ? asWhat.substring(2) : asWhat;
+    // The school year only: a good moral certificate speaks to the student's conduct at this
+    // school, which is not a thing one semester at a time.
+    return 'This is to certify that $who${hasId ? ',' : ''} is a bonafide $bonafide in this school, '
+        'SY ${c.schoolYear}.';
+  }
   if (c.kind == CertificateKind.enrollment) {
     return 'This is to certify that $who${hasId ? ',' : ''} is officially enrolled as $asWhat in $term, '
         'carrying ${_units(certificateUnits(c))} units${c.listSubjects ? ' in the subjects listed below' : ''}.';
@@ -82,8 +98,27 @@ String certificateBody(CertificateData c) {
   return 'This is to certify that $who, $asWhat, obtained the following final grades in $term.';
 }
 
+/// The claim a good moral certificate exists to make, as its own paragraph.
+///
+/// Nothing in this system records conduct: there is no discipline module, no incident, no case.
+/// So this sentence is not something the software knows -- it is the office stating it, which is
+/// what the Registrar's signature at the foot of the page is for. It is worded as the schools'
+/// own certificates word it, and it is deliberately the only sentence here that is not drawn
+/// from a record.
+String? certificateConductClause(CertificateData c) => c.kind != CertificateKind.goodMoral
+    ? null
+    : 'This further certifies that he/she is of good moral character, having not been subjected to '
+        'any disciplinary action while a student in this school.';
+
 String certificateClosing(CertificateData c) {
   final purpose = c.purpose.trim().replaceAll(RegExp(r'[.\s]+$'), '');
+  if (c.kind == CertificateKind.goodMoral) {
+    // "The interested party", not "the above-named student": a good moral certificate is as often
+    // asked for by an employer, another school or a parent as by the student themselves.
+    return 'Issued upon the request of the interested party '
+        '${purpose.isEmpty ? 'for whatever legal purpose it may serve him/her' : (purpose.toLowerCase().startsWith('for ') ? purpose : 'for $purpose')}. '
+        'Given this ${issuedDay(c.issuedOn)} at Don Bosco Technical College - Cebu, Cebu City, Philippines.';
+  }
   return 'This certification is issued upon the request of the above-named student'
       '${purpose.isEmpty ? '' : ' ${purpose.toLowerCase().startsWith('for ') ? purpose : 'for $purpose'}'}. '
       'Issued this ${issuedDay(c.issuedOn)} at Don Bosco Technical College - Cebu, Cebu City, Philippines.';
@@ -104,7 +139,11 @@ Future<Uint8List> buildCertificatePdf(CertificateData c, {Uint8List? logo, bool 
   final small = const pw.TextStyle(fontSize: 9);
   final bold9 = pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
   // A certificate of grades lists every subject of the term (dropped ones as DO/W) so nothing is hidden.
-  final rows = c.kind == CertificateKind.grades ? c.subjects.where((g) => g.loadStatus != 5).toList() : certificateSubjects(c);
+  final rows = switch (c.kind) {
+    CertificateKind.goodMoral => <StudentGradeModel>[],
+    CertificateKind.grades => c.subjects.where((g) => g.loadStatus != 5).toList(),
+    CertificateKind.enrollment => certificateSubjects(c),
+  };
   final gwa = c.kind == CertificateKind.grades ? computeGwa(rows) : null;
 
   pw.Widget cell(String t, {pw.TextStyle? style, pw.Alignment align = pw.Alignment.centerLeft}) => pw.Container(
@@ -135,6 +174,10 @@ Future<Uint8List> buildCertificatePdf(CertificateData c, {Uint8List? logo, bool 
         pw.Text('TO WHOM IT MAY CONCERN:', style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
         pw.SizedBox(height: 12),
         pw.Text(pdfSafe(certificateBody(c)), style: body, textAlign: pw.TextAlign.justify),
+        if (certificateConductClause(c) case final conduct?) ...[
+          pw.SizedBox(height: 10),
+          pw.Text(pdfSafe(conduct), style: body, textAlign: pw.TextAlign.justify),
+        ],
         if (rows.isNotEmpty && (c.kind == CertificateKind.grades || c.listSubjects)) ...[
           pw.SizedBox(height: 12),
           pw.Table(

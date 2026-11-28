@@ -52,6 +52,7 @@ builder.Services.AddScoped<ICreditsImportService, CreditsImportService>();
 builder.Services.AddScoped<IEnrollmentFormsImportService, EnrollmentFormsImportService>();
 builder.Services.AddScoped<ISchoolEmailsImportService, SchoolEmailsImportService>();
 builder.Services.AddScoped<IEnrollmentHoldService, EnrollmentHoldService>();
+builder.Services.AddScoped<IDocumentRequestService, DocumentRequestService>();
 builder.Services.AddScoped<ICurriculumService, CurriculumService>();
 builder.Services.AddScoped<IRecordsImportService, RecordsImportService>();
 builder.Services.AddScoped<IReenrollmentService, ReenrollmentService>();

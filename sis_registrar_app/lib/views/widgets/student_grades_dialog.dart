@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../injection.dart';
+import '../../models/document_models.dart';
+import '../../repositories/document_repository.dart';
 import '../../models/grading_models.dart';
 import '../../models/record_models.dart';
 import '../../repositories/grading_repository.dart';
@@ -143,6 +145,7 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
         logo: await loadSchoolLogo(),
       );
       await printPdf(bytes, 'Residency_${widget.studentName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf');
+      await getIt<DocumentRepository>().recordPrinted(widget.userId, documentKind: DocumentKinds.residencySheet);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -181,14 +184,19 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
               GradeSheetDialog.show(context, grades: _grades ?? const [], student: _info);
             case 'tor':
               TranscriptPrintDialog.show(context, userId: widget.userId, studentName: widget.studentName);
-            case 'coe' || 'cog':
+            case 'coe' || 'cog' || 'good_moral':
               CertificateDialog.show(context,
-                  kind: choice == 'coe' ? CertificateKind.enrollment : CertificateKind.grades,
+                  kind: switch (choice) {
+                    'coe' => CertificateKind.enrollment,
+                    'good_moral' => CertificateKind.goodMoral,
+                    _ => CertificateKind.grades,
+                  },
                   grades: _grades ?? const [],
                   studentName: widget.studentName,
                   studentId: widget.studentId,
                   programCode: widget.programCode,
-                  yearLevel: widget.yearLevel);
+                  yearLevel: widget.yearLevel,
+                  userId: widget.userId);
           }
         },
         itemBuilder: (_) => [
@@ -216,6 +224,14 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
             key: ValueKey('print_cog_button'),
             value: 'cog',
             child: ListTile(leading: Icon(Icons.grading_outlined), title: Text('Certificate of Grades…'), subtitle: Text('One term, with GWA')),
+          ),
+          const PopupMenuItem(
+            key: ValueKey('print_good_moral_button'),
+            value: 'good_moral',
+            child: ListTile(
+                leading: Icon(Icons.verified_user_outlined),
+                title: Text('Certificate of Good Moral Character…'),
+                subtitle: Text('One school year')),
           ),
         ],
         child: AbsorbPointer(

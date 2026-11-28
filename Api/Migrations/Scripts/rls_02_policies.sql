@@ -240,6 +240,18 @@ DROP POLICY IF EXISTS "EnrollmentApplications_write" ON "EnrollmentApplications"
 CREATE POLICY "EnrollmentApplications_write" ON "EnrollmentApplications" FOR ALL
   USING (app.is_staff()) WITH CHECK (app.is_staff());
 
+-- ── Documents the office hands out ────────────────────────────────────────────
+-- Who asked for a transcript and when it went out. Registrar and Admin only (roles 1 and 2),
+-- which is exactly what the controller allows -- not app.is_staff(), which would also mean
+-- teachers and the college head. See rls_07.
+ALTER TABLE "DocumentRequests" ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "DocumentRequests_read" ON "DocumentRequests";
+CREATE POLICY "DocumentRequests_read" ON "DocumentRequests" FOR SELECT
+  USING (app.is_registrar());
+DROP POLICY IF EXISTS "DocumentRequests_write" ON "DocumentRequests";
+CREATE POLICY "DocumentRequests_write" ON "DocumentRequests" FOR ALL
+  USING (app.is_registrar()) WITH CHECK (app.is_registrar());
+
 -- ── Audit log ─────────────────────────────────────────────────────────────────
 -- Append-only, and the INSERT policy is unconditional on purpose: a sign-in that is being
 -- REFUSED still has to be recorded, and at that moment the session has no user at all.

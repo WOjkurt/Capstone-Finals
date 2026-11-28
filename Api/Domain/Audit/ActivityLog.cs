@@ -95,12 +95,22 @@ public static class ActivityActions
     /// <summary>The Registrar let a term's grades out to students, or pulled them back.</summary>
     public const string GradesReleased = "GRADES_RELEASED";
 
+    /// <summary>
+    /// A document the office was asked for was recorded, or handed over. Both go in the activity
+    /// log as well as the DocumentRequests table: the table answers "what has this student been
+    /// given", the log answers "what did this clerk do on Tuesday", and the office asks both.
+    /// </summary>
+    public const string DocumentRequested = "DOCUMENT_REQUESTED";
+
+    /// <summary>A document was released -- which, before this existed, left no trace at all.</summary>
+    public const string DocumentReleased = "DOCUMENT_RELEASED";
+
     public static readonly string[] All =
     {
         LoadsSaved, ForcedEnrollment, LoadsFinalized, LoadStatusChanged, OverloadApproved, YearLevelChanged,
         CreditAdded, CreditEdited, CreditRemoved, CreditsImported, FormsImported, EmailsImported, GradeCorrectionApproved, GradeCorrectionRejected, TeacherAssigned, ClearanceChanged,
         PersonalDetailsUpdated, StandingChanged, ProgramShifted, SettingsChanged, HoldAdded, HoldRemoved, ReenrollmentSubmitted, CurriculumChanged, StudentIdChanged, RecordsImported, SchoolEmailSet,
-        GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
+        DocumentRequested, DocumentReleased, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
         SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased
     };
 }

@@ -107,4 +107,127 @@ void main() {
     await tester.pumpAndSettle();
     expect(printed, ['Certificate_of_Grades_Juan_Dela_Cruz.pdf']);
   });
+
+  // ── Certificate of Good Moral Character ──────────────────────────────────
+  //
+  // Follows the format the Registrar supplied: a bonafide-student line naming the school year,
+  // the conduct sentence, and "issued upon the request of the interested party". It carries no
+  // subject table and names no semester, because conduct is not a thing one term at a time.
+
+  test('good moral text: bonafide student, the school year, and no term', () {
+    final text = certificateBody(_data(CertificateKind.goodMoral, '2026-2027', 1, year: 2));
+    expect(
+      text,
+      'This is to certify that JUAN DELA CRUZ, Student ID 25060208, is a bonafide second year student of '
+      'Bachelor of Science in Information Technology in this school, SY 2026-2027.',
+    );
+    expect(text, isNot(contains('Semester')));
+    expect(text, isNot(contains('units')));
+    expect(text, isNot(contains('bonafide a ')));   // asWhat brings its own article
+
+    // A student with no year level on record still reads properly.
+    expect(certificateBody(_data(CertificateKind.goodMoral, '2026-2027', 1)),
+        contains('is a bonafide student of Bachelor of Science in Information Technology in this school'));
+  });
+
+  test('the conduct sentence appears only on a good moral certificate', () {
+    expect(
+      certificateConductClause(_data(CertificateKind.goodMoral, '2026-2027', 1, year: 2)),
+      'This further certifies that he/she is of good moral character, having not been subjected to any '
+      'disciplinary action while a student in this school.',
+    );
+    expect(certificateConductClause(_data(CertificateKind.enrollment, '2026-2027', 1)), isNull);
+    expect(certificateConductClause(_data(CertificateKind.grades, '2026-2027', 1)), isNull);
+  });
+
+  test('good moral closing: the interested party, and a legal purpose when none is given', () {
+    expect(
+      certificateClosing(_data(CertificateKind.goodMoral, '2026-2027', 1)),
+      'Issued upon the request of the interested party for whatever legal purpose it may serve him/her. '
+      'Given this 12th day of November 2026 at Don Bosco Technical College - Cebu, Cebu City, Philippines.',
+    );
+    expect(
+      certificateClosing(_data(CertificateKind.goodMoral, '2026-2027', 1, purpose: 'employment')),
+      startsWith('Issued upon the request of the interested party for employment.'),
+    );
+  });
+
+  test('good moral carries no subject table', () async {
+    final d = _data(CertificateKind.goodMoral, '2026-2027', 1, year: 2);
+    expect(d.listsSubjects, isFalse);
+    expect(d.title, 'CERTIFICATE OF GOOD MORAL CHARACTER');
+    final bytes = await buildCertificatePdf(d, compress: false);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
+
+  testWidgets('dialog: good moral picks a school year, not a term, and prints', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    final printed = <String>[];
+    final original = printPdf;
+    printPdf = (Uint8List bytes, String name) async => printed.add(name);
+    addTearDown(() => printPdf = original);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CertificateDialog(
+          kind: CertificateKind.goodMoral,
+          grades: _grades,
+          studentName: 'Juan Dela Cruz',
+          studentId: '25060208',
+          programCode: 'BSIT',
+          yearLevel: 2,
+          loadPrograms: () async => const [
+            AcademicProgramModel(programId: 1, programCode: 'BSIT', programName: 'Bachelor of Science in Information Technology')
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('certificate_school_year')), findsOneWidget);
+    expect(find.byKey(const ValueKey('certificate_term')), findsNothing);
+    expect(find.textContaining('is a bonafide'), findsOneWidget);
+    expect(find.textContaining('having not been subjected'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('certificate_print')));
+    await tester.pumpAndSettle();
+    expect(printed, ['Certificate_of_Good_Moral_Character_Juan_Dela_Cruz.pdf']);
+  });
+
+  /// A first year with nothing on record is exactly who turns up asking for one, and the old
+  /// dialog would have had no term to offer and printed nothing at all.
+  testWidgets('dialog: a student with no subjects can still be given a good moral certificate', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    final printed = <String>[];
+    final original = printPdf;
+    printPdf = (Uint8List bytes, String name) async => printed.add(name);
+    addTearDown(() => printPdf = original);
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: CertificateDialog(
+          kind: CertificateKind.goodMoral,
+          grades: const [],
+          studentName: 'Juan Dela Cruz',
+          programCode: 'BSIT',
+          yearLevel: 1,
+          loadPrograms: () async => const [
+            AcademicProgramModel(programId: 1, programCode: 'BSIT', programName: 'Bachelor of Science in Information Technology')
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('This student has no subjects on record yet.'), findsNothing);
+    expect(find.textContaining('is a bonafide'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('certificate_print')));
+    await tester.pumpAndSettle();
+    expect(printed, hasLength(1));
+  });
 }

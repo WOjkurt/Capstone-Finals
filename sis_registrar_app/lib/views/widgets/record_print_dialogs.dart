@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../injection.dart';
+import '../../models/document_models.dart';
+import '../../repositories/document_repository.dart';
 import '../../models/grading_models.dart';
 import '../../models/setup_models.dart';
 import '../../repositories/enrollment_repository.dart';
@@ -206,6 +208,9 @@ class _TranscriptPrintDialogState extends State<TranscriptPrintDialog> {
         logo: await loadSchoolLogo(),
       );
       await printPdf(bytes, _fileName('TOR', widget.studentName));
+      // The document is in the clerk's hands now, so the log is written after the print and
+      // never in front of it: a logging failure must not cost somebody their transcript.
+      await getIt<DocumentRepository>().recordPrinted(widget.userId, documentKind: DocumentKinds.transcriptOfRecords);
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -271,6 +276,10 @@ class _TranscriptPrintDialogState extends State<TranscriptPrintDialog> {
 class CertificateDialog extends StatefulWidget {
   final CertificateKind kind;
   final List<StudentGradeModel> grades;
+
+  /// Who the certificate is about. Nullable because the dialog is also opened from places that
+  /// only have a name, and a missing id means the print simply is not logged rather than lost.
+  final String? userId;
   final String studentName;
   final String? studentId;
   final String? programCode;
@@ -290,6 +299,7 @@ class CertificateDialog extends StatefulWidget {
     this.programCode,
     this.yearLevel,
     this.loadPrograms,
+    this.userId,
   });
 
   static Future<void> show(BuildContext context,
@@ -298,11 +308,13 @@ class CertificateDialog extends StatefulWidget {
           required String studentName,
           String? studentId,
           String? programCode,
-          int? yearLevel}) =>
+          int? yearLevel,
+          String? userId}) =>
       showDialog<void>(
         context: context,
         builder: (_) => CertificateDialog(
-            kind: kind, grades: grades, studentName: studentName, studentId: studentId, programCode: programCode, yearLevel: yearLevel),
+            kind: kind, grades: grades, studentName: studentName, studentId: studentId, programCode: programCode,
+            yearLevel: yearLevel, userId: userId),
       );
 
   @override
@@ -332,6 +344,21 @@ class _CertificateDialogState extends State<CertificateDialog> {
   }();
   late (String, int)? _term = _terms.firstOrNull;
 
+  /// School years the student has been here, newest first. A good moral certificate speaks to a
+  /// school year rather than a term, so it picks from these instead of [_terms].
+  late final List<String> _schoolYears = {for (final t in _terms) t.$1}.toList();
+
+  /// A first year who has not been graded yet has no terms at all, and is exactly the student who
+  /// turns up asking for a good moral certificate. Fall back to the school year we are in rather
+  /// than refusing to print one. June is taken as the start of the school year.
+  static String _thisSchoolYear() {
+    final now = DateTime.now();
+    final start = now.month >= 6 ? now.year : now.year - 1;
+    return '$start-${start + 1}';
+  }
+
+  late String _schoolYear = _schoolYears.firstOrNull ?? _thisSchoolYear();
+
   @override
   void initState() {
     super.initState();
@@ -349,6 +376,19 @@ class _CertificateDialogState extends State<CertificateDialog> {
   }
 
   CertificateData? get _data {
+    if (_kind == CertificateKind.goodMoral) {
+      return CertificateData(
+        kind: _kind,
+        studentName: widget.studentName,
+        studentId: widget.studentId,
+        program: _programName ?? widget.programCode ?? 'the college',
+        yearLevel: widget.yearLevel,
+        schoolYear: _schoolYear,
+        semester: 0, // a good moral certificate names no term
+        purpose: _purpose.text,
+        registrar: _registrar.text,
+      );
+    }
     final t = _term;
     if (t == null) return null;
     return CertificateData(
@@ -378,7 +418,26 @@ class _CertificateDialogState extends State<CertificateDialog> {
     });
     try {
       final bytes = await buildCertificatePdf(d, logo: await loadSchoolLogo());
-      await printPdf(bytes, _fileName(_kind == CertificateKind.enrollment ? 'COE' : 'Certificate_of_Grades', widget.studentName));
+      await printPdf(
+          bytes,
+          _fileName(
+              switch (_kind) {
+                CertificateKind.enrollment => 'COE',
+                CertificateKind.grades => 'Certificate_of_Grades',
+                CertificateKind.goodMoral => 'Certificate_of_Good_Moral_Character',
+              },
+              widget.studentName));
+      if (widget.userId != null) {
+        await getIt<DocumentRepository>().recordPrinted(
+          widget.userId!,
+          documentKind: switch (_kind) {
+            CertificateKind.enrollment => DocumentKinds.certificateOfEnrollment,
+            CertificateKind.grades => DocumentKinds.certificateOfGrades,
+            CertificateKind.goodMoral => DocumentKinds.certificateOfGoodMoral,
+          },
+          purpose: d.purpose.trim().isEmpty ? null : d.purpose.trim(),
+        );
+      }
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
       if (mounted) {
@@ -408,12 +467,25 @@ class _CertificateDialogState extends State<CertificateDialog> {
                 segments: const [
                   ButtonSegment(value: CertificateKind.enrollment, label: Text('Enrollment'), icon: Icon(Icons.how_to_reg_outlined)),
                   ButtonSegment(value: CertificateKind.grades, label: Text('Grades'), icon: Icon(Icons.grading_outlined)),
+                  ButtonSegment(value: CertificateKind.goodMoral, label: Text('Good moral'), icon: Icon(Icons.verified_user_outlined)),
                 ],
                 selected: {_kind},
                 onSelectionChanged: (v) => setState(() => _kind = v.first),
               ),
               const SizedBox(height: 14),
-              if (_terms.isEmpty)
+              if (_kind == CertificateKind.goodMoral)
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('certificate_school_year'),
+                  initialValue: _schoolYear,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'School year', border: OutlineInputBorder(), isDense: true),
+                  items: [
+                    for (final y in {..._schoolYears, _schoolYear}.toList()..sort((a, b) => b.compareTo(a)))
+                      DropdownMenuItem(value: y, child: Text('SY $y')),
+                  ],
+                  onChanged: (v) => setState(() => _schoolYear = v ?? _schoolYear),
+                )
+              else if (_terms.isEmpty)
                 const Text('This student has no subjects on record yet.', style: TextStyle(color: AppColors.textSecondary))
               else
                 DropdownButtonFormField<(String, int)>(
@@ -456,7 +528,19 @@ class _CertificateDialogState extends State<CertificateDialog> {
                   key: const ValueKey('certificate_preview'),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: const Color(0xFFF8FAFC), borderRadius: BorderRadius.circular(8), border: Border.all(color: AppColors.border)),
-                  child: Text(certificateBody(d), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(certificateBody(d), style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      // The conduct sentence is previewed, not left to appear on the paper: the
+                      // system holds no conduct record, so this is the office's own word and the
+                      // person signing it should read it before it prints.
+                      if (certificateConductClause(d) case final conduct?) ...[
+                        const SizedBox(height: 8),
+                        Text(conduct, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                      ],
+                    ],
+                  ),
                 ),
                 if (_kind == CertificateKind.enrollment && enrolledCount == 0)
                   const Padding(

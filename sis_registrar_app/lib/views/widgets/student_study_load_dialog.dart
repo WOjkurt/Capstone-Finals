@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../injection.dart';
+import '../../models/document_models.dart';
+import '../../repositories/document_repository.dart';
 import '../../models/class_models.dart';
 import '../../models/grading_models.dart';
 import '../../repositories/class_repository.dart';
@@ -128,6 +130,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       final bytes = await buildStudyLoadPdf(data, logo: await loadSchoolLogo());
       final safeName = widget.student.fullName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
       await printPdf(bytes, 'Enrollment_Sheet_$safeName.pdf');
+      await getIt<DocumentRepository>().recordPrinted(widget.student.userId, documentKind: DocumentKinds.enrollmentSheet);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

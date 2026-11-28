@@ -7,6 +7,7 @@ import '../../utils/error_handler.dart';
 import '../../utils/formatters.dart';
 import 'enrollment_form_section.dart';
 import 'enye_button.dart';
+import 'documents_card.dart';
 import 'holds_card.dart';
 
 /// The student's personal details for their records (Transcript of Records). Starts from the
@@ -204,6 +205,7 @@ class _StudentDetailsTabState extends State<StudentDetailsTab> {
     return ListView(
       children: [
         HoldsCard(key: ValueKey('holds_${widget.userId}'), userId: widget.userId),
+        DocumentsCard(key: ValueKey('documents_${widget.userId}'), userId: widget.userId),
         Row(
           children: [
             Expanded(
