@@ -10,6 +10,7 @@ import 'admissions_view.dart';
 import 'clearance_view.dart';
 import 'dashboard_view.dart';
 import 'grades_view.dart';
+import 'grading_system_view.dart';
 import 'pending_loads_view.dart';
 import 'profile_view.dart';
 import 'reports_view.dart';
@@ -66,11 +67,23 @@ class MainLayoutView extends StatefulWidget {
         'activeIcon': Icons.pending_actions_rounded,
         'badge': 'pendingLoads',
       },
+      // Everything the office does with grades, gathered under one heading. These used to be
+      // scattered: the final report lived in Reports, the grading scale was a number in the
+      // code with no screen at all, and certification was reachable only by finding a student
+      // first. The group mirrors the headings the Registrar already knows from the old system.
       {
         'title': 'Grades',
         'icon': Icons.grading_outlined,
         'activeIcon': Icons.grading_rounded,
+        'group': true,
       },
+      {'title': 'Grading System', 'icon': Icons.straighten_outlined, 'activeIcon': Icons.straighten, 'child': true},
+      {'title': 'Grade Sheets', 'icon': Icons.table_chart_outlined, 'activeIcon': Icons.table_chart, 'child': true},
+      {'title': 'Grade Sheets Final Report', 'icon': Icons.summarize_outlined, 'activeIcon': Icons.summarize, 'child': true},
+      {'title': 'Grade Releasing', 'icon': Icons.lock_open_outlined, 'activeIcon': Icons.lock_open_rounded, 'child': true},
+      {'title': 'Grade Certification', 'icon': Icons.workspace_premium_outlined, 'activeIcon': Icons.workspace_premium, 'child': true},
+      {'title': 'Grade Sheets Verification', 'icon': Icons.fact_check_outlined, 'activeIcon': Icons.fact_check, 'child': true},
+      {'title': 'Grade Modification', 'icon': Icons.edit_note_outlined, 'activeIcon': Icons.edit_note, 'child': true},
       {
         'title': 'Reports',
         'icon': Icons.bar_chart_outlined,
@@ -107,6 +120,16 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// Which tab Admissions and Reports open on, so links (e.g. from the dashboard) land on the right one.
   final _admissionsTab = ValueNotifier<int>(0);
   final _reportsTab = ValueNotifier<int>(0);
+  final _gradesTab = ValueNotifier<int>(GradesView.sheetsTab);
+
+  /// Set when the Registrar comes in from Grade Sheets Verification, so that heading opens the
+  /// sheets still waiting to be checked instead of the whole term.
+  final _gradesUnverifiedOnly = ValueNotifier<bool>(false);
+  final _reportKind = ValueNotifier<ReportKind>(ReportKind.enrollment);
+
+  /// Whether the Grades group is showing its headings. Open to begin with: the point of the
+  /// group is that the office can see what is in it.
+  bool _gradesOpen = true;
 
   static const double _compactBelow = 1280;
 
@@ -122,6 +145,9 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     _studentSearchFocus.dispose();
     _admissionsTab.dispose();
     _reportsTab.dispose();
+    _gradesTab.dispose();
+    _gradesUnverifiedOnly.dispose();
+    _reportKind.dispose();
     super.dispose();
   }
 
@@ -130,7 +156,44 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     roleName: widget.auth.roleName,
   );
 
-  void _onSelectTab(int index) => setState(() => _selectedIndex = index);
+  /// Where a Grades heading lands. Several share one screen on purpose -- checking a sheet,
+  /// fixing a mark and releasing a term are one piece of work -- so what differs between them is
+  /// the tab it opens on and what it opens showing.
+  void _applyGradesLink(String title) {
+    switch (title) {
+      case 'Grade Modification':
+        _gradesTab.value = GradesView.correctionsTab;
+        _gradesUnverifiedOnly.value = false;
+      case 'Grade Sheets Verification':
+        _gradesTab.value = GradesView.sheetsTab;
+        _gradesUnverifiedOnly.value = true;
+      case 'Grade Sheets' || 'Grade Releasing':
+        _gradesTab.value = GradesView.sheetsTab;
+        _gradesUnverifiedOnly.value = false;
+      case 'Grade Sheets Final Report':
+        _reportsTab.value = ReportsView.termReportsTab;
+        _reportKind.value = ReportKind.gradeSheets;
+    }
+  }
+
+  void _onSelectTab(int index) {
+    final item = _navItems[index];
+    // A heading is not a page. Tapping it opens or closes the group; the pages are its children.
+    if (item['group'] == true) {
+      setState(() => _gradesOpen = !_gradesOpen);
+      return;
+    }
+    final title = item['title'] as String;
+    // Certification needs a student first, so it goes somewhere else entirely.
+    if (title == 'Grade Certification') {
+      _openPage(title);
+      return;
+    }
+    // Clicking a heading comes through here, not through _openPage, so the link behaviour has
+    // to be applied on this path too -- otherwise every heading opens the same default view.
+    _applyGradesLink(title);
+    setState(() => _selectedIndex = index);
+  }
 
   /// The Profile page sits after the menu pages: reachable, but not a menu item.
   int get _profileIndex => _navItems.length;
@@ -146,6 +209,13 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       title = 'Reports';
     } else if (title == 'Reports') {
       _reportsTab.value = ReportsView.termReportsTab;
+    } else if (title == 'Grade Certification') {
+      // A certificate is about one student, so it starts the way the clerk starts: by finding
+      // them. The certificate itself is on that student's Print menu.
+      _focusStudentSearch();
+      return;
+    } else {
+      _applyGradesLink(title);
     }
     final index = _navItems.indexWhere((i) => i['title'] == title);
     if (index >= 0) _onSelectTab(index);
@@ -169,7 +239,17 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Pending loads':
         return const PendingLoadsView();
       case 'Grades':
-        return const GradesView();
+      case 'Grade Sheets':
+      case 'Grade Releasing':
+      case 'Grade Sheets Verification':
+      case 'Grade Modification':
+        // Checking a sheet, fixing a mark and releasing a term are one piece of work and share
+        // one screen; the headings differ in which tab they open on, not in where they go.
+        return GradesView(tab: _gradesTab, unverifiedOnly: _gradesUnverifiedOnly);
+      case 'Grading System':
+        return const GradingSystemView();
+      case 'Grade Sheets Final Report':
+        return ReportsView(tab: _reportsTab, reportKind: _reportKind);
       case 'Reports':
         return ReportsView(tab: _reportsTab);
       case 'Setup':
@@ -309,17 +389,22 @@ class _MainLayoutViewState extends State<MainLayoutView> {
               builder: (context, dashboard) => ListView(
                 padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 14),
                 children: [
-                  for (var i = 0; i < navItems.length; i++) ...[
-                    if (navItems[i]['gapBefore'] == true)
-                      const SizedBox(height: 20),
-                    _navItem(
-                      navItems[i],
-                      i == currentIndex,
-                      _badgeCount(navItems[i]['badge'] as String?, dashboard),
-                      () => _onSelectTab(i),
-                      compact,
-                    ),
-                  ],
+                  for (var i = 0; i < navItems.length; i++)
+                    if (navItems[i]['child'] != true || _gradesOpen) ...[
+                      if (navItems[i]['gapBefore'] == true)
+                        const SizedBox(height: 20),
+                      _navItem(
+                        navItems[i],
+                        // A closed group wears its child's highlight, so the sidebar still says
+                        // where you are instead of looking as though nothing is selected.
+                        navItems[i]['group'] == true
+                            ? (!_gradesOpen && navItems[currentIndex]['child'] == true)
+                            : i == currentIndex,
+                        _badgeCount(navItems[i]['badge'] as String?, dashboard),
+                        () => _onSelectTab(i),
+                        compact,
+                      ),
+                    ],
                 ],
               ),
             ),

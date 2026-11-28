@@ -67,7 +67,11 @@ class ReportsView extends StatefulWidget {
   /// Which tab is showing (see the constants above); links elsewhere in the app can change it.
   final ValueNotifier<int>? tab;
 
-  const ReportsView({super.key, this.tab});
+  /// Which report the term-reports tab opens on. The Grades menu links straight to the Grade
+  /// Sheets Final Report, which would otherwise take three clicks to reach from here.
+  final ValueNotifier<ReportKind>? reportKind;
+
+  const ReportsView({super.key, this.tab, this.reportKind});
 
   @override
   State<ReportsView> createState() => _ReportsViewState();
@@ -92,13 +96,20 @@ class _ReportsViewState extends State<ReportsView>
   void initState() {
     super.initState();
     widget.tab?.addListener(_followLink);
+    widget.reportKind?.addListener(_followKindLink);
+    if (widget.reportKind != null) _kind = widget.reportKind!.value;
   }
 
   void _followLink() => _tabs.animateTo(widget.tab!.value);
 
+  void _followKindLink() {
+    if (mounted) setState(() => _kind = widget.reportKind!.value);
+  }
+
   @override
   void dispose() {
     widget.tab?.removeListener(_followLink);
+    widget.reportKind?.removeListener(_followKindLink);
     _tabs.dispose();
     for (final c in [_maxGwa, _worstGrade]) {
       c.dispose();

@@ -53,6 +53,32 @@ Future<http.Response> _api(http.Request req) async {
       },
     ];
   }
+  if (path.contains('/api/reports/grade-sheets')) {
+    // One verified and one not, so the "Not verified only" filter has something to hide.
+    body = [
+      {
+        'classId': 'c1', 'className': 'BSIT 1A', 'subjectCode': 'IT 101', 'subjectTitle': 'Intro',
+        'units': 3, 'termLabel': '2026-2027 (1st Sem)', 'teacherName': 'T. Cruz',
+        'verifiedAt': '2026-11-20T00:00:00Z', 'verifiedByName': 'Rita Reg',
+        'students': [], 'passed': 10, 'failed': 0, 'noFinalYet': 0,
+      },
+      {
+        'classId': 'c2', 'className': 'BSIT 1B', 'subjectCode': 'IT 102', 'subjectTitle': 'Next',
+        'units': 3, 'termLabel': '2026-2027 (1st Sem)', 'teacherName': 'T. Lim',
+        'students': [], 'passed': 8, 'failed': 1, 'noFinalYet': 2,
+      },
+    ];
+  }
+  if (path.endsWith('/api/school-settings/grading-system')) {
+    body = {
+      'minGrade': 1.0,
+      'maxGrade': 5.0,
+      'passingGrade': 3.0,
+      'isDefault': true,
+      'steps': 'Grades must be from 1.0 to 5.0 in steps of 0.1 (1.25, 1.75 and so on are also allowed).',
+      'passing': '1.0 to 3.0 passes; above 3.0 fails.',
+    };
+  }
   if (path.endsWith('/api/activity-log'))
     body = {'items': [], 'page': 1, 'pageSize': 50, 'totalCount': 0};
   if (path.endsWith('/api/students/search')) {
@@ -124,17 +150,31 @@ void main() {
     _searchDelay = Duration.zero;
   });
 
-  testWidgets('a calm menu: 7 page links and badges only; Ctrl+K jumps to the Students search', (tester) async {
+  testWidgets('the menu: pages, the Grades group and its headings, badges only; Ctrl+K jumps to the Students search',
+      (tester) async {
     await http.runWithClient(() async {
       final clearance = await _pumpApp(tester);
 
-      final titles = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar').map((i) => i['title']).toList();
-      expect(titles,
-          ['Dashboard', 'Admissions', 'Students', 'Pending loads', 'Grades', 'Reports', 'Setup']);
+      final items = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar');
+      final titles = items.map((i) => i['title']).toList();
+
+      // Grades is a heading now, not a page: the work the office does with grades used to be
+      // spread across three places and is gathered under it, in the order the Registrar knows
+      // from the old system.
+      expect(titles, [
+        'Dashboard', 'Admissions', 'Students', 'Pending loads',
+        'Grades',
+        'Grading System', 'Grade Sheets', 'Grade Sheets Final Report', 'Grade Releasing',
+        'Grade Certification', 'Grade Sheets Verification', 'Grade Modification',
+        'Reports', 'Setup',
+      ]);
+      expect(items.firstWhere((i) => i['title'] == 'Grades')['group'], isTrue);
+      expect(items.where((i) => i['child'] == true).length, 7);
+
       for (final t in titles) {
         expect(find.byKey(ValueKey('nav_$t')), findsOneWidget, reason: t);
       }
-      // No search box, term picker or section labels in the menu.
+      // Still no search box or term picker in the menu.
       final menu = find.byKey(const ValueKey('full_sidebar'));
       expect(find.descendant(of: menu, matching: find.byType(TextField)), findsNothing);
       expect(find.descendant(of: menu, matching: find.byType(DropdownButtonFormField<String>)), findsNothing);
@@ -204,6 +244,74 @@ void main() {
       }, () => MockClient(_api));
     },
   );
+
+  testWidgets('the Grades heading opens and closes its group, and a heading is not a page', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      // Open to begin with: the point of the group is that the office can see what is in it.
+      expect(find.byKey(const ValueKey('nav_Grade Sheets')), findsOneWidget);
+      expect(find.byKey(const ValueKey('nav_Grading System')), findsOneWidget);
+
+      // Tapping the heading closes the group. It navigates nowhere: there is no Grades page
+      // any more, only the headings under it.
+      await tester.tap(find.byKey(const ValueKey('nav_Grades')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('nav_Grade Sheets')), findsNothing);
+      expect(find.byKey(const ValueKey('nav_Grades')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grades')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('nav_Grade Sheets')), findsOneWidget);
+    }, () => MockClient(_api));
+  });
+
+  testWidgets('Grade Sheets Verification opens the sheets still to be checked; Grade Sheets opens the term',
+      (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets Verification')));
+      await tester.pumpAndSettle();
+      final filtered = tester.widget<FilterChip>(find.byKey(const ValueKey('unverified_only_chip')));
+      expect(filtered.selected, isTrue);
+
+      // The same screen from the other heading shows the whole term.
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets')));
+      await tester.pumpAndSettle();
+      final all = tester.widget<FilterChip>(find.byKey(const ValueKey('unverified_only_chip')));
+      expect(all.selected, isFalse);
+    }, () => MockClient(_api));
+  });
+
+  /// Clicking a heading goes through _onSelectTab, not _openPage. Both have to apply the same
+  /// link behaviour or every heading quietly opens the same default view -- which is exactly
+  /// what happened when the group was first wired.
+  testWidgets('Grade Modification opens the Corrections tab, not the sheets', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Modification')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('grades_student_search')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('unverified_only_chip')), findsOneWidget);
+    }, () => MockClient(_api));
+  });
+
+  testWidgets('Grading System is a page of its own, showing the scale and the passing mark', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grading System')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('grading_scale_card')), findsOneWidget);
+      expect(find.byKey(const ValueKey('passing_grade_card')), findsOneWidget);
+    }, () => MockClient(_api));
+  });
 
   testWidgets('laptop width shows an icons-only menu with dots for waiting items', (tester) async {
     await http.runWithClient(() async {

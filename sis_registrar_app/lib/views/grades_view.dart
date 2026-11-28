@@ -25,7 +25,17 @@ import 'widgets/student_grades_dialog.dart';
 ///
 /// Verifying a sheet is deliberately not here: see the note on the Grade sheets tab.
 class GradesView extends StatefulWidget {
-  const GradesView({super.key});
+  static const sheetsTab = 0;
+  static const correctionsTab = 1;
+
+  /// Which tab is showing; the Grades menu in the sidebar links straight to one.
+  final ValueNotifier<int>? tab;
+
+  /// True when the Registrar came in from the Grade Sheets Verification heading, which opens
+  /// the sheets still waiting to be checked rather than the whole term.
+  final ValueNotifier<bool>? unverifiedOnly;
+
+  const GradesView({super.key, this.tab, this.unverifiedOnly});
 
   @override
   State<GradesView> createState() => _GradesViewState();
@@ -36,7 +46,23 @@ class _GradesViewState extends State<GradesView>
   late final TabController _tabs = TabController(length: 2, vsync: this);
 
   @override
+  void initState() {
+    super.initState();
+    widget.tab?.addListener(_followLink);
+    widget.unverifiedOnly?.addListener(_followFilter);
+    if (widget.tab != null) _tabs.index = widget.tab!.value;
+  }
+
+  void _followLink() => _tabs.animateTo(widget.tab!.value);
+
+  void _followFilter() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    widget.tab?.removeListener(_followLink);
+    widget.unverifiedOnly?.removeListener(_followFilter);
     _tabs.dispose();
     super.dispose();
   }
@@ -73,9 +99,14 @@ class _GradesViewState extends State<GradesView>
           Expanded(
             child: TabBarView(
               controller: _tabs,
-              children: const [
-                GradeSheetsTab(),
-                GradeCorrectionsTab(),
+              children: [
+                GradeSheetsTab(
+                  // A new key when the heading changes, so the tab rebuilds with the filter on
+                  // rather than keeping whatever the last visit left behind.
+                  key: ValueKey('sheets_${widget.unverifiedOnly?.value ?? false}'),
+                  unverifiedOnly: widget.unverifiedOnly?.value ?? false,
+                ),
+                const GradeCorrectionsTab(),
               ],
             ),
           ),
@@ -90,7 +121,12 @@ class _GradesViewState extends State<GradesView>
 /// Every class in the term, whether its sheet has been checked, and the one button that
 /// lets the whole term out to students.
 class GradeSheetsTab extends StatefulWidget {
-  const GradeSheetsTab({super.key});
+  /// Opens showing only the sheets nobody has verified yet. Set when the Registrar arrives from
+  /// the Grade Sheets Verification heading: checking sheets and reading the whole term are the
+  /// same screen and the same work, but they do not start from the same place.
+  final bool unverifiedOnly;
+
+  const GradeSheetsTab({super.key, this.unverifiedOnly = false});
 
   @override
   State<GradeSheetsTab> createState() => _GradeSheetsTabState();
@@ -106,6 +142,8 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
 
   /// Sheets with a verification call in flight, by class id.
   final _verifying = <String>{};
+
+  late bool _unverifiedOnly = widget.unverifiedOnly;
 
   /// The term as the server last described it. Release flips a field on the term, and the
   /// shared [CurrentTerm] list is not refetched on every page, so the newer copy wins here.
@@ -267,13 +305,16 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
       );
     }
 
-    final sheets = _sheets ?? const <GradeSheet>[];
+    final all = _sheets ?? const <GradeSheet>[];
+    final sheets = _unverifiedOnly ? all.where((s) => !s.isVerified).toList() : all;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _releaseCard(sheets),
+          // The term's summary, never the filtered view: "3 classes" while a filter hides nine
+          // would be a lie about the term the Registrar is about to release.
+          _releaseCard(all),
           const SizedBox(height: 16),
           _sheetsTable(sheets),
         ],
@@ -384,6 +425,13 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary)),
                 ),
+                FilterChip(
+                  key: const ValueKey('unverified_only_chip'),
+                  label: const Text('Not verified only'),
+                  selected: _unverifiedOnly,
+                  onSelected: (v) => setState(() => _unverifiedOnly = v),
+                ),
+                const SizedBox(width: 8),
                 IconButton(
                   key: const ValueKey('grade_sheets_refresh'),
                   tooltip: 'Refresh',
