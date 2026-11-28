@@ -158,6 +158,11 @@ public partial class RecordsImportService : IRecordsImportService
         bool dryRun, bool releaseGrades, Guid callerUserId, bool onlyExistingStudents = false)
     {
         var result = new RecordsImportResultDto { DryRun = dryRun, GradesReleased = releaseGrades };
+
+        // The school's passing mark, read once for the whole import so every row in one file is
+        // judged by the same rule even if somebody changes the setting midway through.
+        var passingGrade = (await _context.SchoolSettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.SettingsID == Api.Domain.Enrollment.SchoolSettings.SingleId))?.PassingGrade;
         void Problem(string file, string sheet, int row, string message)
         {
             result.TotalProblems++;
@@ -522,7 +527,7 @@ public partial class RecordsImportService : IRecordsImportService
 
                     if (addFinal)
                     {
-                        if (GradeScale.Remarks(finalGrade!.Value) == 1) result.GradesPassed++;
+                        if (GradeScale.Remarks(finalGrade!.Value, passingGrade) == 1) result.GradesPassed++;
                         else result.GradesFailed++;
                         clearances.Add((userId, term.TermID));
                     }
@@ -537,7 +542,7 @@ public partial class RecordsImportService : IRecordsImportService
                             StudyLoadID = knownLoadId,
                             MidtermGrade = midtermGrade,
                             FinalGrade = finalGrade,
-                            Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value) : null,
+                            Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value, passingGrade) : null,
                             SubmittedByUserID = callerUserId,
                             DateSubmitted = DateTime.UtcNow,
                         });

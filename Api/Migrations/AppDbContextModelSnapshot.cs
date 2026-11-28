@@ -388,6 +388,62 @@ namespace Api.Migrations
                     b.ToTable("Curricula");
                 });
 
+            modelBuilder.Entity("Api.Domain.Enrollment.DocumentRequest", b =>
+                {
+                    b.Property<Guid>("RequestID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Copies")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DocumentKind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("Purpose")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordedByUserID")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ReleaseNote")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("ReleasedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ReleasedByUserID")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("RequestedBy")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("StudentUserID")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RequestID");
+
+                    b.HasIndex("ReleasedAt", "RecordedAt")
+                        .HasDatabaseName("IX_DocumentRequests_ReleasedAt_RecordedAt");
+
+                    b.HasIndex("StudentUserID", "RecordedAt")
+                        .HasDatabaseName("IX_DocumentRequests_StudentUserID_RecordedAt");
+
+                    b.ToTable("DocumentRequests");
+                });
+
             modelBuilder.Entity("Api.Domain.Enrollment.EnrollmentApplication", b =>
                 {
                     b.Property<Guid>("ApplicationID")
@@ -757,6 +813,9 @@ namespace Api.Migrations
                         .HasColumnType("numeric");
 
                     b.Property<decimal>("GraduatingSummerMaxUnits")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("PassingGrade")
                         .HasColumnType("numeric");
 
                     b.Property<decimal>("SummerMaxUnits")
@@ -1299,6 +1358,17 @@ namespace Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Program");
+                });
+
+            modelBuilder.Entity("Api.Domain.Enrollment.DocumentRequest", b =>
+                {
+                    b.HasOne("Api.Domain.IdentityAccess.User", "Student")
+                        .WithMany()
+                        .HasForeignKey("StudentUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Student");
                 });
 
             modelBuilder.Entity("Api.Domain.Enrollment.EnrollmentApplication", b =>

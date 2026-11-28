@@ -43,6 +43,43 @@ class DeansListRules {
       );
 }
 
+
+/// The school's grading system: what marks exist and which of them pass.
+class GradingSystem {
+  final double minGrade;
+  final double maxGrade;
+  final double passingGrade;
+
+  /// True while nobody has changed it and the DBTC default is in force.
+  final bool isDefault;
+  final String steps;
+  final String passing;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
+  const GradingSystem({
+    required this.minGrade,
+    required this.maxGrade,
+    required this.passingGrade,
+    required this.isDefault,
+    required this.steps,
+    required this.passing,
+    this.updatedBy,
+    this.updatedAt,
+  });
+
+  factory GradingSystem.fromJson(Map<String, dynamic> j) => GradingSystem(
+        minGrade: (j['minGrade'] as num?)?.toDouble() ?? 1.0,
+        maxGrade: (j['maxGrade'] as num?)?.toDouble() ?? 5.0,
+        passingGrade: (j['passingGrade'] as num?)?.toDouble() ?? 3.0,
+        isDefault: j['isDefault'] as bool? ?? true,
+        steps: j['steps'] as String? ?? '',
+        passing: j['passing'] as String? ?? '',
+        updatedBy: j['updatedBy'] as String?,
+        updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal(),
+      );
+}
+
 class SchoolSettingsRepository {
   final AuthService _auth;
   final http.Client _client;
@@ -57,6 +94,11 @@ class SchoolSettingsRepository {
 
   Future<DeansListRules> saveDeansListRules({required double maxGwa, required double worstGrade}) async =>
       DeansListRules.fromJson(await _raw('deans-list', {'maxGwa': maxGwa, 'worstGrade': worstGrade}));
+
+  Future<GradingSystem> getGradingSystem() async => GradingSystem.fromJson(await _raw('grading-system', null));
+
+  Future<GradingSystem> saveGradingSystem({required double passingGrade}) async =>
+      GradingSystem.fromJson(await _raw('grading-system', {'passingGrade': passingGrade}));
 
   Future<UnitLimitSettings> _send(Object? body) async => UnitLimitSettings.fromJson(await _raw('unit-limits', body));
 

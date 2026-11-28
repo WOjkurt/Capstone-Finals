@@ -27,6 +27,16 @@ public class GradeService : IGradeService
         _scopingService = scopingService;
     }
 
+
+    /// <summary>
+    /// The school's passing mark, or the DBTC default when it has never been set. Read per
+    /// operation rather than cached: it changes about once a decade, and a stale cache here
+    /// would mark somebody failed who passed.
+    /// </summary>
+    private async Task<decimal?> PassingGradeAsync() =>
+        (await _context.SchoolSettings.AsNoTracking()
+            .FirstOrDefaultAsync(x => x.SettingsID == Api.Domain.Enrollment.SchoolSettings.SingleId))?.PassingGrade;
+
     public async Task<GradeResponseDto> SubmitGradeAsync(SubmitGradeDto dto, Guid authenticatedUserId)
     {
         var studyLoad = await _context.StudyLoads
@@ -159,7 +169,7 @@ public class GradeService : IGradeService
                 StudyLoadID = studyLoadId,
                 MidtermGrade = midtermGrade,
                 FinalGrade = finalGrade,
-                Remarks = finalGrade.HasValue ? (finalGrade.Value > 3.0m ? 2 : 1) : null,
+                Remarks = finalGrade.HasValue ? GradeScale.Remarks(finalGrade.Value, await PassingGradeAsync()) : null,
                 SubmittedByUserID = authenticatedUserId,
                 DateSubmitted = DateTime.UtcNow
             };
@@ -202,7 +212,9 @@ public class GradeService : IGradeService
             existingGrade.FinalGrade = finalGrade.Value;
         }
 
-        existingGrade.Remarks = existingGrade.FinalGrade.HasValue ? (existingGrade.FinalGrade.Value > 3.0m ? 2 : 1) : null;
+        existingGrade.Remarks = existingGrade.FinalGrade.HasValue
+            ? GradeScale.Remarks(existingGrade.FinalGrade.Value, await PassingGradeAsync())
+            : null;
         existingGrade.SubmittedByUserID = authenticatedUserId;
         existingGrade.DateSubmitted = DateTime.UtcNow;
 
@@ -543,7 +555,7 @@ public class GradeService : IGradeService
         if (dto.FinalGrade.HasValue)
         {
             grade.FinalGrade = dto.FinalGrade;
-            grade.Remarks = GradeScale.Remarks(dto.FinalGrade.Value);
+            grade.Remarks = GradeScale.Remarks(dto.FinalGrade.Value, await PassingGradeAsync());
         }
 
         // DateSubmitted is left where it was. It records when the grade was first given, and

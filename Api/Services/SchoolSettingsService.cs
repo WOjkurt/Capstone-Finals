@@ -1,3 +1,4 @@
+using Api.Common;
 using Api.Domain.Enrollment;
 using Api.DTOs.Setup;
 using Microsoft.EntityFrameworkCore;
@@ -8,6 +9,8 @@ public interface ISchoolSettingsService
 {
     Task<UnitLimitSettingsDto> GetUnitLimitsAsync();
     Task<UnitLimitSettingsDto> SaveUnitLimitsAsync(SaveUnitLimitSettingsDto dto, Guid updatedBy);
+    Task<GradingSystemDto> GetGradingSystemAsync();
+    Task<GradingSystemDto> SaveGradingSystemAsync(SaveGradingSystemDto dto, Guid updatedBy);
     Task<DeansListRulesDto> GetDeansListRulesAsync();
     Task<DeansListRulesDto> SaveDeansListRulesAsync(SaveDeansListRulesDto dto, Guid updatedBy);
 }
@@ -51,6 +54,56 @@ public class SchoolSettingsService : ISchoolSettingsService
             UpdatedBy = who,
             UpdatedAt = saved.UpdatedAt
         };
+    }
+
+    public async Task<GradingSystemDto> GetGradingSystemAsync()
+    {
+        var saved = await _context.SchoolSettings.AsNoTracking().FirstOrDefaultAsync();
+        var passing = saved?.PassingGrade ?? GradeScale.PassingMax;
+        var dto = new GradingSystemDto
+        {
+            MinGrade = GradeScale.Min,
+            MaxGrade = GradeScale.Max,
+            PassingGrade = passing,
+            IsDefault = saved?.PassingGrade == null,
+            Steps = GradeScale.Description,
+            Passing = GradeScale.DescribePassing(passing),
+        };
+        if (saved?.PassingGrade != null)
+        {
+            dto.UpdatedAt = saved.UpdatedAt;
+            dto.UpdatedBy = saved.UpdatedByUserID == null ? null : await _context.UserDetails.AsNoTracking()
+                .Where(u => u.UserID == saved.UpdatedByUserID)
+                .Select(u => u.Firstname + " " + u.Lastname)
+                .FirstOrDefaultAsync();
+        }
+        return dto;
+    }
+
+    public async Task<GradingSystemDto> SaveGradingSystemAsync(SaveGradingSystemDto dto, Guid updatedBy)
+    {
+        // It has to be a mark the scale can actually produce, and it cannot be the top of the
+        // scale: a passing mark of 5.0 would mean nobody can fail, which is not a grading system.
+        if (!GradeScale.IsValid(dto.PassingGrade) || dto.PassingGrade >= GradeScale.Max)
+        {
+            throw new InvalidOperationException(
+                $"The passing mark must be a grade on the scale and below {GradeScale.Max:0.0}. {GradeScale.Description}");
+        }
+        var saved = await _context.SchoolSettings.FirstOrDefaultAsync();
+        if (saved == null)
+        {
+            saved = new SchoolSettings
+            {
+                SummerMaxUnits = StudyLoadService.SummerMaxUnits,
+                GraduatingSummerMaxUnits = StudyLoadService.GraduatingSummerMaxUnits,
+            };
+            _context.SchoolSettings.Add(saved);
+        }
+        saved.PassingGrade = dto.PassingGrade;
+        saved.UpdatedByUserID = updatedBy;
+        saved.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return await GetGradingSystemAsync();
     }
 
     public async Task<DeansListRulesDto> GetDeansListRulesAsync()

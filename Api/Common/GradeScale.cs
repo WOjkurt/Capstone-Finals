@@ -27,5 +27,12 @@ public static class GradeScale
         }
     }
 
-    public static int Remarks(decimal finalGrade) => finalGrade > PassingMax ? 2 : 1;
+    /// <summary>Passed (1) or Failed (2), against the school's passing mark.</summary>
+    /// <param name="passingMax">The highest mark that still passes; null uses the DBTC default.</param>
+    public static int Remarks(decimal finalGrade, decimal? passingMax = null) =>
+        finalGrade > (passingMax ?? PassingMax) ? 2 : 1;
+
+    /// <summary>How the scale reads on a page, for the Grading System screen and printouts.</summary>
+    public static string DescribePassing(decimal? passingMax = null) =>
+        $"{Min:0.0} to {passingMax ?? PassingMax:0.0#} passes; above {passingMax ?? PassingMax:0.0#} fails.";
 }

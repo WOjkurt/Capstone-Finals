@@ -48,6 +48,34 @@ public class SchoolSettingsController : ControllerBase
         }
     }
 
+    /// <summary>The grading system: what marks exist and which of them pass.</summary>
+    [HttpGet("grading-system")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> GetGradingSystem() => Ok(await _settings.GetGradingSystemAsync());
+
+    [HttpPut("grading-system")]
+    [RequireRegistrarOrAdmin]
+    public async Task<IActionResult> SaveGradingSystem([FromBody] SaveGradingSystemDto dto)
+    {
+        if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });
+        try
+        {
+            var before = await _settings.GetGradingSystemAsync();
+            var saved = await _settings.SaveGradingSystemAsync(dto, callerId);
+            if (this.ActivityLog() is { } log)
+            {
+                await log.LogAsync(callerId, ActivityActions.SettingsChanged,
+                    $"Passing grade: {before.PassingGrade:0.0#} -> {saved.PassingGrade:0.0#}. "
+                    + "Grades already recorded keep the Passed/Failed remark they were given.");
+            }
+            return Ok(saved);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpGet("deans-list")]
     [RequireRegistrarCollegeHeadOrAdmin]
     public async Task<IActionResult> GetDeansListRules() => Ok(await _settings.GetDeansListRulesAsync());
