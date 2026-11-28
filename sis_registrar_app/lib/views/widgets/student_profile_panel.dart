@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../blocs/clearance_bloc.dart';
+import '../../injection.dart';
+import '../../repositories/student_record_repository.dart';
+import '../../utils/error_handler.dart';
 import '../../models/grading_models.dart';
 import '../../services/current_term.dart';
 import '../../theme/app_theme.dart';
@@ -41,12 +44,19 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
 
   late final TabController _tabController = TabController(length: _tabs.length, vsync: this);
   int? _yearLevel;
+
+  /// Set after marking or unmarking here, so the chip is right without a reload.
+  DateTime? _graduatedOn;
+  bool _graduationCleared = false;
   String? _studentId;
   String? _email;
 
   String? get _termId => currentTerm.termId;
 
   UserSearchResultModel get _student => widget.data.selectedStudent!;
+
+  /// The graduation date as it stands now: what this screen last saved, or what the search said.
+  DateTime? get _graduated => _graduationCleared ? null : (_graduatedOn ?? _student.graduatedOn);
 
   @override
   void initState() {
@@ -94,6 +104,40 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   Future<void> _editEmail() async {
     final saved = await EditStudentEmailDialog.show(context, userId: _student.userId, studentName: _student.fullName, current: _email);
     if (saved != null && mounted) setState(() => _email = saved);
+  }
+
+  /// Marking a student graduated, or taking the mark off. Kept on the profile because the
+  /// Graduation report drops a graduate the moment they are marked, so this is the only place a
+  /// wrong one can be put right.
+  Future<void> _editGraduation() async {
+    final current = _graduatedOn ?? _student.graduatedOn;
+    final chosen = await showDialog<Object?>(
+      context: context,
+      builder: (_) => _GraduationDialog(studentName: _student.fullName, graduatedOn: current),
+    );
+    if (chosen == null) return;          // cancelled
+    final date = chosen is DateTime ? chosen : null;   // anything else means "take it off"
+    try {
+      final saved = await getIt<StudentRecordRepository>().setGraduated(_student.userId, on: date);
+      if (!mounted) return;
+      setState(() {
+        _graduatedOn = saved;
+        _graduationCleared = saved == null;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(saved == null
+            ? 'Graduation mark removed.'
+            : 'Marked graduated on ${formatDate(saved)}.'),
+        backgroundColor: AppColors.success,
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e is ApiException ? e.message : e.toString()),
+          backgroundColor: AppColors.error,
+        ));
+      }
+    }
   }
 
   void _editYearLevel() {
@@ -283,6 +327,15 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
                             key: const ValueKey('profile_year'), color: AppColors.error)
                         : chip(Icons.stairs_outlined, 'Year $_yearLevel', onEdit: _editYearLevel,
                             key: const ValueKey('profile_year')),
+                    // Only worth a chip once it has happened: every other student is studying,
+                    // and a "Not graduated" chip on all of them says nothing.
+                    if (_graduated != null)
+                      chip(Icons.workspace_premium_outlined, 'Graduated ${formatDate(_graduated!)}',
+                          onEdit: _editGraduation, key: const ValueKey('profile_graduated'),
+                          color: AppColors.accentGreenDark)
+                    else
+                      chip(Icons.workspace_premium_outlined, 'Mark graduated', onEdit: _editGraduation,
+                          key: const ValueKey('profile_graduated')),
                   ],
                 ),
               ],
@@ -435,6 +488,79 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
           ),
         ],
       ),
+    );
+  }
+}
+
+
+/// Marking a student graduated. The date matters -- it is what a Certificate of Graduation and
+/// the records will say -- so it is chosen rather than assumed to be today.
+class _GraduationDialog extends StatefulWidget {
+  final String studentName;
+  final DateTime? graduatedOn;
+
+  const _GraduationDialog({required this.studentName, this.graduatedOn});
+
+  @override
+  State<_GraduationDialog> createState() => _GraduationDialogState();
+}
+
+class _GraduationDialogState extends State<_GraduationDialog> {
+  late DateTime _date = widget.graduatedOn ?? DateTime.now();
+
+  @override
+  Widget build(BuildContext context) {
+    final already = widget.graduatedOn != null;
+    return AlertDialog(
+      key: const ValueKey('graduation_dialog'),
+      title: Text(already ? 'Graduation' : 'Mark as graduated'),
+      content: SizedBox(
+        width: 420,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              already
+                  ? '${widget.studentName} is marked as having graduated. You can change the date, or '
+                      'take the mark off if it was the wrong student.'
+                  : '${widget.studentName} stops being counted as a student the school is still '
+                      'teaching: no year-level promotion, not on the candidate or irregular lists, and '
+                      'no online enrollment. They keep their account, their grades and their documents.',
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              key: const ValueKey('graduation_date_button'),
+              icon: const Icon(Icons.event_outlined, size: 18),
+              label: Text('Graduated on ${formatDate(_date)}'),
+              onPressed: () async {
+                final picked = await showDatePicker(
+                  context: context,
+                  initialDate: _date,
+                  firstDate: DateTime(2000),
+                  lastDate: DateTime.now(),
+                );
+                if (picked != null && mounted) setState(() => _date = picked);
+              },
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        if (already)
+          TextButton(
+            key: const ValueKey('remove_graduation_button'),
+            onPressed: () => Navigator.pop(context, 'remove'),
+            child: const Text('Take the mark off', style: TextStyle(color: AppColors.error)),
+          ),
+        FilledButton(
+          key: const ValueKey('save_graduation_button'),
+          onPressed: () => Navigator.pop(context, _date),
+          child: Text(already ? 'Save the date' : 'Mark as graduated'),
+        ),
+      ],
     );
   }
 }

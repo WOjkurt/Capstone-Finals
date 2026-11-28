@@ -105,12 +105,18 @@ public static class ActivityActions
     /// <summary>A document was released -- which, before this existed, left no trace at all.</summary>
     public const string DocumentReleased = "DOCUMENT_RELEASED";
 
+    /// <summary>The Registrar marked a student graduated -- the end of their time as a student.</summary>
+    public const string StudentGraduated = "STUDENT_GRADUATED";
+
+    /// <summary>And took it back off, which is nearly always the wrong student having been picked.</summary>
+    public const string GraduationUndone = "GRADUATION_UNDONE";
+
     public static readonly string[] All =
     {
         LoadsSaved, ForcedEnrollment, LoadsFinalized, LoadStatusChanged, OverloadApproved, YearLevelChanged,
         CreditAdded, CreditEdited, CreditRemoved, CreditsImported, FormsImported, EmailsImported, GradeCorrectionApproved, GradeCorrectionRejected, TeacherAssigned, ClearanceChanged,
         PersonalDetailsUpdated, StandingChanged, ProgramShifted, SettingsChanged, HoldAdded, HoldRemoved, ReenrollmentSubmitted, CurriculumChanged, StudentIdChanged, RecordsImported, SchoolEmailSet,
-        DocumentRequested, DocumentReleased, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
+        DocumentRequested, DocumentReleased, StudentGraduated, GraduationUndone, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
         SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased
     };
 }

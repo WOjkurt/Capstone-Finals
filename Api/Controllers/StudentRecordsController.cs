@@ -140,6 +140,35 @@ public class StudentRecordsController : ControllerBase
         return result;
     }
 
+    /// <summary>Whether this student has been marked graduated.</summary>
+    [HttpGet("{userId:guid}/graduation")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> GetGraduation(Guid userId) => await Run(() => _records.GetGraduationAsync(userId));
+
+    /// <summary>
+    /// Marks a student graduated, or takes the mark off. Graduating does not disable the account:
+    /// they still sign in for their grades and their documents. What stops is being counted as a
+    /// student the school is still teaching -- promotion, the candidate list, the irregular list
+    /// and online re-enrollment all pass them by.
+    /// </summary>
+    [HttpPut("{userId:guid}/graduation")]
+    [RequireRegistrarOrAdmin]
+    public async Task<IActionResult> SetGraduation(Guid userId, [FromBody] SetGraduatedDto dto)
+    {
+        if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });
+        var result = await Run(() => _records.SetGraduatedAsync(userId, dto.GraduatedOn, callerId));
+        if (result is OkObjectResult ok && ok.Value is GraduationDto g && this.ActivityLog() is { } log)
+        {
+            await log.LogAsync(callerId,
+                g.HasGraduated ? ActivityActions.StudentGraduated : ActivityActions.GraduationUndone,
+                g.HasGraduated
+                    ? $"Marked graduated on {g.GraduatedOn:MMMM d, yyyy}" + (g.ProgramName is { } p ? $" ({p})" : "")
+                    : "Graduation mark removed",
+                userId);
+        }
+        return result;
+    }
+
     private async Task<IActionResult> Run<T>(Func<Task<T>> read)
     {
         try

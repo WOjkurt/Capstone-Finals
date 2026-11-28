@@ -91,6 +91,7 @@ public class UserDetailsController : ControllerBase
             ProgramCode = ud.Program?.ProgramCode,
             YearLevel = ud.YearLevel,
             StudentStatus = ud.StudentStatus,
+            GraduatedOn = ud.GraduatedOn,
             Role = ud.User?.Role ?? 0,
             RoleName = ud.User != null ? RoleUtils.GetRoleName(ud.User.Role) : "Unknown"
         }).ToList();

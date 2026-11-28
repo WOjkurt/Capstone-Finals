@@ -36,6 +36,28 @@ public class UserDetails
     public Guid? PositionID { get; set; }
     public Position? Position { get; set; }
 
+    /// <summary>
+    /// For students: the day the Registrar marked them graduated. Empty for everybody still
+    /// studying, which is what every "active student" sweep in the system means by active.
+    ///
+    /// <para>
+    /// Its own column rather than a value of <see cref="StudentStatus"/>, which is an untyped int
+    /// with no vocabulary written down anywhere -- only "1 // Enrolled" appears, hardcoded in two
+    /// services -- so adding meanings to it would be guessing at what the imported records hold.
+    /// A date also answers "when", which a status cannot, and which a Certificate of Graduation
+    /// has to print.
+    /// </para>
+    ///
+    /// <para>
+    /// Graduating does NOT disable the account. A graduate still signs in to see their grades and
+    /// ask for documents; what they stop being is a student the school is still teaching.
+    /// </para>
+    /// </summary>
+    public DateOnly? GraduatedOn { get; set; }
+
+    /// <summary>Who marked them graduated, for the activity log's sake and the Registrar's.</summary>
+    public Guid? GraduatedByUserID { get; set; }
+
     public bool IsRegular { get; set; } = true;
 
     /// <summary>

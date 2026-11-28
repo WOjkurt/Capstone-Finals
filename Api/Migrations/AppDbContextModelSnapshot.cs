@@ -1194,6 +1194,12 @@ namespace Api.Migrations
                         .IsRequired()
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("GraduatedByUserID")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateOnly?>("GraduatedOn")
+                        .HasColumnType("date");
+
                     b.Property<DateTime?>("IrregularSince")
                         .HasColumnType("timestamp with time zone");
 

@@ -70,6 +70,9 @@ void main() {
           {'termID': 't0', 'schoolYear': '2025-2026', 'semester': 2, 'isActive': false},
           {'termID': 't1', 'schoolYear': '2026-2027', 'semester': 1, 'isActive': true},
         ];
+      } else if (path.endsWith('/api/student-records/u1/graduation')) {
+        final sent = req.body.contains('null') ? null : '2026-06-01';
+        body = {'userId': 'u1', 'fullName': 'Ana Cruz', 'graduatedOn': sent, 'hasGraduated': sent != null};
       } else if (path.endsWith('/api/activity-log')) {
         body = {'items': [], 'page': 1, 'pageSize': 25, 'totalCount': 0};
       } else if (path.endsWith('/api/studyloads/unit-limit')) {
@@ -423,6 +426,34 @@ void main() {
     await tester.pumpAndSettle();
     expect(standingSet, isTrue);
     expect(find.text('Regular student'), findsOneWidget);
+  });
+
+  /// Finishing a course had no effect on anything: a graduate stayed a current student for ever,
+  /// promoted, re-listed as a candidate and able to enrol again. The chip is also the only place
+  /// a wrong mark can be put right, because the Graduation report drops a graduate at once.
+  testWidgets('a student can be marked graduated from the profile, and the mark taken off again', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.byKey(const ValueKey('profile_graduated')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark as graduated'), findsWidgets);
+    // It says plainly what stops, and what does not.
+    expect(find.textContaining('no online enrollment'), findsOneWidget);
+    expect(find.textContaining('keep their account'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('save_graduation_button')));
+    await tester.pumpAndSettle();
+
+    expect(requests.any((r) => r.contains('/api/student-records/u1/graduation')), isTrue);
+    expect(find.textContaining('Graduated Jun 1, 2026'), findsOneWidget);
+
+    // Re-opening offers the way back out.
+    await tester.tap(find.byKey(const ValueKey('profile_graduated')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('remove_graduation_button')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('remove_graduation_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Mark graduated'), findsOneWidget);
   });
 
   testWidgets('the Program chip opens the shift window', (tester) async {

@@ -44,6 +44,9 @@ class UserSearchResultModel {
   final String? programCode;
   final int? yearLevel;
   final int? studentStatus;
+
+  /// The day the Registrar marked them graduated; null while they are still studying.
+  final DateTime? graduatedOn;
   final int role;
   final String? roleName;
   final String? lrn;
@@ -64,6 +67,7 @@ class UserSearchResultModel {
     this.programCode,
     this.yearLevel,
     this.studentStatus,
+    this.graduatedOn,
     required this.role,
     this.roleName,
     this.lrn,
@@ -96,6 +100,7 @@ class UserSearchResultModel {
       programCode: json['programCode'] as String?,
       yearLevel: (json['yearLevel'] as num?)?.toInt(),
       studentStatus: (json['studentStatus'] as num?)?.toInt(),
+      graduatedOn: DateTime.tryParse(json['graduatedOn'] as String? ?? ''),
       role: (json['role'] as num?)?.toInt() ?? 5,
       roleName: json['roleName'] as String?,
       lrn: rawLrn,
@@ -116,6 +121,8 @@ class UserSearchResultModel {
     String? programCode,
     int? yearLevel,
     int? studentStatus,
+    DateTime? graduatedOn,
+    bool clearGraduatedOn = false,
     int? role,
     String? roleName,
     String? lrn,
@@ -132,6 +139,7 @@ class UserSearchResultModel {
       programCode: programCode ?? this.programCode,
       yearLevel: yearLevel ?? this.yearLevel,
       studentStatus: studentStatus ?? this.studentStatus,
+      graduatedOn: clearGraduatedOn ? null : (graduatedOn ?? this.graduatedOn),
       role: role ?? this.role,
       roleName: roleName ?? this.roleName,
       lrn: clearLrn ? null : (lrn ?? this.lrn),

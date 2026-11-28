@@ -21,6 +21,12 @@ public interface IStudentRecordService
     Task SetSexAsync(Guid userId, string sex, Guid updatedBy);
     Task<StandingDto> GetStandingAsync(Guid userId);
     Task<StandingDto> SetStandingAsync(Guid userId, bool isRegular);
+
+    /// <summary>Marks a student graduated on a day, or takes the mark off when it was a mistake.</summary>
+    Task<GraduationDto> SetGraduatedAsync(Guid userId, DateOnly? graduatedOn, Guid actorId);
+
+    /// <summary>Whether this student has been marked graduated, and when.</summary>
+    Task<GraduationDto> GetGraduationAsync(Guid userId);
     Task<List<IrregularStudentDto>> GetIrregularStudentsAsync();
     Task<List<StudentGradeRowDto>> GetGradeRowsAsync(Guid userId);
     Task<ShiftResultDto> ShiftProgramAsync(Guid userId, ShiftProgramDto dto);
@@ -348,7 +354,10 @@ public class StudentRecordService : IStudentRecordService
 
         var students = await _context.UserDetails
             .AsNoTracking()
+            // Already graduated is not a candidate to graduate. Without this the same finished
+            // students head the list every year, and the real candidates sit underneath them.
             .Where(d => d.User != null && d.User.Role == RoleUtils.Student && d.User.IsActive &&
+                        d.GraduatedOn == null &&
                         d.ProgramID != null && d.YearLevel != null && (programId == null || d.ProgramID == programId))
             .Select(d => new { d.UserID, d.ProgramID, d.CurriculumID, d.YearLevel, d.LRN, Email = d.User!.Email, d.User.FirebaseUID })
             .ToListAsync();
@@ -859,7 +868,8 @@ public class StudentRecordService : IStudentRecordService
     {
         var students = await _context.UserDetails.AsNoTracking()
             .Include(u => u.Program)
-            .Where(u => !u.IsRegular && u.User != null && u.User.Role == RoleUtils.Student && u.User.IsActive)
+            .Where(u => !u.IsRegular && u.GraduatedOn == null &&
+                        u.User != null && u.User.Role == RoleUtils.Student && u.User.IsActive)
             .ToListAsync();
         var rows = new List<IrregularStudentDto>();
         foreach (var u in students)
@@ -884,6 +894,60 @@ public class StudentRecordService : IStudentRecordService
     }
 
     /// <summary>Marking irregular starts the count of back major units; marking regular clears it.</summary>
+    public async Task<GraduationDto> SetGraduatedAsync(Guid userId, DateOnly? graduatedOn, Guid actorId)
+    {
+        var student = await _context.UserDetails
+            .Include(ud => ud.Program)
+            .FirstOrDefaultAsync(ud => ud.UserID == userId && ud.User != null && ud.User.Role == RoleUtils.Student)
+            ?? throw new KeyNotFoundException("Student not found.");
+
+        if (graduatedOn is { } day)
+        {
+            // A graduation date in the future would quietly take somebody out of next term's
+            // promotion and re-enrollment before they have actually finished.
+            if (day > SchoolClock.Today())
+            {
+                throw new InvalidOperationException("A graduation date cannot be in the future.");
+            }
+            // They must have been here. Marking somebody graduated who never had a study load is
+            // almost always the wrong student picked from a search.
+            bool everEnrolled = await _context.StudyLoads.AsNoTracking()
+                .AnyAsync(sl => sl.UserID == userId && sl.LoadStatus == StudyLoadStatus.Enrolled);
+            if (!everEnrolled)
+            {
+                throw new InvalidOperationException(
+                    "This student has never been enrolled in a subject, so they cannot have graduated.");
+            }
+        }
+
+        student.GraduatedOn = graduatedOn;
+        student.GraduatedByUserID = graduatedOn == null ? null : actorId;
+        await _context.SaveChangesAsync();
+        return await GetGraduationAsync(userId);
+    }
+
+    /// <summary>Whether this student has been marked graduated, and when.</summary>
+    public async Task<GraduationDto> GetGraduationAsync(Guid userId)
+    {
+        var student = await _context.UserDetails.AsNoTracking()
+            .Include(ud => ud.Program)
+            .FirstOrDefaultAsync(ud => ud.UserID == userId && ud.User != null && ud.User.Role == RoleUtils.Student)
+            ?? throw new KeyNotFoundException("Student not found.");
+
+        return new GraduationDto
+        {
+            UserId = userId,
+            FullName = $"{student.Firstname} {student.Lastname}".Trim(),
+            ProgramName = student.Program?.FullName,
+            GraduatedOn = student.GraduatedOn,
+            HasGraduated = student.GraduatedOn != null,
+            MarkedByName = student.GraduatedByUserID == null ? null : await _context.UserDetails.AsNoTracking()
+                .Where(u => u.UserID == student.GraduatedByUserID)
+                .Select(u => u.Firstname + " " + u.Lastname)
+                .FirstOrDefaultAsync(),
+        };
+    }
+
     public async Task<StandingDto> SetStandingAsync(Guid userId, bool isRegular)
     {
         var student = await _context.UserDetails

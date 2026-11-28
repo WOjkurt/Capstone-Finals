@@ -678,7 +678,8 @@ public class StudyLoadService : IStudyLoadService
     {
         var students = await _context.UserDetails
             .AsNoTracking()
-            .Where(ud => ud.ProgramID == programId && ud.YearLevel != null &&
+            // A graduate is not promoted to a sixth year: they are finished, not behind.
+            .Where(ud => ud.ProgramID == programId && ud.YearLevel != null && ud.GraduatedOn == null &&
                          ud.User != null && ud.User.Role == RoleUtils.Student && ud.User.IsActive &&
                          (yearLevel == null || ud.YearLevel == yearLevel))
             .ToListAsync();

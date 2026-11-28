@@ -250,3 +250,25 @@ public class StudentGradeRowDto
     /// </summary>
     public bool CanModify { get; set; }
 }
+
+/// <summary>Whether a student has been marked graduated, and when.</summary>
+public class GraduationDto
+{
+    public Guid UserId { get; set; }
+    public required string FullName { get; set; }
+    public string? ProgramName { get; set; }
+
+    /// <summary>The day the Registrar marked them graduated; null while they are still studying.</summary>
+    public DateOnly? GraduatedOn { get; set; }
+
+    public bool HasGraduated { get; set; }
+
+    /// <summary>Who marked them, so a wrong one can be traced rather than argued about.</summary>
+    public string? MarkedByName { get; set; }
+}
+
+public class SetGraduatedDto
+{
+    /// <summary>The day they graduated. Null takes the mark off, for when it was the wrong student.</summary>
+    public DateOnly? GraduatedOn { get; set; }
+}
