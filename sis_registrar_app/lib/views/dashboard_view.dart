@@ -208,7 +208,7 @@ class _DashboardViewState extends State<DashboardView> {
                               _buildStepRow(
                                 step: '5',
                                 title: 'Grades',
-                                description: 'Release a term\'s grades under Setup → Terms, clear each student in their Grade release tab, and correct a wrong mark from their Grades tab.',
+                                description: 'Release a term\'s grades under Grades → Grade Releasing, clear each student in their Clearance tab, and correct a wrong mark under Grades → Grade Modification.',
                               ),
                             ],
                           ),

@@ -183,7 +183,7 @@ void main() {
     expect(find.text('LRN 123456789012'), findsOneWidget);
     expect(find.text('BSIT'), findsWidgets);
     expect(find.text('Year 1'), findsWidgets);
-    for (final t in ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Grade release', 'History']) {
+    for (final t in ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History']) {
       expect(tab(t), findsOneWidget, reason: t);
     }
     expect(requests.any((r) => r.startsWith('/api/studyloads/student/u1') && r.contains('termId=t1')), isTrue);
@@ -191,6 +191,23 @@ void main() {
     // Grades, Credits and History are tabs here, so the old window buttons are gone.
     expect(find.byKey(const ValueKey('view_grades_button')), findsNothing);
     expect(find.byKey(const ValueKey('credited_subjects_button')), findsNothing);
+  });
+
+  /// Two different gates stand between a mark and the student who earned it: the term has to be
+  /// released, which is term-wide and lives under Grades → Grade Releasing, and the student has
+  /// to be cleared, which is this tab. Calling them both "release" is how somebody clears a
+  /// student, sees nothing happen, and concludes the system is broken.
+  testWidgets('the student tab is Clearance, not a second thing called release', (tester) async {
+    await pump(tester);
+
+    expect(tab('Clearance'), findsOneWidget);
+    expect(tab('Grade release'), findsNothing);
+
+    await tester.tap(tab('Clearance'));
+    await tester.pumpAndSettle();
+
+    // And it says where the other gate is, rather than leaving it to be discovered.
+    expect(find.textContaining('Grade Releasing'), findsOneWidget);
   });
 
   testWidgets('Grades shows GWA per term and overall (dropped loads not counted)', (tester) async {
@@ -417,10 +434,10 @@ void main() {
     expect(find.text('Current program: BSIT'), findsOneWidget);
   });
 
-  testWidgets('Grade release lists terms; Study load jumps to that term; the switch sends a toggle', (tester) async {
+  testWidgets('Clearance lists terms; Study load jumps to that term; the switch sends a toggle', (tester) async {
     final bloc = await pump(tester);
 
-    await tester.tap(tab('Grade release'));
+    await tester.tap(tab('Clearance'));
     await tester.pumpAndSettle();
     expect(find.text('On hold'), findsOneWidget);
     expect(find.text('Released'), findsOneWidget);

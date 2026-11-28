@@ -33,7 +33,11 @@ class StudentProfilePanel extends StatefulWidget {
 
 class _StudentProfilePanelState extends State<StudentProfilePanel>
     with SingleTickerProviderStateMixin, CurrentTermUser {
-  static const _tabs = ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Grade release', 'History'];
+  // "Clearance", not "Grade release": releasing is the term-wide act under Grades → Grade
+  // Releasing, and this tab is the other gate entirely -- whether this one student is cleared.
+  // A student sees a term's grades only when both have happened, and two tabs called release
+  // meaning different things is how that gets misread.
+  static const _tabs = ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History'];
 
   late final TabController _tabController = TabController(length: _tabs.length, vsync: this);
   int? _yearLevel;
@@ -127,7 +131,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
     if (mounted) _tabController.animateTo(_tabs.indexOf('Credits'));
   }
 
-  /// Opens the Study load tab on a given term (used by the Grade release rows).
+  /// Opens the Study load tab on a given term (used by the Clearance rows).
   void _openStudyLoad(String termId) {
     currentTerm.select(termId);
     _tabController.animateTo(0);
@@ -324,7 +328,8 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
       children: [
         const Expanded(
           child: Text(
-            'A released term lets the student see their grades and enroll in the next term.',
+            'Clearing a student lets them see that term\'s grades and enroll in the next one. The '
+            'term\'s grades must be released as well, under Grades → Grade Releasing.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
         ),

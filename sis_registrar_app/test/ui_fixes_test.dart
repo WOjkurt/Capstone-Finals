@@ -487,8 +487,8 @@ void main() {
       expect(find.text('Alexander Bartholomew Montgomery-Delacroix'), findsWidgets);
       expect(find.textContaining('alexander.bartholomew.delacroix'), findsWidgets);
 
-      // Term clearances now live in the profile's "Grade release" tab.
-      await tester.tap(find.descendant(of: find.byKey(const ValueKey('student_tabs')), matching: find.text('Grade release')));
+      // Term clearances live in the profile's "Clearance" tab.
+      await tester.tap(find.descendant(of: find.byKey(const ValueKey('student_tabs')), matching: find.text('Clearance')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 
