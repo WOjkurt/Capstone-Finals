@@ -111,12 +111,18 @@ public static class ActivityActions
     /// <summary>And took it back off, which is nearly always the wrong student having been picked.</summary>
     public const string GraduationUndone = "GRADUATION_UNDONE";
 
+    /// <summary>The Registrar marked a student as having left before finishing.</summary>
+    public const string StudentLeft = "STUDENT_LEFT";
+
+    /// <summary>And took it back off.</summary>
+    public const string DepartureUndone = "DEPARTURE_UNDONE";
+
     public static readonly string[] All =
     {
         LoadsSaved, ForcedEnrollment, LoadsFinalized, LoadStatusChanged, OverloadApproved, YearLevelChanged,
         CreditAdded, CreditEdited, CreditRemoved, CreditsImported, FormsImported, EmailsImported, GradeCorrectionApproved, GradeCorrectionRejected, TeacherAssigned, ClearanceChanged,
         PersonalDetailsUpdated, StandingChanged, ProgramShifted, SettingsChanged, HoldAdded, HoldRemoved, ReenrollmentSubmitted, CurriculumChanged, StudentIdChanged, RecordsImported, SchoolEmailSet,
-        DocumentRequested, DocumentReleased, StudentGraduated, GraduationUndone, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
+        DocumentRequested, DocumentReleased, StudentGraduated, GraduationUndone, StudentLeft, DepartureUndone, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
         SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased
     };
 }

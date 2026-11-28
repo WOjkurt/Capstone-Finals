@@ -5,6 +5,8 @@ import '../../repositories/document_repository.dart';
 import '../../models/grading_models.dart';
 import '../../models/setup_models.dart';
 import '../../repositories/enrollment_repository.dart';
+import '../../models/record_models.dart';
+import '../../utils/formatters.dart';
 import '../../repositories/student_record_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/certificate_pdf.dart';
@@ -359,9 +361,14 @@ class _CertificateDialogState extends State<CertificateDialog> {
 
   late String _schoolYear = _schoolYears.firstOrNull ?? _thisSchoolYear();
 
+  /// For an Honorable Dismissal: when they left, where for, and anything still against them.
+  Departure? _departure;
+  bool _loadingDeparture = false;
+
   @override
   void initState() {
     super.initState();
+    if (widget.kind == CertificateKind.honorableDismissal) _loadDeparture();
     (widget.loadPrograms ?? getIt<AcademicSetupRepository>().getPrograms)().then((programs) {
       final p = programs.where((p) => p.programCode == widget.programCode).firstOrNull;
       if (p != null && mounted) setState(() => _programName = p.fullName);
@@ -375,7 +382,109 @@ class _CertificateDialogState extends State<CertificateDialog> {
     super.dispose();
   }
 
+  Future<void> _loadDeparture() async {
+    if (widget.userId == null) return;
+    setState(() => _loadingDeparture = true);
+    try {
+      final d = await getIt<StudentRecordRepository>().departure(widget.userId!);
+      if (mounted) setState(() => _departure = d);
+    } catch (_) {
+      // The document can still be issued from what the Registrar types; the warnings are the
+      // part that is lost, so the screen says the record could not be read rather than nothing.
+    } finally {
+      if (mounted) setState(() => _loadingDeparture = false);
+    }
+  }
+
+  /// What the dismissal is built from, and anything the office should see before issuing it.
+  /// Holds and uncleared terms are shown, never used to refuse: the Registrar knows about
+  /// accountabilities the system never sees, and the decision is theirs.
+  Widget _dismissalFacts() {
+    if (_loadingDeparture) {
+      return const Padding(padding: EdgeInsets.all(8), child: Text('Reading the record…'));
+    }
+    final d = _departure;
+    if (d == null) {
+      return const Text('Could not read this student\'s record, so holds and clearance are not shown.',
+          style: TextStyle(fontSize: 12, color: AppColors.warning));
+    }
+    final warnings = d.warnings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!d.hasLeft)
+          Container(
+            key: const ValueKey('not_marked_left'),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFFFBEB),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFFDE68A)),
+            ),
+            child: const Text(
+              'This student is not marked as having left. Mark them on their profile first, so the '
+              'certificate states a leaving date and they stop being counted as a current student.',
+              style: TextStyle(fontSize: 12, color: Color(0xFF92400E)),
+            ),
+          )
+        else
+          Text(
+            [
+              'Left ${d.leftOn == null ? '' : formatDate(d.leftOn!)}',
+              if (d.reasonLabel != null) d.reasonLabel!,
+              if (d.leftFor != null) 'to ${d.leftFor}',
+              if (d.firstTermLabel != null && d.lastTermLabel != null)
+                'attended ${d.firstTermLabel} – ${d.lastTermLabel}',
+            ].where((x) => x.trim().isNotEmpty).join(' · '),
+            style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+        if (warnings.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Container(
+            key: const ValueKey('dismissal_warnings'),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFEF2F2),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: const Color(0xFFFCA5A5)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Still outstanding — the certificate says they are cleared:',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Color(0xFFB91C1C))),
+                for (final w in warnings)
+                  Text('• $w', style: const TextStyle(fontSize: 12, color: Color(0xFFB91C1C))),
+                const SizedBox(height: 2),
+                const Text('You can still issue it.',
+                    style: TextStyle(fontSize: 11, color: Color(0xFFB91C1C))),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   CertificateData? get _data {
+    if (_kind == CertificateKind.honorableDismissal) {
+      final d = _departure;
+      return CertificateData(
+        kind: _kind,
+        studentName: widget.studentName,
+        studentId: widget.studentId,
+        program: _programName ?? widget.programCode ?? 'the college',
+        yearLevel: widget.yearLevel,
+        schoolYear: _schoolYear,
+        semester: 0,
+        attendedFrom: d?.firstTermLabel,
+        attendedTo: d?.lastTermLabel,
+        leftOn: d?.leftOn,
+        transferringTo: d?.leftFor,
+        purpose: _purpose.text,
+        registrar: _registrar.text,
+      );
+    }
     if (_kind == CertificateKind.goodMoral) {
       return CertificateData(
         kind: _kind,
@@ -425,6 +534,7 @@ class _CertificateDialogState extends State<CertificateDialog> {
                 CertificateKind.enrollment => 'COE',
                 CertificateKind.grades => 'Certificate_of_Grades',
                 CertificateKind.goodMoral => 'Certificate_of_Good_Moral_Character',
+                CertificateKind.honorableDismissal => 'Honorable_Dismissal',
               },
               widget.studentName));
       if (widget.userId != null) {
@@ -434,6 +544,7 @@ class _CertificateDialogState extends State<CertificateDialog> {
             CertificateKind.enrollment => DocumentKinds.certificateOfEnrollment,
             CertificateKind.grades => DocumentKinds.certificateOfGrades,
             CertificateKind.goodMoral => DocumentKinds.certificateOfGoodMoral,
+            CertificateKind.honorableDismissal => DocumentKinds.honorableDismissal,
           },
           purpose: d.purpose.trim().isEmpty ? null : d.purpose.trim(),
         );
@@ -468,12 +579,18 @@ class _CertificateDialogState extends State<CertificateDialog> {
                   ButtonSegment(value: CertificateKind.enrollment, label: Text('Enrollment'), icon: Icon(Icons.how_to_reg_outlined)),
                   ButtonSegment(value: CertificateKind.grades, label: Text('Grades'), icon: Icon(Icons.grading_outlined)),
                   ButtonSegment(value: CertificateKind.goodMoral, label: Text('Good moral'), icon: Icon(Icons.verified_user_outlined)),
+                  ButtonSegment(value: CertificateKind.honorableDismissal, label: Text('Dismissal'), icon: Icon(Icons.logout_outlined)),
                 ],
                 selected: {_kind},
-                onSelectionChanged: (v) => setState(() => _kind = v.first),
+                onSelectionChanged: (v) {
+                  setState(() => _kind = v.first);
+                  if (_kind == CertificateKind.honorableDismissal && _departure == null) _loadDeparture();
+                },
               ),
               const SizedBox(height: 14),
-              if (_kind == CertificateKind.goodMoral)
+              if (_kind == CertificateKind.honorableDismissal)
+                _dismissalFacts()
+              else if (_kind == CertificateKind.goodMoral)
                 DropdownButtonFormField<String>(
                   key: const ValueKey('certificate_school_year'),
                   initialValue: _schoolYear,

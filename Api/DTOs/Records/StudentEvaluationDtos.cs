@@ -272,3 +272,46 @@ public class SetGraduatedDto
     /// <summary>The day they graduated. Null takes the mark off, for when it was the wrong student.</summary>
     public DateOnly? GraduatedOn { get; set; }
 }
+
+/// <summary>
+/// A student who left before finishing, and what an Honorable Dismissal has to say about them.
+/// The holds and uncleared terms are reported so the Registrar can see them, never to refuse.
+/// </summary>
+public class DepartureDto
+{
+    public Guid UserId { get; set; }
+    public required string FullName { get; set; }
+    public string? ProgramName { get; set; }
+
+    public DateOnly? LeftOn { get; set; }
+    public string? Reason { get; set; }
+    public string? ReasonLabel { get; set; }
+
+    /// <summary>The school receiving them, when it is known. An Honorable Dismissal names it.</summary>
+    public string? LeftFor { get; set; }
+
+    public bool HasLeft { get; set; }
+    public string? MarkedByName { get; set; }
+
+    /// <summary>The span the certificate states they were here: first and last term enrolled.</summary>
+    public string? FirstTermLabel { get; set; }
+    public string? LastTermLabel { get; set; }
+
+    /// <summary>Open holds, e.g. "Unpaid balance". Shown as a warning before issuing.</summary>
+    public List<string> OpenHolds { get; set; } = new();
+
+    /// <summary>Terms they were enrolled in but were never cleared for.</summary>
+    public List<string> UnclearedTerms { get; set; } = new();
+}
+
+public class SetDepartureDto
+{
+    /// <summary>The day they left. Null takes the mark off.</summary>
+    public DateOnly? LeftOn { get; set; }
+
+    /// <summary>One of StudentDeparture: Transferred, Dropped or Other.</summary>
+    public string? Reason { get; set; }
+
+    /// <summary>The school receiving them, for a transfer.</summary>
+    public string? LeftFor { get; set; }
+}

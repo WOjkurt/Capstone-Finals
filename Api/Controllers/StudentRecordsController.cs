@@ -169,6 +169,35 @@ public class StudentRecordsController : ControllerBase
         return result;
     }
 
+    /// <summary>Whether this student has left, when, and what still stands against them.</summary>
+    [HttpGet("{userId:guid}/departure")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> GetDeparture(Guid userId) => await Run(() => _records.GetDepartureAsync(userId));
+
+    /// <summary>
+    /// Marks a student as having left before finishing, or takes the mark off. Like graduating,
+    /// it does not disable the account: a transferee still needs their records, and the school
+    /// they are going to will ask for them.
+    /// </summary>
+    [HttpPut("{userId:guid}/departure")]
+    [RequireRegistrarOrAdmin]
+    public async Task<IActionResult> SetDeparture(Guid userId, [FromBody] SetDepartureDto dto)
+    {
+        if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });
+        var result = await Run(() => _records.SetDepartureAsync(userId, dto, callerId));
+        if (result is OkObjectResult ok && ok.Value is DepartureDto d && this.ActivityLog() is { } log)
+        {
+            await log.LogAsync(callerId,
+                d.HasLeft ? ActivityActions.StudentLeft : ActivityActions.DepartureUndone,
+                d.HasLeft
+                    ? $"Marked as left on {d.LeftOn:MMMM d, yyyy}: {d.ReasonLabel}"
+                        + (d.LeftFor is { } to ? $" ({to})" : "")
+                    : "Leaving mark removed",
+                userId);
+        }
+        return result;
+    }
+
     private async Task<IActionResult> Run<T>(Func<Task<T>> read)
     {
         try

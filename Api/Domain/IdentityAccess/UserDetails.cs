@@ -58,6 +58,27 @@ public class UserDetails
     /// <summary>Who marked them graduated, for the activity log's sake and the Registrar's.</summary>
     public Guid? GraduatedByUserID { get; set; }
 
+    /// <summary>
+    /// For students: the day they left DBTC before finishing -- transferred out, dropped out, or
+    /// otherwise gone. Empty for everybody still here and for everybody who graduated, which is
+    /// a different ending with its own date.
+    /// </summary>
+    public DateOnly? LeftOn { get; set; }
+
+    /// <summary>One of <see cref="StudentDeparture"/>. Null while they are still here.</summary>
+    [MaxLength(30)]
+    public string? LeftReason { get; set; }
+
+    /// <summary>
+    /// Where they went, when that is known: "University of San Carlos". An Honorable Dismissal is
+    /// addressed to the school receiving them, so this is the one detail that document needs and
+    /// the record cannot work out for itself.
+    /// </summary>
+    [MaxLength(200)]
+    public string? LeftFor { get; set; }
+
+    public Guid? LeftByUserID { get; set; }
+
     public bool IsRegular { get; set; } = true;
 
     /// <summary>

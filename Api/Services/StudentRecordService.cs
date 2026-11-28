@@ -1,3 +1,4 @@
+using Api.Domain.IdentityAccess;
 using Api.Constants;
 using Api.Auth;
 using Api.Common;
@@ -27,6 +28,12 @@ public interface IStudentRecordService
 
     /// <summary>Whether this student has been marked graduated, and when.</summary>
     Task<GraduationDto> GetGraduationAsync(Guid userId);
+
+    /// <summary>Whether this student has left, when, and where for.</summary>
+    Task<DepartureDto> GetDepartureAsync(Guid userId);
+
+    /// <summary>Marks a student as having left, or takes the mark off.</summary>
+    Task<DepartureDto> SetDepartureAsync(Guid userId, SetDepartureDto dto, Guid actorId);
     Task<List<IrregularStudentDto>> GetIrregularStudentsAsync();
     Task<List<StudentGradeRowDto>> GetGradeRowsAsync(Guid userId);
     Task<ShiftResultDto> ShiftProgramAsync(Guid userId, ShiftProgramDto dto);
@@ -354,10 +361,11 @@ public class StudentRecordService : IStudentRecordService
 
         var students = await _context.UserDetails
             .AsNoTracking()
-            // Already graduated is not a candidate to graduate. Without this the same finished
-            // students head the list every year, and the real candidates sit underneath them.
+            // Already graduated is not a candidate to graduate, and somebody who left is not one
+            // either. Without this the same finished students head the list every year, and the
+            // real candidates sit underneath them.
+            .Where(StudentLifecycle.StillStudying)
             .Where(d => d.User != null && d.User.Role == RoleUtils.Student && d.User.IsActive &&
-                        d.GraduatedOn == null &&
                         d.ProgramID != null && d.YearLevel != null && (programId == null || d.ProgramID == programId))
             .Select(d => new { d.UserID, d.ProgramID, d.CurriculumID, d.YearLevel, d.LRN, Email = d.User!.Email, d.User.FirebaseUID })
             .ToListAsync();
@@ -868,8 +876,8 @@ public class StudentRecordService : IStudentRecordService
     {
         var students = await _context.UserDetails.AsNoTracking()
             .Include(u => u.Program)
-            .Where(u => !u.IsRegular && u.GraduatedOn == null &&
-                        u.User != null && u.User.Role == RoleUtils.Student && u.User.IsActive)
+            .Where(StudentLifecycle.StillStudying)
+            .Where(u => !u.IsRegular && u.User != null && u.User.Role == RoleUtils.Student && u.User.IsActive)
             .ToListAsync();
         var rows = new List<IrregularStudentDto>();
         foreach (var u in students)
@@ -945,6 +953,111 @@ public class StudentRecordService : IStudentRecordService
                 .Where(u => u.UserID == student.GraduatedByUserID)
                 .Select(u => u.Firstname + " " + u.Lastname)
                 .FirstOrDefaultAsync(),
+        };
+    }
+
+    public async Task<DepartureDto> GetDepartureAsync(Guid userId)
+    {
+        var student = await _context.UserDetails.AsNoTracking()
+            .Include(ud => ud.Program)
+            .FirstOrDefaultAsync(ud => ud.UserID == userId && ud.User != null && ud.User.Role == RoleUtils.Student)
+            ?? throw new KeyNotFoundException("Student not found.");
+        return await ToDepartureAsync(student);
+    }
+
+    public async Task<DepartureDto> SetDepartureAsync(Guid userId, SetDepartureDto dto, Guid actorId)
+    {
+        var student = await _context.UserDetails
+            .Include(ud => ud.Program)
+            .FirstOrDefaultAsync(ud => ud.UserID == userId && ud.User != null && ud.User.Role == RoleUtils.Student)
+            ?? throw new KeyNotFoundException("Student not found.");
+
+        if (dto.LeftOn is { } day)
+        {
+            if (day > SchoolClock.Today())
+            {
+                throw new InvalidOperationException("A leaving date cannot be in the future.");
+            }
+            if (!StudentDeparture.IsKnown(dto.Reason))
+            {
+                throw new InvalidOperationException("Say whether they transferred, dropped out, or left for another reason.");
+            }
+            // Leaving and graduating are different endings. Somebody who finished did not leave,
+            // and holding both would make every "is this person still a student" answer ambiguous.
+            if (student.GraduatedOn != null)
+            {
+                throw new InvalidOperationException(
+                    "This student is marked as having graduated. Take that mark off first if they actually left before finishing.");
+            }
+            bool everEnrolled = await _context.StudyLoads.AsNoTracking()
+                .AnyAsync(sl => sl.UserID == userId && sl.LoadStatus == StudyLoadStatus.Enrolled);
+            if (!everEnrolled)
+            {
+                throw new InvalidOperationException(
+                    "This student has never been enrolled in a subject, so there is nothing to leave.");
+            }
+        }
+
+        student.LeftOn = dto.LeftOn;
+        student.LeftReason = dto.LeftOn == null ? null : dto.Reason;
+        student.LeftFor = dto.LeftOn == null ? null : Trim(dto.LeftFor, 200);
+        student.LeftByUserID = dto.LeftOn == null ? null : actorId;
+        await _context.SaveChangesAsync();
+        return await ToDepartureAsync(student);
+    }
+
+    private static string? Trim(string? text, int max)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = text.Trim();
+        return t.Length <= max ? t : t[..max];
+    }
+
+    /// <summary>
+    /// A departure plus what an Honorable Dismissal has to assert: that the student owes the
+    /// school nothing. The holds and uncleared terms are reported, never used to refuse -- the
+    /// office knows about accountabilities the system never sees, so the decision is theirs.
+    /// </summary>
+    private async Task<DepartureDto> ToDepartureAsync(UserDetails student)
+    {
+        var holds = await _context.EnrollmentHolds.AsNoTracking()
+            .Where(h => h.UserID == student.UserID && h.RemovedAt == null)
+            .Select(h => h.Reason)
+            .ToListAsync();
+
+        var enrolledTerms = await _context.StudyLoads.AsNoTracking()
+            .Where(sl => sl.UserID == student.UserID && sl.LoadStatus == StudyLoadStatus.Enrolled &&
+                         sl.Class != null && sl.Class.Term != null)
+            .Select(sl => sl.Class!.Term!)
+            .Distinct()
+            .ToListAsync();
+        var ordered = enrolledTerms.OrderBy(t => t.SchoolYear).ThenBy(t => t.Semester).ToList();
+
+        var clearedTermIds = await _context.GradeClearances.AsNoTracking()
+            .Where(c => c.UserID == student.UserID && c.IsCleared)
+            .Select(c => c.TermID)
+            .ToListAsync();
+
+        return new DepartureDto
+        {
+            UserId = student.UserID,
+            FullName = $"{student.Firstname} {student.Lastname}".Trim(),
+            ProgramName = student.Program?.FullName,
+            LeftOn = student.LeftOn,
+            Reason = student.LeftReason,
+            ReasonLabel = student.LeftReason == null ? null : StudentDeparture.Label(student.LeftReason),
+            LeftFor = student.LeftFor,
+            HasLeft = student.LeftOn != null,
+            MarkedByName = student.LeftByUserID == null ? null : await _context.UserDetails.AsNoTracking()
+                .Where(u => u.UserID == student.LeftByUserID)
+                .Select(u => u.Firstname + " " + u.Lastname)
+                .FirstOrDefaultAsync(),
+            FirstTermLabel = ordered.Count == 0 ? null : TermLabel.Format(ordered[0].SchoolYear, ordered[0].Semester),
+            LastTermLabel = ordered.Count == 0 ? null : TermLabel.Format(ordered[^1].SchoolYear, ordered[^1].Semester),
+            OpenHolds = holds.Distinct().Select(EnrollmentHoldReasons.Label).ToList(),
+            UnclearedTerms = ordered.Where(t => !clearedTermIds.Contains(t.TermID))
+                .Select(t => TermLabel.Format(t.SchoolYear, t.Semester))
+                .ToList(),
         };
     }
 

@@ -93,13 +93,20 @@ public partial class ReenrollmentService : IReenrollmentService
         status.ProgramName = details.Program?.FullName;
         status.CurrentYearLevel = details.YearLevel;
 
-        // Finished students do not enrol again. Checked before clearance and holds so a graduate
-        // is told the real reason rather than being sent to settle a balance they do not owe.
+        // Finished students do not enrol again, and nor do students who left. Checked before
+        // clearance and holds so they are told the real reason rather than being sent to settle a
+        // balance they do not owe.
         if (details.GraduatedOn is { } graduated)
         {
             return NotEligible(
                 $"Our records show you graduated on {graduated:MMMM d, yyyy}. "
                 + "Please see the Registrar if that is not right.");
+        }
+        if (details.LeftOn is { } left)
+        {
+            return NotEligible(
+                $"Our records show you left DBTC on {left:MMMM d, yyyy}. "
+                + "Please see the Registrar if you are coming back.");
         }
 
         Situation NotEligible(string reason)

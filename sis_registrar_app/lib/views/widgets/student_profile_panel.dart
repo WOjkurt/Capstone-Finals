@@ -5,6 +5,7 @@ import '../../injection.dart';
 import '../../repositories/student_record_repository.dart';
 import '../../utils/error_handler.dart';
 import '../../models/grading_models.dart';
+import '../../models/record_models.dart';
 import '../../services/current_term.dart';
 import '../../theme/app_theme.dart';
 import 'activity_log_browser.dart';
@@ -48,6 +49,9 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   /// Set after marking or unmarking here, so the chip is right without a reload.
   DateTime? _graduatedOn;
   bool _graduationCleared = false;
+
+  /// The same for leaving, which is the other way of ceasing to be a student.
+  Departure? _departure;
   String? _studentId;
   String? _email;
 
@@ -62,6 +66,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   void initState() {
     super.initState();
     _yearLevel = _student.yearLevel;
+    _loadDeparture();
     _studentId = _student.studentId;
     _email = _student.email;
   }
@@ -104,6 +109,80 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   Future<void> _editEmail() async {
     final saved = await EditStudentEmailDialog.show(context, userId: _student.userId, studentName: _student.fullName, current: _email);
     if (saved != null && mounted) setState(() => _email = saved);
+  }
+
+  /// Ending a student's studies: the two ways out, asked as one question because the Registrar
+  /// is choosing between them rather than doing one of them in particular.
+  Future<void> _endStudies() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (_) => AlertDialog(
+        key: const ValueKey('end_studies_dialog'),
+        title: Text(_student.fullName),
+        content: const Text(
+          'How did this student stop studying here?',
+          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          TextButton(
+            key: const ValueKey('choose_left_button'),
+            onPressed: () => Navigator.pop(context, 'left'),
+            child: const Text('They left'),
+          ),
+          FilledButton(
+            key: const ValueKey('choose_graduated_button'),
+            onPressed: () => Navigator.pop(context, 'graduated'),
+            child: const Text('They graduated'),
+          ),
+        ],
+      ),
+    );
+    if (choice == 'graduated') await _editGraduation();
+    if (choice == 'left') await _editDeparture();
+  }
+
+  /// Whether they have already left, for the chip. A failure here leaves the chip offering to
+  /// mark them, which is the harmless way round: the server refuses anything it should.
+  Future<void> _loadDeparture() async {
+    try {
+      final d = await getIt<StudentRecordRepository>().departure(_student.userId);
+      if (mounted) setState(() => _departure = d);
+    } catch (_) {
+      // Left as it was.
+    }
+  }
+
+  /// Marking a student as having left before finishing. Lives beside graduating because they are
+  /// the two ways of ceasing to be a student, and the Registrar is choosing between them.
+  Future<void> _editDeparture() async {
+    final current = _departure;
+    final result = await showDialog<Object?>(
+      context: context,
+      builder: (_) => _DepartureDialog(studentName: _student.fullName, departure: current),
+    );
+    if (result == null) return;
+    try {
+      final repo = getIt<StudentRecordRepository>();
+      final saved = result is _LeftDetails
+          ? await repo.setDeparture(_student.userId, on: result.on, reason: result.reason, leftFor: result.leftFor)
+          : await repo.setDeparture(_student.userId, on: null);
+      if (!mounted) return;
+      setState(() => _departure = saved);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(saved.hasLeft
+            ? 'Marked as left on ${formatDate(saved.leftOn!)}.'
+            : 'Leaving mark removed.'),
+        backgroundColor: AppColors.success,
+      ));
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(e is ApiException ? e.message : e.toString()),
+          backgroundColor: AppColors.error,
+        ));
+      }
+    }
   }
 
   /// Marking a student graduated, or taking the mark off. Kept on the profile because the
@@ -327,15 +406,22 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
                             key: const ValueKey('profile_year'), color: AppColors.error)
                         : chip(Icons.stairs_outlined, 'Year $_yearLevel', onEdit: _editYearLevel,
                             key: const ValueKey('profile_year')),
-                    // Only worth a chip once it has happened: every other student is studying,
-                    // and a "Not graduated" chip on all of them says nothing.
+                    // One chip for where the student stands, not two offering to end their
+                    // studies. Graduating and leaving are rare and deliberate; a permanent "Mark
+                    // graduated" beside every name is noise on the many to serve the few.
                     if (_graduated != null)
                       chip(Icons.workspace_premium_outlined, 'Graduated ${formatDate(_graduated!)}',
-                          onEdit: _editGraduation, key: const ValueKey('profile_graduated'),
+                          onEdit: _editGraduation, key: const ValueKey('profile_lifecycle'),
                           color: AppColors.accentGreenDark)
+                    else if (_departure?.hasLeft == true)
+                      // The date only: a school name on the end overflows the chip row, and
+                      // where they went is on the dismissal and in the dialog anyway.
+                      chip(Icons.logout_outlined, 'Left ${formatDate(_departure!.leftOn!)}',
+                          onEdit: _editDeparture, key: const ValueKey('profile_lifecycle'),
+                          color: AppColors.warning)
                     else
-                      chip(Icons.workspace_premium_outlined, 'Mark graduated', onEdit: _editGraduation,
-                          key: const ValueKey('profile_graduated')),
+                      chip(Icons.school_outlined, 'Still studying', onEdit: _endStudies,
+                          key: const ValueKey('profile_lifecycle')),
                   ],
                 ),
               ],
@@ -559,6 +645,122 @@ class _GraduationDialogState extends State<_GraduationDialog> {
           key: const ValueKey('save_graduation_button'),
           onPressed: () => Navigator.pop(context, _date),
           child: Text(already ? 'Save the date' : 'Mark as graduated'),
+        ),
+      ],
+    );
+  }
+}
+
+
+/// What the Registrar chose in the leaving dialog.
+class _LeftDetails {
+  final DateTime on;
+  final String reason;
+  final String? leftFor;
+
+  const _LeftDetails(this.on, this.reason, this.leftFor);
+}
+
+/// Marking a student as having left before finishing. The reason matters: only a transfer earns
+/// an Honorable Dismissal, and the receiving school is named on it.
+class _DepartureDialog extends StatefulWidget {
+  final String studentName;
+  final Departure? departure;
+
+  const _DepartureDialog({required this.studentName, this.departure});
+
+  @override
+  State<_DepartureDialog> createState() => _DepartureDialogState();
+}
+
+class _DepartureDialogState extends State<_DepartureDialog> {
+  late DateTime _date = widget.departure?.leftOn ?? DateTime.now();
+  late String _reason = widget.departure?.reason ?? StudentDepartureReasons.transferred;
+  late final _leftFor = TextEditingController(text: widget.departure?.leftFor ?? '');
+
+  @override
+  void dispose() {
+    _leftFor.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final already = widget.departure?.hasLeft == true;
+    return AlertDialog(
+      key: const ValueKey('departure_dialog'),
+      title: Text(already ? 'Left DBTC' : 'Mark as left'),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${widget.studentName} stops being counted as a student the school is still teaching: '
+                'no year-level promotion, not on the candidate or irregular lists, and no online '
+                'enrollment. They keep their account, their grades and their documents.',
+                style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              OutlinedButton.icon(
+                key: const ValueKey('departure_date_button'),
+                icon: const Icon(Icons.event_outlined, size: 18),
+                label: Text('Left on ${formatDate(_date)}'),
+                onPressed: () async {
+                  final picked = await showDatePicker(
+                    context: context, initialDate: _date,
+                    firstDate: DateTime(2000), lastDate: DateTime.now(),
+                  );
+                  if (picked != null && mounted) setState(() => _date = picked);
+                },
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('departure_reason_field'),
+                initialValue: _reason,
+                // Without this the longest reason overflows the field inside the dialog.
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Reason', border: OutlineInputBorder(), isDense: true),
+                items: const [
+                  DropdownMenuItem(value: StudentDepartureReasons.transferred, child: Text('Transferred to another school')),
+                  DropdownMenuItem(value: StudentDepartureReasons.dropped, child: Text('Dropped out')),
+                  DropdownMenuItem(value: StudentDepartureReasons.other, child: Text('Left for another reason')),
+                ],
+                onChanged: (v) => setState(() => _reason = v ?? _reason),
+              ),
+              if (_reason == StudentDepartureReasons.transferred) ...[
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('left_for_field'),
+                  controller: _leftFor,
+                  decoration: const InputDecoration(
+                    labelText: 'Transferring to (optional)',
+                    hintText: 'e.g. University of San Carlos',
+                    helperText: 'Named on the Honorable Dismissal',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+        if (already)
+          TextButton(
+            key: const ValueKey('remove_departure_button'),
+            onPressed: () => Navigator.pop(context, 'remove'),
+            child: const Text('Take the mark off', style: TextStyle(color: AppColors.error)),
+          ),
+        FilledButton(
+          key: const ValueKey('save_departure_button'),
+          onPressed: () => Navigator.pop(
+              context, _LeftDetails(_date, _reason, _leftFor.text.trim().isEmpty ? null : _leftFor.text.trim())),
+          child: Text(already ? 'Save' : 'Mark as left'),
         ),
       ],
     );

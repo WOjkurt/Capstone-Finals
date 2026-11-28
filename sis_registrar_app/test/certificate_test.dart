@@ -230,4 +230,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(printed, hasLength(1));
   });
+
+  // ── Honorable Dismissal ──────────────────────────────────────────────────
+  //
+  // The document a student needs to LEAVE: addressed to the school receiving them, saying how
+  // long they were here and that this school has no further claim on them. "Honorable" is the
+  // substance of it -- the departure is not a dismissal for cause.
+
+  CertificateData dismissal({String? to = 'University of San Carlos', String purpose = ''}) => CertificateData(
+        kind: CertificateKind.honorableDismissal,
+        studentName: 'Juan Dela Cruz',
+        studentId: '25060208',
+        program: 'Bachelor of Science in Information Technology',
+        yearLevel: 2,
+        schoolYear: '2026-2027',
+        semester: 1,
+        attendedFrom: '2025-2026 (1st Sem)',
+        attendedTo: '2026-2027 (1st Sem)',
+        leftOn: DateTime(2026, 10, 15),
+        transferringTo: to,
+        purpose: purpose,
+        issuedOn: DateTime(2026, 11, 12),
+      );
+
+  test('dismissal text: the span attended and the day it takes effect', () {
+    expect(
+      certificateBody(dismissal()),
+      'This is to certify that JUAN DELA CRUZ, Student ID 25060208, was a bonafide second year '
+      'student of Bachelor of Science in Information Technology of this school from 2025-2026 (1st Sem) '
+      'to 2026-2027 (1st Sem), and is hereby granted HONORABLE DISMISSAL effective October 15, 2026.',
+    );
+    // The article trap that the good moral certificate already fell into once.
+    expect(certificateBody(dismissal()), isNot(contains('bonafide a ')));
+  });
+
+  test('dismissal says they left in good standing, and where they are going', () {
+    final clause = certificateConductClause(dismissal())!;
+    expect(clause, contains('left this school in good standing'));
+    expect(clause, contains('no pending disciplinary case'));
+    expect(clause, contains('cleared of all accountabilities'));
+    expect(clause, contains('transferring to University of San Carlos'));
+  });
+
+  test('with no receiving school named, the clause simply stops', () {
+    final clause = certificateConductClause(dismissal(to: null))!;
+    expect(clause, contains('cleared of all accountabilities with the school.'));
+    expect(clause, isNot(contains('transferring to')));
+  });
+
+  test('dismissal is issued for transfer purposes unless another purpose is given', () {
+    expect(certificateClosing(dismissal()), startsWith('Issued upon the request of the above-named student for transfer purposes.'));
+    expect(certificateClosing(dismissal(purpose: 'employment')),
+        startsWith('Issued upon the request of the above-named student for employment.'));
+  });
+
+  test('dismissal carries no subject table and builds a PDF', () async {
+    final d = dismissal();
+    expect(d.listsSubjects, isFalse);
+    expect(d.title, 'HONORABLE DISMISSAL');
+    final bytes = await buildCertificatePdf(d, compress: false);
+    expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+  });
 }

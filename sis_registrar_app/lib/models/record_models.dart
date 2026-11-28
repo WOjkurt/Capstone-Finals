@@ -550,3 +550,60 @@ class GraduationCandidates {
         rows: [for (final r in j['rows'] as List? ?? const []) GraduationCandidate.fromJson(r as Map<String, dynamic>)],
       );
 }
+
+/// A student who left before finishing, with what an Honorable Dismissal has to state.
+///
+/// The holds and uncleared terms are warnings, never refusals: the office knows about
+/// accountabilities the system never sees, so issuing the document is the Registrar's call.
+class Departure {
+  final DateTime? leftOn;
+  final String? reason;
+  final String? reasonLabel;
+
+  /// The school receiving them, when it is known.
+  final String? leftFor;
+  final bool hasLeft;
+  final String? markedByName;
+
+  /// The span the certificate states they were here.
+  final String? firstTermLabel;
+  final String? lastTermLabel;
+
+  final List<String> openHolds;
+  final List<String> unclearedTerms;
+
+  const Departure({
+    this.leftOn,
+    this.reason,
+    this.reasonLabel,
+    this.leftFor,
+    this.hasLeft = false,
+    this.markedByName,
+    this.firstTermLabel,
+    this.lastTermLabel,
+    this.openHolds = const [],
+    this.unclearedTerms = const [],
+  });
+
+  factory Departure.fromJson(Map<String, dynamic> j) => Departure(
+        leftOn: DateTime.tryParse(j['leftOn'] as String? ?? ''),
+        reason: j['reason'] as String?,
+        reasonLabel: j['reasonLabel'] as String?,
+        leftFor: j['leftFor'] as String?,
+        hasLeft: j['hasLeft'] as bool? ?? false,
+        markedByName: j['markedByName'] as String?,
+        firstTermLabel: j['firstTermLabel'] as String?,
+        lastTermLabel: j['lastTermLabel'] as String?,
+        openHolds: [for (final h in (j['openHolds'] as List<dynamic>? ?? [])) h.toString()],
+        unclearedTerms: [for (final t in (j['unclearedTerms'] as List<dynamic>? ?? [])) t.toString()],
+      );
+
+  /// Anything the Registrar should see before issuing a dismissal.
+  List<String> get warnings => [...openHolds, for (final t in unclearedTerms) 'Not cleared for $t'];
+}
+
+class StudentDepartureReasons {
+  static const transferred = 'Transferred';
+  static const dropped = 'Dropped';
+  static const other = 'Other';
+}

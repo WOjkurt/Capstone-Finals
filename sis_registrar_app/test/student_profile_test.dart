@@ -70,6 +70,18 @@ void main() {
           {'termID': 't0', 'schoolYear': '2025-2026', 'semester': 2, 'isActive': false},
           {'termID': 't1', 'schoolYear': '2026-2027', 'semester': 1, 'isActive': true},
         ];
+      } else if (path.endsWith('/api/student-records/u1/departure')) {
+        final left = req.method == 'PUT' && !req.body.contains('"leftOn":null');
+        body = {
+          'userId': 'u1', 'fullName': 'Ana Cruz',
+          'leftOn': left ? '2026-10-15' : null,
+          'reason': left ? 'Transferred' : null,
+          'reasonLabel': left ? 'Transferred to another school' : null,
+          'leftFor': left ? 'University of San Carlos' : null,
+          'hasLeft': left,
+          'firstTermLabel': '2025-2026 (2nd Sem)', 'lastTermLabel': '2026-2027 (1st Sem)',
+          'openHolds': <String>[], 'unclearedTerms': <String>[],
+        };
       } else if (path.endsWith('/api/student-records/u1/graduation')) {
         final sent = req.body.contains('null') ? null : '2026-06-01';
         body = {'userId': 'u1', 'fullName': 'Ana Cruz', 'graduatedOn': sent, 'hasGraduated': sent != null};
@@ -434,26 +446,49 @@ void main() {
   testWidgets('a student can be marked graduated from the profile, and the mark taken off again', (tester) async {
     await pump(tester);
 
-    await tester.tap(find.byKey(const ValueKey('profile_graduated')));
+    // One chip for where the student stands; it asks which ending before anything else.
+    expect(find.text('Still studying'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('profile_lifecycle')));
     await tester.pumpAndSettle();
-    expect(find.text('Mark as graduated'), findsWidgets);
-    // It says plainly what stops, and what does not.
+    await tester.tap(find.byKey(const ValueKey('choose_graduated_button')));
+    await tester.pumpAndSettle();
+
     expect(find.textContaining('no online enrollment'), findsOneWidget);
     expect(find.textContaining('keep their account'), findsOneWidget);
-
     await tester.tap(find.byKey(const ValueKey('save_graduation_button')));
     await tester.pumpAndSettle();
 
     expect(requests.any((r) => r.contains('/api/student-records/u1/graduation')), isTrue);
     expect(find.textContaining('Graduated Jun 1, 2026'), findsOneWidget);
 
-    // Re-opening offers the way back out.
-    await tester.tap(find.byKey(const ValueKey('profile_graduated')));
+    // Once marked, the chip goes straight to it -- no chooser, and a way back out.
+    await tester.tap(find.byKey(const ValueKey('profile_lifecycle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('remove_graduation_button')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('remove_graduation_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Mark graduated'), findsOneWidget);
+    expect(find.text('Still studying'), findsOneWidget);
+  });
+
+  /// The other ending. Only a transfer names a receiving school, because only a transfer earns an
+  /// Honorable Dismissal addressed to one.
+  testWidgets('a student can be marked as having left, naming where they transferred to', (tester) async {
+    await pump(tester);
+
+    await tester.tap(find.byKey(const ValueKey('profile_lifecycle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('choose_left_button')));
+    await tester.pumpAndSettle();
+
+    // Transferring is the default, so the receiving school is asked for straight away.
+    expect(find.byKey(const ValueKey('left_for_field')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('left_for_field')), 'University of San Carlos');
+    await tester.tap(find.byKey(const ValueKey('save_departure_button')));
+    await tester.pumpAndSettle();
+
+    expect(requests.any((r) => r.contains('/api/student-records/u1/departure')), isTrue);
+    // The chip carries the date only; the school is on the certificate and in the dialog.
+    expect(find.text('Left Oct 15, 2026'), findsOneWidget);
   });
 
   testWidgets('the Program chip opens the shift window', (tester) async {

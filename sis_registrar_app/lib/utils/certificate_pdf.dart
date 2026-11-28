@@ -9,7 +9,7 @@ import 'study_load_pdf.dart' show pdfSafe;
 import 'transcript_pdf.dart' show kSchoolAddress;
 import 'numbers.dart';
 
-enum CertificateKind { enrollment, grades, goodMoral }
+enum CertificateKind { enrollment, grades, goodMoral, honorableDismissal }
 
 /// What a certificate says. One term only; [subjects] are that term's loads.
 class CertificateData {
@@ -27,6 +27,15 @@ class CertificateData {
   final List<StudentGradeModel> subjects;
   final bool listSubjects;
   final String purpose;
+
+  /// For an Honorable Dismissal: the span the student was here, and the day they left.
+  final String? attendedFrom;
+  final String? attendedTo;
+  final DateTime? leftOn;
+
+  /// The school receiving them, when it is known.
+  final String? transferringTo;
+
   final String registrar;
   final DateTime issuedOn;
 
@@ -41,6 +50,10 @@ class CertificateData {
     this.subjects = const [],
     this.listSubjects = true,
     this.purpose = '',
+    this.attendedFrom,
+    this.attendedTo,
+    this.leftOn,
+    this.transferringTo,
     this.registrar = '',
     DateTime? issuedOn,
   }) : issuedOn = issuedOn ?? DateTime.now();
@@ -49,11 +62,16 @@ class CertificateData {
         CertificateKind.enrollment => 'CERTIFICATE OF ENROLLMENT',
         CertificateKind.grades => 'CERTIFICATE OF GRADES',
         CertificateKind.goodMoral => 'CERTIFICATE OF GOOD MORAL CHARACTER',
+        CertificateKind.honorableDismissal => 'HONORABLE DISMISSAL',
       };
 
-  /// Good moral says nothing about what was studied, so it carries no subject table.
-  bool get listsSubjects => kind != CertificateKind.goodMoral;
+  /// Neither good moral nor an honorable dismissal says anything about what was studied, so
+  /// neither carries a subject table.
+  bool get listsSubjects =>
+      kind != CertificateKind.goodMoral && kind != CertificateKind.honorableDismissal;
 }
+
+String _day(DateTime d) => '${_months[d.month - 1]} ${d.day}, ${d.year}';
 
 const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
@@ -91,6 +109,20 @@ String certificateBody(CertificateData c) {
     return 'This is to certify that $who${hasId ? ',' : ''} is a bonafide $bonafide in this school, '
         'SY ${c.schoolYear}.';
   }
+  if (c.kind == CertificateKind.honorableDismissal) {
+    // Addressed to the school receiving them, which is why it names the span rather than a term:
+    // the receiving registrar needs to know how long the student was ours and until when.
+    final span = c.attendedFrom == null || c.attendedTo == null
+        ? ''
+        : (c.attendedFrom == c.attendedTo
+            ? ' during ${c.attendedFrom}'
+            : ' from ${c.attendedFrom} to ${c.attendedTo}');
+    // Same trap as the good moral certificate: asWhat carries its own article.
+    final bonafide = asWhat.startsWith('a ') ? asWhat.substring(2) : asWhat;
+    return 'This is to certify that $who${hasId ? ',' : ''} was a bonafide $bonafide of this school'
+        '$span, and is hereby granted HONORABLE DISMISSAL effective '
+        '${c.leftOn == null ? 'upon the date of this certification' : _day(c.leftOn!)}.';
+  }
   if (c.kind == CertificateKind.enrollment) {
     return 'This is to certify that $who${hasId ? ',' : ''} is officially enrolled as $asWhat in $term, '
         'carrying ${_units(certificateUnits(c))} units${c.listSubjects ? ' in the subjects listed below' : ''}.';
@@ -105,13 +137,27 @@ String certificateBody(CertificateData c) {
 /// what the Registrar's signature at the foot of the page is for. It is worded as the schools'
 /// own certificates word it, and it is deliberately the only sentence here that is not drawn
 /// from a record.
-String? certificateConductClause(CertificateData c) => c.kind != CertificateKind.goodMoral
-    ? null
-    : 'This further certifies that he/she is of good moral character, having not been subjected to '
-        'any disciplinary action while a student in this school.';
+String? certificateConductClause(CertificateData c) => switch (c.kind) {
+      CertificateKind.goodMoral =>
+        'This further certifies that he/she is of good moral character, having not been subjected to '
+            'any disciplinary action while a student in this school.',
+      // What the receiving school is actually asking: is this student free to go, and do we have
+      // any claim on them. "Honorable" is the whole point of the document -- it says the leaving
+      // is not a dismissal for cause.
+      CertificateKind.honorableDismissal =>
+        'This further certifies that he/she left this school in good standing, has no pending '
+            'disciplinary case, and has been cleared of all accountabilities with the school'
+            '${c.transferringTo == null ? '' : ', and is transferring to ${c.transferringTo}'}.',
+      _ => null,
+    };
 
 String certificateClosing(CertificateData c) {
   final purpose = c.purpose.trim().replaceAll(RegExp(r'[.\s]+$'), '');
+  if (c.kind == CertificateKind.honorableDismissal) {
+    return 'Issued upon the request of the above-named student '
+        '${purpose.isEmpty ? 'for transfer purposes' : (purpose.toLowerCase().startsWith('for ') ? purpose : 'for $purpose')}. '
+        'Given this ${issuedDay(c.issuedOn)} at Don Bosco Technical College - Cebu, Cebu City, Philippines.';
+  }
   if (c.kind == CertificateKind.goodMoral) {
     // "The interested party", not "the above-named student": a good moral certificate is as often
     // asked for by an employer, another school or a parent as by the student themselves.
@@ -140,7 +186,7 @@ Future<Uint8List> buildCertificatePdf(CertificateData c, {Uint8List? logo, bool 
   final bold9 = pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold);
   // A certificate of grades lists every subject of the term (dropped ones as DO/W) so nothing is hidden.
   final rows = switch (c.kind) {
-    CertificateKind.goodMoral => <StudentGradeModel>[],
+    CertificateKind.goodMoral || CertificateKind.honorableDismissal => <StudentGradeModel>[],
     CertificateKind.grades => c.subjects.where((g) => g.loadStatus != 5).toList(),
     CertificateKind.enrollment => certificateSubjects(c),
   };

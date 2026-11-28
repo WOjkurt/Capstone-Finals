@@ -253,6 +253,153 @@ public class GraduatedStudentTests : IDisposable
         Assert.DoesNotContain(irregular, s => s.UserId == _ana);
     }
 
+    // ── Leaving before finishing ─────────────────────────────────────────────
+    //
+    // The other way of ceasing to be a student. Everything that ignores a graduate has to ignore
+    // somebody who left as well, which is why both are asked through one expression.
+
+    private Task<Api.DTOs.Records.DepartureDto> Leave(Guid id, string reason = StudentDeparture.Transferred, string? to = "University of San Carlos") =>
+        _records.SetDepartureAsync(id, new Api.DTOs.Records.SetDepartureDto
+        {
+            LeftOn = new DateOnly(2026, 10, 15), Reason = reason, LeftFor = to,
+        }, _registrar);
+
+    [Fact]
+    public async Task MarkingAStudentAsLeft_RecordsWhenWhyAndWhereTo()
+    {
+        var result = await Leave(_ana);
+
+        Assert.True(result.HasLeft);
+        Assert.Equal(new DateOnly(2026, 10, 15), result.LeftOn);
+        Assert.Equal(StudentDeparture.Transferred, result.Reason);
+        Assert.Equal("Transferred to another school", result.ReasonLabel);
+        Assert.Equal("University of San Carlos", result.LeftFor);
+        Assert.Equal("Rita Reg", result.MarkedByName);
+    }
+
+    [Fact]
+    public async Task ALeaverCannotEnrolOnline_AndIsToldWhy()
+    {
+        await Leave(_ana);
+
+        var status = await _reenrollment.GetStatusAsync(_ana, Open);
+        Assert.Equal(ReenrollmentStates.NotEligible, status.State);
+        Assert.Contains(status.Reasons, r => r.Contains("left DBTC on October 15, 2026"));
+    }
+
+    [Fact]
+    public async Task ALeaver_IsNotPromoted_NotACandidate_AndNotChasedAsIrregular()
+    {
+        var clearance = new Moq.Mock<IGradeClearanceService>();
+        var loads = new StudyLoadService(_context, new StudyLoadRepository(_context), clearance.Object,
+            NullLogger<StudyLoadService>.Instance);
+
+        await Leave(_ana);
+
+        Assert.DoesNotContain(await loads.GetYearLevelSuggestionsAsync(1, null), s => s.UserId == _ana);
+        Assert.DoesNotContain((await _records.GetGraduationCandidatesAsync(1)).Rows, c => c.UserId == _ana);
+        Assert.DoesNotContain(await _records.GetIrregularStudentsAsync(), s => s.UserId == _ana);
+    }
+
+    [Fact]
+    public async Task Leaving_DoesNotDisableTheAccount()
+    {
+        await Leave(_ana);
+
+        Assert.True((await _context.Users.AsNoTracking().SingleAsync(u => u.UserID == _ana)).IsActive);
+    }
+
+    [Fact]
+    public async Task TheLeavingMarkCanBeTakenBackOff()
+    {
+        await Leave(_ana);
+
+        var undone = await _records.SetDepartureAsync(_ana, new Api.DTOs.Records.SetDepartureDto { LeftOn = null }, _registrar);
+
+        Assert.False(undone.HasLeft);
+        Assert.Null(undone.Reason);
+        Assert.Null(undone.LeftFor);
+        Assert.Equal(ReenrollmentStates.Ready, (await _reenrollment.GetStatusAsync(_ana, Open)).State);
+    }
+
+    /// <summary>
+    /// Graduating and leaving are different endings. Holding both would make every "is this
+    /// person still a student" answer ambiguous, and the certificates contradict each other.
+    /// </summary>
+    [Fact]
+    public async Task AGraduateCannotAlsoBeMarkedAsHavingLeft()
+    {
+        await Graduate(_ana, null);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Leave(_ana));
+
+        Assert.Contains("graduated", ex.Message);
+    }
+
+    [Fact]
+    public async Task ALeavingDateInTheFuture_IsRefused()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _records.SetDepartureAsync(_ana, new Api.DTOs.Records.SetDepartureDto
+            {
+                LeftOn = SchoolClock.Today().AddDays(1), Reason = StudentDeparture.Transferred,
+            }, _registrar));
+
+        Assert.Contains("future", ex.Message);
+    }
+
+    [Fact]
+    public async Task LeavingWithoutSayingWhy_IsRefused()
+    {
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _records.SetDepartureAsync(_ana, new Api.DTOs.Records.SetDepartureDto
+            {
+                LeftOn = new DateOnly(2026, 10, 15), Reason = "Vanished",
+            }, _registrar));
+
+        Assert.Contains("transferred", ex.Message);
+    }
+
+    /// <summary>
+    /// What an Honorable Dismissal asserts: the span they were here, and that nothing stands
+    /// against them. Reported, never used to refuse -- the office knows about accountabilities
+    /// the system never sees.
+    /// </summary>
+    [Fact]
+    public async Task TheDepartureCarriesWhatTheCertificateHasToState()
+    {
+        _context.EnrollmentHolds.Add(new EnrollmentHold
+        {
+            HoldID = Guid.NewGuid(), UserID = _ana, Reason = EnrollmentHoldReasons.UnpaidBalance,
+            AddedByUserID = _registrar, AddedAt = DateTime.UtcNow,
+        });
+        await _context.SaveChangesAsync();
+
+        var d = await _records.GetDepartureAsync(_ana);
+
+        Assert.Equal("2026-2027 (1st Sem)", d.FirstTermLabel);
+        Assert.Equal("2026-2027 (1st Sem)", d.LastTermLabel);
+        Assert.Contains("Unpaid balance", d.OpenHolds);
+        // Cleared for that term in the fixture, so nothing outstanding there.
+        Assert.Empty(d.UnclearedTerms);
+    }
+
+    [Fact]
+    public async Task AnOpenHoldDoesNotStopTheRegistrarMarkingThemGone()
+    {
+        _context.EnrollmentHolds.Add(new EnrollmentHold
+        {
+            HoldID = Guid.NewGuid(), UserID = _ana, Reason = EnrollmentHoldReasons.UnpaidBalance,
+            AddedByUserID = _registrar, AddedAt = DateTime.UtcNow,
+        });
+        await _context.SaveChangesAsync();
+
+        var result = await Leave(_ana);
+
+        Assert.True(result.HasLeft);
+        Assert.Contains("Unpaid balance", result.OpenHolds);
+    }
+
     /// <summary>Everybody else carries on exactly as before.</summary>
     [Fact]
     public async Task MarkingOneStudent_LeavesTheRestAlone()

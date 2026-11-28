@@ -46,6 +46,17 @@ class StudentRecordRepository {
   Future<Standing> setStanding(String userId, {required bool isRegular}) async =>
       Standing.fromJson(await _send('$userId/standing', {'isRegular': isRegular}));
 
+  Future<Departure> departure(String userId) async => Departure.fromJson(await _get('$userId/departure'));
+
+  /// Marks a student as having left, or takes the mark off when [on] is null.
+  Future<Departure> setDeparture(String userId, {DateTime? on, String? reason, String? leftFor}) async =>
+      Departure.fromJson(await _send('$userId/departure', {
+        'leftOn': on == null ? null : '${on.year.toString().padLeft(4, '0')}-'
+            '${on.month.toString().padLeft(2, '0')}-${on.day.toString().padLeft(2, '0')}',
+        'reason': reason,
+        'leftFor': leftFor,
+      }));
+
   /// Marks a student graduated on a day, or takes the mark off when it was the wrong student.
   /// Returns the day stored, so the caller shows what the server actually recorded.
   Future<DateTime?> setGraduated(String userId, {DateTime? on}) async {

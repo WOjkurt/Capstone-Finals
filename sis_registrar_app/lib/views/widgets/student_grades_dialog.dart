@@ -184,11 +184,12 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
               GradeSheetDialog.show(context, grades: _grades ?? const [], student: _info);
             case 'tor':
               TranscriptPrintDialog.show(context, userId: widget.userId, studentName: widget.studentName);
-            case 'coe' || 'cog' || 'good_moral':
+            case 'coe' || 'cog' || 'good_moral' || 'dismissal':
               CertificateDialog.show(context,
                   kind: switch (choice) {
                     'coe' => CertificateKind.enrollment,
                     'good_moral' => CertificateKind.goodMoral,
+                    'dismissal' => CertificateKind.honorableDismissal,
                     _ => CertificateKind.grades,
                   },
                   grades: _grades ?? const [],
@@ -224,6 +225,14 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
             key: ValueKey('print_cog_button'),
             value: 'cog',
             child: ListTile(leading: Icon(Icons.grading_outlined), title: Text('Certificate of Grades…'), subtitle: Text('One term, with GWA')),
+          ),
+          const PopupMenuItem(
+            key: ValueKey('print_dismissal_button'),
+            value: 'dismissal',
+            child: ListTile(
+                leading: Icon(Icons.logout_outlined),
+                title: Text('Honorable Dismissal…'),
+                subtitle: Text('For a student transferring out')),
           ),
           const PopupMenuItem(
             key: ValueKey('print_good_moral_button'),
