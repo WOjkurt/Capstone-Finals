@@ -512,8 +512,25 @@ public class PublicEnrollmentTests : IDisposable
 
     // ── The controller, where the database is told who is asking ─────────────
 
+    /// <summary>
+    /// A controller over a term whose enrollment window is open TODAY.
+    ///
+    /// <para>
+    /// The service tests pass the day in, so they are fixed in time and stay that way. The
+    /// controller cannot: it reads the real clock, so a window written as fixed dates stops
+    /// covering today the moment those dates pass. The seeded window closed on 2026-11-28 and
+    /// these tests duly began failing on the 30th, reporting "online enrollment is closed"
+    /// instead of whatever they were actually checking. Moving the window with the clock is what
+    /// makes them say the same thing on any day they are run.
+    /// </para>
+    /// </summary>
     private PublicEnrollmentController Controller(out DefaultHttpContext http)
     {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        _open.EnrollmentOpensOn = today.AddDays(-7);
+        _open.EnrollmentClosesOn = today.AddDays(7);
+        _context.SaveChanges();
+
         http = new DefaultHttpContext();
         return new PublicEnrollmentController(_service)
         {
