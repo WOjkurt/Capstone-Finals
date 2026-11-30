@@ -35,7 +35,12 @@ class GradesView extends StatefulWidget {
   /// the sheets still waiting to be checked rather than the whole term.
   final ValueNotifier<bool>? unverifiedOnly;
 
-  const GradesView({super.key, this.tab, this.unverifiedOnly});
+  /// Which Grades heading the Registrar arrived from. Several share this screen because they are
+  /// one piece of work, but arriving from different headings and seeing an identical page is its
+  /// own confusion -- so the page says which job it is showing.
+  final ValueNotifier<String>? heading;
+
+  const GradesView({super.key, this.tab, this.unverifiedOnly, this.heading});
 
   @override
   State<GradesView> createState() => _GradesViewState();
@@ -50,6 +55,7 @@ class _GradesViewState extends State<GradesView>
     super.initState();
     widget.tab?.addListener(_followLink);
     widget.unverifiedOnly?.addListener(_followFilter);
+    widget.heading?.addListener(_followFilter);
     if (widget.tab != null) _tabs.index = widget.tab!.value;
   }
 
@@ -63,9 +69,33 @@ class _GradesViewState extends State<GradesView>
   void dispose() {
     widget.tab?.removeListener(_followLink);
     widget.unverifiedOnly?.removeListener(_followFilter);
+    widget.heading?.removeListener(_followFilter);
     _tabs.dispose();
     super.dispose();
   }
+
+  String get _heading => widget.heading?.value ?? 'Grades';
+
+  /// The same screen, named for the job the Registrar came to do. Checking sheets, releasing a
+  /// term and correcting a mark are one workflow and share these tabs, but a page that calls
+  /// itself "Grades" whichever heading you clicked is how two menu items start looking identical.
+  String get _headingTitle => switch (_heading) {
+        'Grade Sheets Verification' => 'Grade Sheets Verification',
+        'Grade Releasing' => 'Grade Releasing',
+        'Grade Modification' => 'Grade Modification',
+        'Grade Sheets' => 'Grade Sheets',
+        _ => 'Grades',
+      };
+
+  String get _headingSubtitle => switch (_heading) {
+        'Grade Sheets Verification' =>
+          'Sheets still waiting to be checked. A sheet is verified by somebody other than whoever entered the marks.',
+        'Grade Releasing' =>
+          'Let a term\'s results out to students, once the sheets behind them have been checked.',
+        'Grade Modification' => 'Find a student and correct a mark that was recorded wrongly.',
+        'Grade Sheets' => 'Every class of the term, with its totals and whether the sheet has been checked.',
+        _ => 'Check the sheets behind a term, correct a mark, and release the results to students.',
+      };
 
   @override
   Widget build(BuildContext context) {
@@ -74,10 +104,9 @@ class _GradesViewState extends State<GradesView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const PageHeader(
-            title: 'Grades',
-            subtitle:
-                'Check the sheets behind a term, correct a mark, and release the results to students.',
+          PageHeader(
+            title: _headingTitle,
+            subtitle: _headingSubtitle,
           ),
           Container(
             color: Colors.white,
@@ -454,9 +483,16 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
               style: TextStyle(fontSize: 12, color: AppColors.textMuted),
             ),
           ),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: DataTable(
+          // The table sizes itself to its content inside a horizontal scroller, which leaves a
+          // band of empty page to the right of it on a wide screen. Giving it the viewport as a
+          // minimum width makes it fill the space and share the slack between the columns, while
+          // still scrolling sideways when the window is genuinely too narrow.
+          LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth),
+                child: DataTable(
               headingRowColor: WidgetStateProperty.all(AppColors.borderSubtle),
               columns: const [
                 DataColumn(label: Text('Subject')),
@@ -501,6 +537,8 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
                     ],
                   ),
               ],
+                ),
+              ),
             ),
           ),
           const SizedBox(height: 8),

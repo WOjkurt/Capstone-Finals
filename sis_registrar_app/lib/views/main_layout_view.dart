@@ -10,6 +10,7 @@ import 'admissions_view.dart';
 import 'clearance_view.dart';
 import 'dashboard_view.dart';
 import 'grades_view.dart';
+import 'grade_certification_view.dart';
 import 'grading_system_view.dart';
 import 'pending_loads_view.dart';
 import 'profile_view.dart';
@@ -125,6 +126,10 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// Set when the Registrar comes in from Grade Sheets Verification, so that heading opens the
   /// sheets still waiting to be checked instead of the whole term.
   final _gradesUnverifiedOnly = ValueNotifier<bool>(false);
+
+  /// Which Grades heading is showing, so the page can name the job rather than calling every
+  /// one of them "Grades".
+  final _gradesHeading = ValueNotifier<String>('Grade Sheets');
   final _reportKind = ValueNotifier<ReportKind>(ReportKind.enrollment);
 
   /// Whether the Grades group is showing its headings. Open to begin with: the point of the
@@ -147,6 +152,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     _reportsTab.dispose();
     _gradesTab.dispose();
     _gradesUnverifiedOnly.dispose();
+    _gradesHeading.dispose();
     _reportKind.dispose();
     super.dispose();
   }
@@ -160,6 +166,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// fixing a mark and releasing a term are one piece of work -- so what differs between them is
   /// the tab it opens on and what it opens showing.
   void _applyGradesLink(String title) {
+    if (title.startsWith('Grade')) _gradesHeading.value = title;
     switch (title) {
       case 'Grade Modification':
         _gradesTab.value = GradesView.correctionsTab;
@@ -184,11 +191,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       return;
     }
     final title = item['title'] as String;
-    // Certification needs a student first, so it goes somewhere else entirely.
-    if (title == 'Grade Certification') {
-      _openPage(title);
-      return;
-    }
     // Clicking a heading comes through here, not through _openPage, so the link behaviour has
     // to be applied on this path too -- otherwise every heading opens the same default view.
     _applyGradesLink(title);
@@ -209,11 +211,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       title = 'Reports';
     } else if (title == 'Reports') {
       _reportsTab.value = ReportsView.termReportsTab;
-    } else if (title == 'Grade Certification') {
-      // A certificate is about one student, so it starts the way the clerk starts: by finding
-      // them. The certificate itself is on that student's Print menu.
-      _focusStudentSearch();
-      return;
     } else {
       _applyGradesLink(title);
     }
@@ -245,9 +242,11 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Grade Modification':
         // Checking a sheet, fixing a mark and releasing a term are one piece of work and share
         // one screen; the headings differ in which tab they open on, not in where they go.
-        return GradesView(tab: _gradesTab, unverifiedOnly: _gradesUnverifiedOnly);
+        return GradesView(tab: _gradesTab, unverifiedOnly: _gradesUnverifiedOnly, heading: _gradesHeading);
       case 'Grading System':
         return const GradingSystemView();
+      case 'Grade Certification':
+        return const GradeCertificationView();
       case 'Grade Sheets Final Report':
         return ReportsView(tab: _reportsTab, reportKind: _reportKind);
       case 'Reports':
@@ -403,6 +402,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                         _badgeCount(navItems[i]['badge'] as String?, dashboard),
                         () => _onSelectTab(i),
                         compact,
+                        expanded: _gradesOpen,
                       ),
                     ],
                 ],
@@ -490,12 +490,15 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     bool selected,
     int count,
     VoidCallback onTap,
-    bool compact,
-  ) {
+    bool compact, {
+    bool expanded = false,
+  }) {
     final title = item['title'] as String;
+    final isGroup = item['group'] == true;
+    final isChild = item['child'] == true;
     final icon = Icon(
       selected ? item['activeIcon'] as IconData : item['icon'] as IconData,
-      size: 22,
+      size: item['child'] == true ? 18 : 22,
       color: selected ? Colors.white : const Color(0xFFB4C0D6),
     );
     final badge = count > 0
@@ -522,8 +525,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        height: 46,
-        margin: const EdgeInsets.only(bottom: 4),
+        height: isChild ? 38 : 46,
+        margin: EdgeInsets.only(bottom: isChild ? 2 : 4),
         padding: EdgeInsets.symmetric(horizontal: compact ? 0 : 14),
         decoration: BoxDecoration(
           color: selected ? AppColors.primary : Colors.transparent,
@@ -552,14 +555,17 @@ class _MainLayoutViewState extends State<MainLayoutView> {
               )
             : Row(
                 children: [
+                  // A child is indented under its heading and wears a smaller icon, so the
+                  // group reads as one thing rather than eight items of equal weight.
+                  if (isChild) const SizedBox(width: 14),
                   icon,
-                  const SizedBox(width: 14),
+                  SizedBox(width: isChild ? 10 : 14),
                   Expanded(
                     child: Text(
                       title,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 15,
+                        fontSize: isChild ? 13.5 : 15,
                         fontWeight: selected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -570,6 +576,16 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                     ),
                   ),
                   if (badge != null) ...[const SizedBox(width: 8), badge],
+                  // The heading is a dropdown, so it has to look like one: a chevron that
+                  // points down when open and right when shut.
+                  if (isGroup)
+                    AnimatedRotation(
+                      key: const ValueKey('nav_grades_chevron'),
+                      turns: expanded ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 150),
+                      child: Icon(Icons.chevron_right_rounded,
+                          size: 20, color: selected ? Colors.white : AppColors.sidebarTextMuted),
+                    ),
                 ],
               ),
       ),

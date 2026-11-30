@@ -301,6 +301,59 @@ void main() {
     }, () => MockClient(_api));
   });
 
+  /// Arriving from two headings and seeing a page that calls itself "Grades" both times is how
+  /// the Registrar loses track of which job they are on. The screen is shared on purpose; the
+  /// name is not.
+  testWidgets('each Grades heading names the job it opened', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets Verification')));
+      await tester.pumpAndSettle();
+      expect(find.text('Grade Sheets Verification'), findsWidgets);
+      expect(find.textContaining('still waiting to be checked'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Releasing')));
+      await tester.pumpAndSettle();
+      expect(find.text('Grade Releasing'), findsWidgets);
+      expect(find.textContaining('out to students'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Every class of the term'), findsOneWidget);
+    }, () => MockClient(_api));
+  });
+
+  /// It used to hand the Registrar to the Students page and leave them there, which reads as the
+  /// menu item being broken.
+  testWidgets('Grade Certification is its own page with a search, not a detour to Students', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grade Certification')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('certification_search')), findsOneWidget);
+      expect(find.text('Grade Certification'), findsWidgets);
+      // Not the Students page.
+      expect(find.text('Find a student'), findsNothing);
+    }, () => MockClient(_api));
+  });
+
+  testWidgets('the Grades heading carries a chevron that turns as it opens and shuts', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+
+      final chevron = find.byKey(const ValueKey('nav_grades_chevron'));
+      expect(chevron, findsOneWidget);
+      expect(tester.widget<AnimatedRotation>(chevron).turns, 0.25);   // open: pointing down
+
+      await tester.tap(find.byKey(const ValueKey('nav_Grades')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<AnimatedRotation>(chevron).turns, 0);      // shut: pointing right
+    }, () => MockClient(_api));
+  });
+
   testWidgets('Grading System is a page of its own, showing the scale and the passing mark', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
