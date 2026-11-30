@@ -14,6 +14,22 @@ class LoginView extends StatefulWidget {
 class _LoginViewState extends State<LoginView> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  /// Everybody who signs in here has a school address, so the domain is part of the screen
+  /// rather than something to type forty times a day. The box holds the name only; this puts
+  /// the address back together.
+  static const _schoolDomain = '@dbtc-cebu.edu.ph';
+
+  /// Tolerates a whole address being typed or pasted: anything from the "@" onwards is dropped
+  /// and the school domain used, so "wilrose.asensi@dbtc-cebu.edu.ph" does not become
+  /// "wilrose.asensi@dbtc-cebu.edu.ph@dbtc-cebu.edu.ph".
+  String get _email {
+    final typed = _emailController.text.trim();
+    if (typed.isEmpty) return '';
+    final local = typed.split('@').first.trim();
+    return local.isEmpty ? '' : '$local$_schoolDomain';
+  }
+
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
 
@@ -27,7 +43,7 @@ class _LoginViewState extends State<LoginView> {
   void _submit() {
     if (_formKey.currentState!.validate()) {
       context.read<AuthBloc>().add(
-        LoginRequested(_emailController.text, _passwordController.text),
+        LoginRequested(_email, _passwordController.text),
       );
     }
   }
@@ -194,9 +210,31 @@ class _LoginViewState extends State<LoginView> {
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
                     decoration: InputDecoration(
-                      hintText: 'name@dbtc-cebu.edu.ph',
+                      hintText: 'firstname.lastname',
                       prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                      // The domain sits in the field, fixed and unmissable, so what is typed is
+                      // only ever the part that differs between people.
+                      suffixIcon: Container(
+                        margin: const EdgeInsets.fromLTRB(8, 5, 5, 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEDF1F7),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: const Text(
+                          _schoolDomain,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -220,8 +258,12 @@ class _LoginViewState extends State<LoginView> {
                       ),
                     ),
                     validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Please enter your email';
+                      final local = (val ?? '').split('@').first.trim();
+                      if (local.isEmpty) {
+                        return 'Please enter your school email name';
+                      }
+                      if (local.contains(' ')) {
+                        return 'That cannot contain a space';
                       }
                       return null;
                     },
@@ -293,7 +335,7 @@ class _LoginViewState extends State<LoginView> {
                     child: TextButton(
                       key: const ValueKey('forgot_password_button'),
                       onPressed: () =>
-                          sendPasswordResetLink(context, _emailController.text),
+                          sendPasswordResetLink(context, _email),
                       child: const Text('Forgot password?'),
                     ),
                   ),

@@ -46,6 +46,32 @@ void main() {
   const forgot = ValueKey('forgot_password_button');
   const confirmation = 'If rita@dbtc-cebu.edu.ph has an account, a password link is on its way. Check your inbox and spam folder.';
 
+  /// The Registrar types their name forty times a day and the domain never changes, so it is
+  /// printed in the field instead. What leaves the screen is still a whole address.
+  testWidgets('the school domain is shown, and only the name is typed', (tester) async {
+    await pumpLogin(tester);
+
+    expect(find.text('@dbtc-cebu.edu.ph'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).first, 'wilrose.asensi');
+    await tester.tap(find.byKey(forgot));
+    await tester.pumpAndSettle();
+
+    expect(auth.sent, ['wilrose.asensi@dbtc-cebu.edu.ph']);
+  });
+
+  /// Somebody who types or pastes the whole address out of habit must not end up sending
+  /// "name@dbtc-cebu.edu.ph@dbtc-cebu.edu.ph".
+  testWidgets('a whole address pasted in is not given the domain twice', (tester) async {
+    await pumpLogin(tester);
+
+    await tester.enterText(find.byType(TextFormField).first, '  wilrose.asensi@dbtc-cebu.edu.ph  ');
+    await tester.tap(find.byKey(forgot));
+    await tester.pumpAndSettle();
+
+    expect(auth.sent, ['wilrose.asensi@dbtc-cebu.edu.ph']);
+  });
+
   testWidgets('Forgot password needs an email, then sends the link', (tester) async {
     await pumpLogin(tester);
 
