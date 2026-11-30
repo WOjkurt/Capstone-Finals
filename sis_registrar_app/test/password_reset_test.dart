@@ -46,6 +46,35 @@ void main() {
   const forgot = ValueKey('forgot_password_button');
   const confirmation = 'If rita@dbtc-cebu.edu.ph has an account, a password link is on its way. Check your inbox and spam folder.';
 
+  /// The first attempt at this looked right in the code and was unusable on screen: the domain
+  /// box had an alignment and no width, so it took every pixel the field offered and there was
+  /// nowhere left to type. Asserting that text goes in is not enough to catch that -- the box
+  /// has to be measured.
+  /// The first attempt looked right in the code and was unusable on screen: the domain box had
+  /// an alignment and no width, so it took every pixel the field offered and there was nowhere
+  /// left to type. Asserting that text goes in does not catch that -- the box has to be measured
+  /// against what is typed beside it.
+  ///
+  /// The comparison is positional rather than a width ratio on purpose: widget tests lay text
+  /// out in a fixed-width test font, where every glyph is as wide as the font size, so
+  /// "@dbtc-cebu.edu.ph" measures about 225px here against roughly 130 on a real screen. A ratio
+  /// tuned to one is wrong for the other; "the name does not run into the domain" is true in both.
+  testWidgets('what is typed sits beside the domain, not underneath it', (tester) async {
+    await pumpLogin(tester);
+    await tester.enterText(find.byType(TextFormField).first, 'wilrose.asensi');
+    await tester.pumpAndSettle();
+
+    final field = tester.getRect(find.byType(TextFormField).first);
+    final domain = tester.getRect(find.text('@dbtc-cebu.edu.ph'));
+    final typed = tester.getRect(find.text('wilrose.asensi'));
+
+    expect(find.text('wilrose.asensi'), findsOneWidget);
+    expect(typed.right, lessThanOrEqualTo(domain.left),
+        reason: 'the name overlaps the domain box');
+    expect(domain.left - field.left, greaterThan(100),
+        reason: 'only ${domain.left - field.left}px of the field is free to type in');
+  });
+
   /// The Registrar types their name forty times a day and the domain never changes, so it is
   /// printed in the field instead. What leaves the screen is still a whole address.
   testWidgets('the school domain is shown, and only the name is typed', (tester) async {

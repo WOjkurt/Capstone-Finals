@@ -216,23 +216,30 @@ class _LoginViewState extends State<LoginView> {
                       prefixIcon: const Icon(Icons.email_outlined, size: 20),
                       // The domain sits in the field, fixed and unmissable, so what is typed is
                       // only ever the part that differs between people.
-                      suffixIcon: Container(
-                        margin: const EdgeInsets.fromLTRB(8, 5, 5, 5),
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEDF1F7),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(color: const Color(0xFFCBD5E1)),
-                        ),
-                        child: const Text(
-                          _schoolDomain,
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF475569),
+                      // Wrapped in a Row with mainAxisSize.min so the box hugs the text. A
+                      // Container with an alignment and no width takes every pixel it is
+                      // offered, which swallowed the whole field and left nowhere to type.
+                      suffixIcon: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Container(
+                            margin: const EdgeInsets.fromLTRB(8, 5, 5, 5),
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFEDF1F7),
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(color: const Color(0xFFCBD5E1)),
+                            ),
+                            child: const Text(
+                              _schoolDomain,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: Color(0xFF475569),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                       suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                       border: OutlineInputBorder(
