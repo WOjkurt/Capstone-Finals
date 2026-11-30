@@ -18,6 +18,24 @@ class LoginView extends StatefulWidget {
 class _LoginViewState extends State<LoginView> {
   final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
+
+  /// Every student here has a school address -- the IT department issues one to each of them,
+  /// and sign-up is only open to somebody whose application was already approved and who
+  /// therefore has one. So the domain belongs on the screen rather than in forty keystrokes.
+  ///
+  /// Applicants with no account are not affected: they do not sign in at all, they use the
+  /// Enroll button below, and that form asks for their own personal address separately.
+  static const _schoolDomain = '@dbtc-cebu.edu.ph';
+
+  /// Tolerates a whole address being typed or pasted: anything from the "@" onwards is dropped
+  /// before the domain is added back.
+  String get _email {
+    final typed = _emailController.text.trim();
+    if (typed.isEmpty) return '';
+    final local = typed.split('@').first.trim();
+    return local.isEmpty ? '' : '$local$_schoolDomain';
+  }
+
   final _formKey = GlobalKey<FormState>();
   bool _obscurePassword = true;
   bool _isSignUp = false;
@@ -33,11 +51,11 @@ class _LoginViewState extends State<LoginView> {
     if (_formKey.currentState!.validate()) {
       if (_isSignUp) {
         context.read<AuthBloc>().add(
-          SignUpRequested(_emailController.text, _passwordController.text),
+          SignUpRequested(_email, _passwordController.text),
         );
       } else {
         context.read<AuthBloc>().add(
-          LoginRequested(_emailController.text, _passwordController.text),
+          LoginRequested(_email, _passwordController.text),
         );
       }
     }
@@ -205,9 +223,29 @@ class _LoginViewState extends State<LoginView> {
                   TextFormField(
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
+                    autocorrect: false,
                     decoration: InputDecoration(
-                      hintText: 'name@dbtc-cebu.edu.ph',
+                      hintText: 'firstname.lastname',
                       prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                      suffixIcon: Container(
+                        margin: const EdgeInsets.fromLTRB(8, 5, 5, 5),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFEDF1F7),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: const Color(0xFFCBD5E1)),
+                        ),
+                        child: const Text(
+                          _schoolDomain,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Color(0xFF475569),
+                          ),
+                        ),
+                      ),
+                      suffixIconConstraints: const BoxConstraints(minWidth: 0, minHeight: 0),
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
@@ -231,8 +269,12 @@ class _LoginViewState extends State<LoginView> {
                       ),
                     ),
                     validator: (val) {
-                      if (val == null || val.trim().isEmpty) {
-                        return 'Please enter your email';
+                      final local = (val ?? '').split('@').first.trim();
+                      if (local.isEmpty) {
+                        return 'Please enter your school email name';
+                      }
+                      if (local.contains(' ')) {
+                        return 'That cannot contain a space';
                       }
                       return null;
                     },
@@ -304,10 +346,7 @@ class _LoginViewState extends State<LoginView> {
                       alignment: Alignment.centerRight,
                       child: TextButton(
                         key: const ValueKey('forgot_password_button'),
-                        onPressed: () => sendPasswordResetLink(
-                          context,
-                          _emailController.text,
-                        ),
+                        onPressed: () => sendPasswordResetLink(context, _email),
                         child: const Text('Forgot password?'),
                       ),
                     ),

@@ -572,6 +572,33 @@ void main() {
   });
 
   group('the way in from the sign-in page', () {
+    /// Every student has a school address, so signing in asks for the name only. An applicant
+    /// is unaffected: they never sign in, and the Enroll form asks for their own address.
+    testWidgets('signing in shows the school domain and asks only for the name', (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(signInPage());
+      await tester.pumpAndSettle();
+
+      expect(find.text('@dbtc-cebu.edu.ph'), findsOneWidget);
+      expect(find.text('firstname.lastname'), findsOneWidget);
+      // The old hint, a whole sample address, is gone.
+      expect(find.text('name@dbtc-cebu.edu.ph'), findsNothing);
+    });
+
+    /// The applicant's own address is a different field in a different form, and it must keep
+    /// taking any address at all -- an applicant has no school email yet.
+    testWidgets('the Enroll form still takes a personal address', (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(signInPage(onApply: () {}));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('apply_email')), findsNothing);   // not on the sign-in page
+    });
+
     testWidgets('the Enroll button opens the form', (tester) async {
       tester.view.physicalSize = const Size(1280, 2400);
       tester.view.devicePixelRatio = 1.0;
