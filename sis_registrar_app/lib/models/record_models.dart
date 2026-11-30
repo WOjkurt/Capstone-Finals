@@ -295,6 +295,12 @@ class Standing {
   final DateTime? irregularSince;
   final double backMajorUnitsPassed;
   final double unitsToRegular;
+
+  /// What the Registrar's rule actually turns on: the backlog cleared, and a regular load.
+  final double currentTermUnits;
+  final double regularLoadUnits;
+  final bool carriesRegularLoad;
+  final String? currentTermLabel;
   final List<String> countedSubjects;
   final List<String> unresolvedSubjects;
 
@@ -306,6 +312,10 @@ class Standing {
     this.irregularSince,
     this.backMajorUnitsPassed = 0,
     this.unitsToRegular = 6,
+    this.currentTermUnits = 0,
+    this.regularLoadUnits = 0,
+    this.carriesRegularLoad = false,
+    this.currentTermLabel,
     this.countedSubjects = const [],
     this.unresolvedSubjects = const [],
     this.suggestion,
@@ -316,6 +326,10 @@ class Standing {
         irregularSince: DateTime.tryParse(j['irregularSince'] as String? ?? '')?.toLocal(),
         backMajorUnitsPassed: (j['backMajorUnitsPassed'] as num?)?.toDouble() ?? 0,
         unitsToRegular: (j['unitsToRegular'] as num?)?.toDouble() ?? 6,
+        currentTermUnits: (j['currentTermUnits'] as num?)?.toDouble() ?? 0,
+        regularLoadUnits: (j['regularLoadUnits'] as num?)?.toDouble() ?? 0,
+        carriesRegularLoad: j['carriesRegularLoad'] as bool? ?? false,
+        currentTermLabel: j['currentTermLabel'] as String?,
         countedSubjects: [for (final c in (j['countedSubjects'] as List?) ?? []) c.toString()],
         unresolvedSubjects: [for (final c in (j['unresolvedSubjects'] as List?) ?? []) c.toString()],
         suggestion: j['suggestion'] as String?,
@@ -331,6 +345,13 @@ class IrregularStudent {
   final int? yearLevel;
   final DateTime? irregularSince;
   final double backMajorUnitsPassed;
+
+  /// The two halves of the rule, so the list can say which one is not met.
+  final List<String> unresolvedSubjects;
+  final bool carriesRegularLoad;
+  final double currentTermUnits;
+  final double regularLoadUnits;
+
   final bool readyToBeRegular;
 
   const IrregularStudent({
@@ -341,6 +362,10 @@ class IrregularStudent {
     this.yearLevel,
     this.irregularSince,
     this.backMajorUnitsPassed = 0,
+    this.unresolvedSubjects = const [],
+    this.carriesRegularLoad = false,
+    this.currentTermUnits = 0,
+    this.regularLoadUnits = 0,
     this.readyToBeRegular = false,
   });
 
@@ -352,6 +377,10 @@ class IrregularStudent {
         yearLevel: (j['yearLevel'] as num?)?.toInt(),
         irregularSince: DateTime.tryParse(j['irregularSince'] as String? ?? '')?.toLocal(),
         backMajorUnitsPassed: (j['backMajorUnitsPassed'] as num?)?.toDouble() ?? 0,
+        unresolvedSubjects: [for (final x in (j['unresolvedSubjects'] as List<dynamic>? ?? [])) x.toString()],
+        carriesRegularLoad: j['carriesRegularLoad'] as bool? ?? false,
+        currentTermUnits: (j['currentTermUnits'] as num?)?.toDouble() ?? 0,
+        regularLoadUnits: (j['regularLoadUnits'] as num?)?.toDouble() ?? 0,
         readyToBeRegular: j['readyToBeRegular'] as bool? ?? false,
       );
 }

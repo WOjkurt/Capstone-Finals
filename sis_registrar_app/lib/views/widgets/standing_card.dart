@@ -38,19 +38,39 @@ class _StandingCardState extends State<StandingCard> {
 
   static String _units(double u) => u.toStringAsFixed(u % 1 == 0 ? 0 : 1);
 
+  /// The Registrar's rule has two halves, so the confirmation names whichever is not met rather
+  /// than reporting a unit count that decides nothing.
+  static String _regularMessage(Standing s) {
+    final owing = s.unresolvedSubjects;
+    final light = !s.carriesRegularLoad;
+    if (owing.isEmpty && !light) {
+      return 'The student has passed their backlog subjects and is carrying a regular load'
+          '${s.currentTermLabel == null ? '' : ' in ${s.currentTermLabel}'} '
+          '(${_units(s.currentTermUnits)} of ${_units(s.regularLoadUnits)} units).';
+    }
+    return [
+      if (owing.isNotEmpty)
+        'Still owed: ${owing.join(', ')}.',
+      if (light)
+        s.currentTermLabel == null
+            ? 'No term is open, so this term\'s load cannot be checked.'
+            : 'Carrying ${_units(s.currentTermUnits)} units in ${s.currentTermLabel}, against a regular '
+                'load of ${_units(s.regularLoadUnits)}.',
+      'Mark as regular anyway?',
+    ].join(' ');
+  }
+
+  static String _irregularMessage() =>
+      'They become regular again once their backlog subjects are passed and they are carrying a '
+      'regular student\'s load for their year level.';
+
   Future<void> _set(bool regular) async {
     final s = _standing!;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(regular ? 'Mark as regular?' : 'Mark as irregular?'),
-        content: Text(regular
-            ? (s.backMajorUnitsPassed >= s.unitsToRegular
-                ? 'The student has passed ${_units(s.backMajorUnitsPassed)} units of back major subjects.'
-                : 'The student has passed only ${_units(s.backMajorUnitsPassed)} of the ${_units(s.unitsToRegular)} '
-                    'back major units needed. Mark as regular anyway?')
-            : 'From now on, back major subjects the student passes count toward becoming regular again '
-                '(${_units(s.unitsToRegular)} units).'),
+        content: Text(regular ? _regularMessage(s) : _irregularMessage()),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(

@@ -678,7 +678,41 @@ public class StudentRecordService : IStudentRecordService
         dto.UnresolvedSubjects.Sort(StringComparer.OrdinalIgnoreCase);
         dto.CountedSubjects.Sort(StringComparer.OrdinalIgnoreCase);
 
-        if (!dto.IsRegular && dto.BackMajorUnitsPassed >= StandingRules.BackMajorUnitsToRegular)
+        // The Registrar's rule, in two parts: the backlog is cleared AND they are carrying a
+        // regular student's load. Either alone is not enough -- a student with two subjects left
+        // to retake is not regular however full their load, and one with nothing outstanding but
+        // a half load has not caught up yet.
+        var active = await _context.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.IsActive);
+        if (active != null)
+        {
+            dto.CurrentTermLabel = TermLabel.Format(active.SchoolYear, active.Semester);
+            dto.CurrentTermUnits = attempts
+                .Where(a => a.LoadStatus == StudyLoadStatus.Enrolled &&
+                            a.SchoolYear == active.SchoolYear && a.Semester == active.Semester)
+                .Sum(a => a.Units);
+
+            // The curriculum's units for their year level this semester: the same figure the
+            // Dean's list and the unit limit use, so the three never disagree about a full load.
+            if (student.ProgramID is { } programId && student.YearLevel is { } yearLevel)
+            {
+                var curriculumUnits = await _context.Subjects.AsNoTracking()
+                    .Where(sub => sub.ProgramID == programId && sub.YearLevel == yearLevel &&
+                                  sub.DefaultSemester == active.Semester &&
+                                  (student.CurriculumID == null || sub.CurriculumID == student.CurriculumID))
+                    .SumAsync(sub => sub.LecUnits + sub.LabUnits);
+                dto.RegularLoadUnits = curriculumUnits > 0 ? curriculumUnits : StandingRules.FallbackRegularLoadUnits;
+            }
+            else
+            {
+                dto.RegularLoadUnits = StandingRules.FallbackRegularLoadUnits;
+            }
+
+            // "At least", not "exactly": a student carrying an extra subject is not less regular
+            // than one carrying the curriculum exactly, and the Dean's list already reads it this way.
+            dto.CarriesRegularLoad = dto.CurrentTermUnits >= dto.RegularLoadUnits;
+        }
+
+        if (!dto.IsRegular && dto.UnresolvedSubjects.Count == 0 && dto.CarriesRegularLoad)
             dto.Suggestion = "MarkRegular";
         else if (dto.IsRegular && dto.UnresolvedSubjects.Count > 0)
             dto.Suggestion = "MarkIrregular";
@@ -892,6 +926,10 @@ public class StudentRecordService : IStudentRecordService
                 YearLevel = u.YearLevel,
                 IrregularSince = u.IrregularSince,
                 BackMajorUnitsPassed = standing.BackMajorUnitsPassed,
+                UnresolvedSubjects = standing.UnresolvedSubjects,
+                CarriesRegularLoad = standing.CarriesRegularLoad,
+                CurrentTermUnits = standing.CurrentTermUnits,
+                RegularLoadUnits = standing.RegularLoadUnits,
                 ReadyToBeRegular = standing.Suggestion == "MarkRegular"
             });
         }

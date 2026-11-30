@@ -153,6 +153,21 @@ public class StandingDto
     public List<string> CountedSubjects { get; set; } = new();
     /// <summary>Subjects failed or dropped at DBTC and not yet passed or fully credited.</summary>
     public List<string> UnresolvedSubjects { get; set; } = new();
+    /// <summary>Units the student is carrying in the active term.</summary>
+    public decimal CurrentTermUnits { get; set; }
+
+    /// <summary>
+    /// The units a regular student of their year level carries this semester -- their curriculum's
+    /// load, the same figure the Dean's list and the unit limit use.
+    /// </summary>
+    public decimal RegularLoadUnits { get; set; }
+
+    /// <summary>True when they are carrying at least a regular student's load this term.</summary>
+    public bool CarriesRegularLoad { get; set; }
+
+    /// <summary>The active term the load was read from; null when no term is open.</summary>
+    public string? CurrentTermLabel { get; set; }
+
     /// <summary>"MarkRegular", "MarkIrregular", or null when the status fits.</summary>
     public string? Suggestion { get; set; }
 }
@@ -164,8 +179,26 @@ public class SetStandingDto
 
 public static class StandingRules
 {
-    /// <summary>DBTC policy: units of back major subjects an irregular student must pass to be regular again.</summary>
+    /// <summary>
+    /// DBTC policy, from the Registrar (2026-11-29): an irregular student becomes regular again
+    /// when they have passed their failed backlog subjects AND are carrying a regular student's
+    /// study load for their year level and semester. Both, not either.
+    ///
+    /// <para>
+    /// It replaces an earlier reading of the policy -- "six units of back major subjects" -- which
+    /// was recorded at the time as a trigger still to confirm. It was wrong in two ways: it let a
+    /// student back to regular with backlog subjects still outstanding, and it ignored the load
+    /// they were actually carrying. BackMajorUnitsToRegular is kept because the figure is still
+    /// shown on the profile as progress, but nothing decides anything by it any more.
+    /// </para>
+    /// </summary>
     public const decimal BackMajorUnitsToRegular = 6m;
+
+    /// <summary>
+    /// The load assumed when a student's curriculum says nothing for their year and semester --
+    /// the same fallback the Dean's list uses, so the two never disagree about a regular load.
+    /// </summary>
+    public const decimal FallbackRegularLoadUnits = 15m;
 }
 
 /// <summary>An irregular student and their progress back to regular.</summary>
@@ -178,6 +211,15 @@ public class IrregularStudentDto
     public int? YearLevel { get; set; }
     public DateTime? IrregularSince { get; set; }
     public decimal BackMajorUnitsPassed { get; set; }
+
+    /// <summary>Backlog subjects still owed -- the first half of the rule.</summary>
+    public List<string> UnresolvedSubjects { get; set; } = new();
+
+    /// <summary>Whether they are carrying a regular load this term -- the second half.</summary>
+    public bool CarriesRegularLoad { get; set; }
+    public decimal CurrentTermUnits { get; set; }
+    public decimal RegularLoadUnits { get; set; }
+
     public bool ReadyToBeRegular { get; set; }
 }
 

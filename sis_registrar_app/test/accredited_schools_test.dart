@@ -63,8 +63,12 @@ void main() {
       if (path.endsWith('/api/student-records/irregular')) {
         return http.Response(
             jsonEncode([
-              {'userId': 'u5', 'studentName': 'REYES, Jo', 'programCode': 'BSIT', 'yearLevel': 2, 'backMajorUnitsPassed': 6, 'readyToBeRegular': true},
-              {'userId': 'u6', 'studentName': 'SY, Kim', 'programCode': 'BSME', 'yearLevel': 3, 'backMajorUnitsPassed': 3, 'readyToBeRegular': false},
+              {'userId': 'u5', 'studentName': 'REYES, Jo', 'programCode': 'BSIT', 'yearLevel': 2,
+               'unresolvedSubjects': <String>[], 'carriesRegularLoad': true,
+               'currentTermUnits': 21, 'regularLoadUnits': 21, 'readyToBeRegular': true},
+              {'userId': 'u6', 'studentName': 'SY, Kim', 'programCode': 'BSME', 'yearLevel': 3,
+               'unresolvedSubjects': <String>['ME 101', 'ME 102'], 'carriesRegularLoad': true,
+               'currentTermUnits': 18, 'regularLoadUnits': 18, 'readyToBeRegular': false},
             ]),
             200);
       }
@@ -162,7 +166,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('2 irregular student(s), 1 ready to be regular again'), findsOneWidget);
-    expect(find.text('6 of 6 back major units'), findsOneWidget);
+    // The rule's two halves, not a unit count: one has cleared the backlog, the other has not.
+    expect(find.text('Backlog clear, carrying a regular load'), findsOneWidget);
+    expect(find.text('2 subjects still owed'), findsOneWidget);
+    expect(find.text('ME 101, ME 102'), findsOneWidget);
     expect(find.byKey(const ValueKey('mark_regular_u6')), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('mark_regular_u5')));

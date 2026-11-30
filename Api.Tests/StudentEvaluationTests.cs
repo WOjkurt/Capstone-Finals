@@ -271,13 +271,30 @@ public class StudentEvaluationTests : IDisposable
         _context.SaveChanges();
     }
 
+    /// <summary>
+    /// The Registrar's rule for getting back to regular, given on 2026-11-29: the failed backlog
+    /// subjects are passed AND the student is carrying a regular student's load for their year
+    /// level and semester. Both, not either.
+    ///
+    /// <para>
+    /// It replaced "six units of back major subjects", which was recorded at the time as a
+    /// trigger still to confirm and turned out to be wrong in two ways: it let a student back to
+    /// regular with backlog subjects still outstanding, and it took no account of the load they
+    /// were actually carrying.
+    /// </para>
+    /// </summary>
     [Fact]
-    public async Task Standing_SuggestsIrregular_ThenRegularAfterSixUnitsOfBackMajorsPassed()
+    public async Task Standing_BackToRegular_NeedsTheBacklogCleared_AndARegularLoad()
     {
+        // Year 1, second semester is IT 103 + IT 104 = 6 units, so that is a regular load here.
+        var active = await _context.AcademicTerms.FirstAsync(t => t.TermID == _sem2);
+        active.IsActive = true;
+        await _context.SaveChangesAsync();
+
         var old = DateTime.UtcNow.AddDays(-30);
         Graded("IT 101", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);   // failed major (3 units)
         Graded("IT 104", _sem1, StudyLoadStatus.Dropped, null, old);    // dropped major (3 units)
-        Graded("GE 1", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);     // failed minor (does not count)
+        Graded("GE 1", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);     // failed minor -- still a backlog
 
         var s1 = await _records.GetStandingAsync(_student);
         Assert.True(s1.IsRegular);
@@ -288,20 +305,94 @@ public class StudentEvaluationTests : IDisposable
         Assert.NotNull(s2.IrregularSince);
         Assert.Null(s2.Suggestion);
 
+        // Two of the three retaken and passed, carrying a full load -- but IT 104 is still owed,
+        // so they are not regular yet however full the load is.
         Graded("IT 101", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
         Graded("GE 1", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
         var s3 = await _records.GetStandingAsync(_student);
-        Assert.Equal((3m, (string?)null), (s3.BackMajorUnitsPassed, s3.Suggestion));   // minors don't count
+        Assert.Equal(new[] { "IT 104" }, s3.UnresolvedSubjects);
+        Assert.True(s3.CarriesRegularLoad);
+        Assert.Null(s3.Suggestion);
 
+        // The last one passed: backlog clear and the load is there, so now they are regular.
         Graded("IT 104", _sem2, StudyLoadStatus.Enrolled, 1.5m, DateTime.UtcNow.AddMinutes(1));
         var s4 = await _records.GetStandingAsync(_student);
-        Assert.Equal((6m, "MarkRegular"), (s4.BackMajorUnitsPassed, s4.Suggestion));
-        Assert.Equal(new[] { "IT 101", "IT 104" }, s4.CountedSubjects);
+        Assert.Empty(s4.UnresolvedSubjects);
+        Assert.Equal((9m, 6m, true), (s4.CurrentTermUnits, s4.RegularLoadUnits, s4.CarriesRegularLoad));
+        Assert.Equal("MarkRegular", s4.Suggestion);
+        Assert.Equal("2025-2026 (2nd Sem)", s4.CurrentTermLabel);
         Assert.True(Assert.Single(await _records.GetIrregularStudentsAsync()).ReadyToBeRegular);
 
         var s5 = await _records.SetStandingAsync(_student, isRegular: true);
         Assert.Equal((true, (DateTime?)null, (string?)null), (s5.IsRegular, s5.IrregularSince, s5.Suggestion));
         Assert.Empty(await _records.GetIrregularStudentsAsync());
+    }
+
+    /// <summary>
+    /// The other half of the rule. Nothing outstanding, but carrying half a load: they have not
+    /// caught up with the regular students yet, so they are not one.
+    /// </summary>
+    [Fact]
+    public async Task Standing_BacklogClearedButALightLoad_IsNotYetRegular()
+    {
+        var active = await _context.AcademicTerms.FirstAsync(t => t.TermID == _sem2);
+        active.IsActive = true;
+        await _context.SaveChangesAsync();
+
+        var old = DateTime.UtcNow.AddDays(-30);
+        Graded("IT 101", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);
+        await _records.SetStandingAsync(_student, isRegular: false);
+
+        // Retaken and passed, but only three of the six units a regular carries this semester.
+        Graded("IT 101", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
+
+        var s = await _records.GetStandingAsync(_student);
+
+        Assert.Empty(s.UnresolvedSubjects);
+        Assert.Equal((3m, 6m, false), (s.CurrentTermUnits, s.RegularLoadUnits, s.CarriesRegularLoad));
+        Assert.Null(s.Suggestion);
+    }
+
+    /// <summary>
+    /// More than the curriculum is still a regular load: "at least", not "exactly". A student
+    /// retaking a backlog alongside a full load carries more units, not fewer.
+    /// </summary>
+    [Fact]
+    public async Task Standing_CarryingMoreThanTheCurriculum_StillCountsAsARegularLoad()
+    {
+        var active = await _context.AcademicTerms.FirstAsync(t => t.TermID == _sem2);
+        active.IsActive = true;
+        await _context.SaveChangesAsync();
+
+        var old = DateTime.UtcNow.AddDays(-30);
+        Graded("IT 101", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);
+        await _records.SetStandingAsync(_student, isRegular: false);
+
+        Graded("IT 101", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
+        Graded("IT 103", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
+        Graded("IT 104", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
+
+        var s = await _records.GetStandingAsync(_student);
+
+        Assert.Equal((9m, 6m, true), (s.CurrentTermUnits, s.RegularLoadUnits, s.CarriesRegularLoad));
+        Assert.Equal("MarkRegular", s.Suggestion);
+    }
+
+    /// <summary>With no term open there is no load to read, so nothing is suggested either way.</summary>
+    [Fact]
+    public async Task Standing_WithNoActiveTerm_SuggestsNothing()
+    {
+        var old = DateTime.UtcNow.AddDays(-30);
+        Graded("IT 101", _sem1, StudyLoadStatus.Enrolled, 5.0m, old);
+        await _records.SetStandingAsync(_student, isRegular: false);
+        Graded("IT 101", _sem2, StudyLoadStatus.Enrolled, 2.0m, DateTime.UtcNow.AddMinutes(1));
+
+        var s = await _records.GetStandingAsync(_student);
+
+        Assert.Empty(s.UnresolvedSubjects);
+        Assert.Null(s.CurrentTermLabel);
+        Assert.False(s.CarriesRegularLoad);
+        Assert.Null(s.Suggestion);
     }
 
     [Fact]

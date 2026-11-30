@@ -1156,14 +1156,28 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('${_units(r.backMajorUnitsPassed)} of 6 back major units',
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                    const SizedBox(height: 4),
-                    LinearProgressIndicator(
-                      value: (r.backMajorUnitsPassed / 6).clamp(0.0, 1.0),
-                      minHeight: 6,
-                      backgroundColor: AppColors.border,
-                      color: r.readyToBeRegular ? AppColors.accentGreen : AppColors.primary,
+                    // The rule has two halves and no unit target, so this says which half is
+                    // missing rather than drawing a bar toward a number that decides nothing.
+                    Text(
+                      r.unresolvedSubjects.isNotEmpty
+                          ? '${r.unresolvedSubjects.length} subject${r.unresolvedSubjects.length == 1 ? '' : 's'} still owed'
+                          : r.carriesRegularLoad
+                              ? 'Backlog clear, carrying a regular load'
+                              : 'Backlog clear, but a light load this term',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: r.readyToBeRegular ? AppColors.accentGreenDark : AppColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      r.unresolvedSubjects.isNotEmpty
+                          ? r.unresolvedSubjects.join(', ')
+                          : '${_units(r.currentTermUnits)} of ${_units(r.regularLoadUnits)} units',
+                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),

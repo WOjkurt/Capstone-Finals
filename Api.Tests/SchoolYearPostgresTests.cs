@@ -253,8 +253,27 @@ public class SchoolYearPostgresTests
         Assert.Equal("MJ 102", failed.Single(f => f.UserId == _student).SubjectCode);
     }
 
+    /// <summary>
+    /// A failing mark corrected to a pass clears the backlog, whenever the correction was made.
+    ///
+    /// <para>
+    /// This sat red for weeks under the old reading of the policy, which counted "six units of
+    /// back major subjects passed SINCE the student was marked irregular". A correction
+    /// deliberately does not move Grade.DateSubmitted -- that records when the mark was first
+    /// given -- so a fail corrected to a pass afterwards still looked as though it had happened
+    /// before, and counted for nothing. Fixing that would have needed either the activity log or
+    /// a stored "became a pass at".
+    /// </para>
+    ///
+    /// <para>
+    /// The Registrar settled it on 2026-11-29 by giving the actual rule, which counts no units at
+    /// all: the backlog must be cleared and the student must carry a regular load. A pass is a
+    /// pass however it came to be recorded, so the date it was first submitted stops mattering
+    /// and the question answers itself.
+    /// </para>
+    /// </summary>
     [PostgresFact]
-    public async Task CorrectedRetake_CountsTowardBackToRegular()
+    public async Task CorrectedRetake_ClearsTheBacklog()
     {
         await Seed();
         await Admit();
@@ -266,10 +285,16 @@ public class SchoolYearPostgresTests
         await Grade("MJ 101", _term2, 5.0m);    // failed again, before being marked irregular
         await Step(sp => Svc<IStudentRecordService>(sp).SetStandingAsync(_student, isRegular: false));
 
+        var before = await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student));
+        Assert.Contains("MJ 101", before.UnresolvedSubjects);
+
         await Correct("MJ 101", _term2, 5.0m, 2.0m);    // the correction, after, makes it a pass
 
         var s = await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student));
-        Assert.Equal(3m, s.BackMajorUnitsPassed);
+        Assert.DoesNotContain("MJ 101", s.UnresolvedSubjects);
+        // MJ 102 was failed and has no pass yet, so the backlog is not clear and nothing is suggested.
+        Assert.Equal(new[] { "MJ 102" }, s.UnresolvedSubjects);
+        Assert.Null(s.Suggestion);
     }
 
     [PostgresFact]
@@ -571,12 +596,27 @@ public class SchoolYearPostgresTests
         var enrolled = await Step(sp => Svc<IStudyLoadService>(sp).EnrollBatchAsync(new EnrollBatchRequestDto { UserId = _student, TermId = _term2, ClassIds = retakes }, _registrar, RoleUtils.Registrar));
         Assert.All(enrolled, r => Assert.True(r.Enrolled, string.Join("; ", r.Reasons)));
 
+        await Activate(_term2);
         await Grade("MJ 101", _term2, 2.0m);
-        Assert.Equal(3m, (await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student))).BackMajorUnitsPassed);
+        var halfway = await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student));
+        Assert.Equal(new[] { "MJ 102", "MJ 103" }, halfway.UnresolvedSubjects);
+        Assert.Null(halfway.Suggestion);
+
         await Grade("MJ 102", _term2, 2.25m);
-        var ready = await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student));
-        Assert.Equal((6m, "MarkRegular"), (ready.BackMajorUnitsPassed, ready.Suggestion));
-        Assert.Contains(await Step(sp => Svc<IStudentRecordService>(sp).GetIrregularStudentsAsync()), s => s.UserId == _student && s.ReadyToBeRegular);
+        var after = await Step(sp => Svc<IStudentRecordService>(sp).GetStandingAsync(_student));
+
+        // Under the old "six units of back majors" reading this student was suggested regular
+        // here, which was the flaw: MJ 103 was dropped in the first semester and has never been
+        // retaken, so the backlog is not clear. Nor is the load -- year 1's second semester is
+        // five subjects, 15 units, and they are carrying the 6 they retook. Both halves of the
+        // Registrar's rule say no, and nothing is suggested.
+        Assert.Equal(new[] { "MJ 103" }, after.UnresolvedSubjects);
+        Assert.Equal((6m, 15m, false), (after.CurrentTermUnits, after.RegularLoadUnits, after.CarriesRegularLoad));
+        Assert.Null(after.Suggestion);
+        Assert.DoesNotContain(await Step(sp => Svc<IStudentRecordService>(sp).GetIrregularStudentsAsync()),
+            s => s.UserId == _student && s.ReadyToBeRegular);
+
+        // The suggestion only ever advises; the Registrar decides, and here they do.
         await Step(sp => Svc<IStudentRecordService>(sp).SetStandingAsync(_student, isRegular: true));
 
         // ── End of year ───────────────────────────────────────────────────
