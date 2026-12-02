@@ -67,4 +67,26 @@ public class EnrollmentPeriodTests
         var method = typeof(AcademicTermsController).GetMethod(nameof(AcademicTermsController.SetEnrollmentPeriod))!;
         Assert.NotEmpty(method.GetCustomAttributes(typeof(RequireRegistrarOrAdminAttribute), false));
     }
+
+    /// <summary>
+    /// The public enrollment window must be judged on the school's date, not the server's.
+    ///
+    /// <para>
+    /// This endpoint read <c>DateTime.UtcNow</c> while re-enrollment read <see cref="SchoolClock"/>,
+    /// so for the eight hours between Manila midnight and UTC midnight the two disagreed: a
+    /// student applying at 9am on the opening day was told enrollment was shut, and the day after
+    /// it closed it stayed open all morning. Caught on 2026-12-03, when the live API reported the
+    /// window closed because UTC was still on the 2nd.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("2026-12-02T16:30:00Z", "2026-12-03")] // 00:30 the 3rd in Manila
+    [InlineData("2026-12-02T15:59:00Z", "2026-12-02")] // 23:59 the 2nd in Manila
+    [InlineData("2026-12-02T23:59:00Z", "2026-12-03")] // 07:59 the 3rd: UTC still says the 2nd
+    public void PublicWindow_IsJudgedOnThePhilippineDate(string utcNow, string expected) =>
+        Assert.Equal(
+            DateOnly.Parse(expected),
+            PublicEnrollmentController.TodayOn(DateTime.Parse(
+                utcNow, null, System.Globalization.DateTimeStyles.AdjustToUniversal |
+                              System.Globalization.DateTimeStyles.AssumeUniversal)));
 }

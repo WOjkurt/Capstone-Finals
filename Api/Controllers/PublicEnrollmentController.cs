@@ -1,4 +1,5 @@
 using Api.Auth;
+using Api.Common;
 using Api.DTOs.Enrollment;
 using Api.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -31,7 +32,21 @@ public class PublicEnrollmentController : ControllerBase
         _service = service;
     }
 
-    private static DateOnly Today => DateOnly.FromDateTime(DateTime.UtcNow);
+    /// <summary>
+    /// Today at the school, not at the server. The enrollment window is a pair of dates the
+    /// Registrar typed, so it has to be compared against the date SHE is on: UTC is eight hours
+    /// behind Manila, which made the window read as shut for the first eight hours of its opening
+    /// day and open for the first eight of the day after it closed. Re-enrollment already used
+    /// this clock, so the two endpoints also disagreed with each other.
+    ///
+    /// <para>
+    /// Takes the instant so a test can pin it; the property below is the only caller. Static, so
+    /// it is not routable as an action.
+    /// </para>
+    /// </summary>
+    public static DateOnly TodayOn(DateTime utcNow) => SchoolClock.Today(utcNow);
+
+    private static DateOnly Today => TodayOn(DateTime.UtcNow);
 
     /// <summary>
     /// Identifies the request to Postgres as a public applicant before the first query runs.
