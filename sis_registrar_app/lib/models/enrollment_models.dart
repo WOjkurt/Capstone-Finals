@@ -398,6 +398,94 @@ class EnrollmentResponseModel {
   }
 }
 
+/// What the Registrar narrowed the Enrollment list to. Immutable, so a reload cannot quietly
+/// lose half of it: the list reloads after every action, and the filters have to survive that.
+class EnrollmentListFilters {
+  final String? schoolYear;
+  final int? semester;
+  final int? yearLevel;
+
+  /// True = old students only, false = new students only, null = both.
+  final bool? isReturning;
+  final int? programId;
+
+  /// True = only students Accounting is holding, false = only those it is not.
+  final bool? hasUnpaidBalance;
+  final DateTime? confirmedFrom;
+  final DateTime? confirmedTo;
+  final String? search;
+
+  const EnrollmentListFilters({
+    this.schoolYear,
+    this.semester,
+    this.yearLevel,
+    this.isReturning,
+    this.programId,
+    this.hasUnpaidBalance,
+    this.confirmedFrom,
+    this.confirmedTo,
+    this.search,
+  });
+
+  bool get isEmpty =>
+      schoolYear == null &&
+      semester == null &&
+      yearLevel == null &&
+      isReturning == null &&
+      programId == null &&
+      hasUnpaidBalance == null &&
+      confirmedFrom == null &&
+      confirmedTo == null &&
+      (search == null || search!.trim().isEmpty);
+
+  /// How many filters are on, for the little count beside "Filters".
+  int get count => [
+        schoolYear,
+        semester,
+        yearLevel,
+        isReturning,
+        programId,
+        hasUnpaidBalance,
+        confirmedFrom,
+        confirmedTo,
+        (search != null && search!.trim().isNotEmpty) ? search : null,
+      ].where((v) => v != null).length;
+
+  /// Passing null for a field keeps it; clearing one needs its own clear flag, because null
+  /// has to stay usable as a real value ("no school year chosen").
+  EnrollmentListFilters copyWith({
+    String? schoolYear,
+    int? semester,
+    int? yearLevel,
+    bool? isReturning,
+    int? programId,
+    bool? hasUnpaidBalance,
+    DateTime? confirmedFrom,
+    DateTime? confirmedTo,
+    String? search,
+    bool clearSchoolYear = false,
+    bool clearSemester = false,
+    bool clearYearLevel = false,
+    bool clearIsReturning = false,
+    bool clearProgram = false,
+    bool clearUnpaid = false,
+    bool clearConfirmedFrom = false,
+    bool clearConfirmedTo = false,
+    bool clearSearch = false,
+  }) =>
+      EnrollmentListFilters(
+        schoolYear: clearSchoolYear ? null : (schoolYear ?? this.schoolYear),
+        semester: clearSemester ? null : (semester ?? this.semester),
+        yearLevel: clearYearLevel ? null : (yearLevel ?? this.yearLevel),
+        isReturning: clearIsReturning ? null : (isReturning ?? this.isReturning),
+        programId: clearProgram ? null : (programId ?? this.programId),
+        hasUnpaidBalance: clearUnpaid ? null : (hasUnpaidBalance ?? this.hasUnpaidBalance),
+        confirmedFrom: clearConfirmedFrom ? null : (confirmedFrom ?? this.confirmedFrom),
+        confirmedTo: clearConfirmedTo ? null : (confirmedTo ?? this.confirmedTo),
+        search: clearSearch ? null : (search ?? this.search),
+      );
+}
+
 class EnrollmentApplicationModel {
   final String applicationId;
   final String responseId;
@@ -418,6 +506,16 @@ class EnrollmentApplicationModel {
   /// What a returning student changed since their last enrollment ("Mobile Number", "Father"...).
   final List<String> changedFields;
 
+  /// Accounting is holding this student for an unpaid balance. Their hold, not an amount:
+  /// no money is stored anywhere in this system.
+  final bool hasUnpaidBalance;
+
+  /// When the Registrar confirmed this term's enrollment. Not the day the form arrived.
+  final DateTime? confirmedAt;
+
+  final DateTime? withdrawnAt;
+  final String? withdrawnReason;
+
   const EnrollmentApplicationModel({
     required this.applicationId,
     required this.responseId,
@@ -433,6 +531,10 @@ class EnrollmentApplicationModel {
     this.contacts = const [],
     this.isReturning = false,
     this.changedFields = const [],
+    this.hasUnpaidBalance = false,
+    this.confirmedAt,
+    this.withdrawnAt,
+    this.withdrawnReason,
   });
 
   factory EnrollmentApplicationModel.fromJson(Map<String, dynamic> json) {
@@ -449,6 +551,10 @@ class EnrollmentApplicationModel {
       createdByUserId: json['createdByUserID'] as String? ?? json['createdByUserId'] as String?,
       schoolEmail: json['schoolEmail'] as String?,
       isReturning: json['isReturning'] as bool? ?? false,
+      hasUnpaidBalance: json['hasUnpaidBalance'] as bool? ?? false,
+      confirmedAt: DateTime.tryParse(json['confirmedAt'] as String? ?? '')?.toLocal(),
+      withdrawnAt: DateTime.tryParse(json['withdrawnAt'] as String? ?? '')?.toLocal(),
+      withdrawnReason: json['withdrawnReason'] as String?,
       changedFields: [for (final f in json['changedFields'] as List<dynamic>? ?? const []) f as String],
       form: json['form'] != null
           ? EnrollmentFormModel.fromJson(
@@ -472,8 +578,19 @@ class EnrollmentApplicationModel {
         return 'Rejected';
       case 4:
         return 'Active';
+      case 5:
+        return 'Confirmed';
+      case 6:
+        return 'Withdrawn';
       default:
         return 'Unknown';
     }
   }
+
+  /// The student exists and this term is not confirmed or withdrawn yet, so confirming is the
+  /// Registrar's next step.
+  bool get canConfirm => status == 4;
+
+  /// Anything that became an enrollment can be withdrawn; a rejected application never was one.
+  bool get canWithdraw => status != 3 && status != 6;
 }

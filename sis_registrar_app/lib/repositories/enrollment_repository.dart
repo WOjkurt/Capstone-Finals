@@ -42,10 +42,38 @@ class EnrollmentRepository {
         .toList();
   }
 
-  Future<List<EnrollmentApplicationModel>> getApplications(String? status) async {
+  /// The Enrollment list. Everything but [status] is optional, and an omitted filter does not
+  /// narrow: only the ones she actually chose are sent, so the query string stays readable in
+  /// the network log when something goes wrong.
+  Future<List<EnrollmentApplicationModel>> getApplications(
+    String? status, {
+    String? schoolYear,
+    int? semester,
+    int? yearLevel,
+    bool? isReturning,
+    int? programId,
+    bool? hasUnpaidBalance,
+    DateTime? confirmedFrom,
+    DateTime? confirmedTo,
+    String? search,
+  }) async {
     final headers = await _auth.getAuthHeaders();
+    String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final params = <String, String>{
+      if (schoolYear != null && schoolYear.isNotEmpty) 'schoolYear': schoolYear,
+      if (semester != null) 'semester': '$semester',
+      if (yearLevel != null) 'yearLevel': '$yearLevel',
+      if (isReturning != null) 'isReturning': '$isReturning',
+      if (programId != null) 'programID': '$programId',
+      if (hasUnpaidBalance != null) 'hasUnpaidBalance': '$hasUnpaidBalance',
+      if (confirmedFrom != null) 'confirmedFrom': day(confirmedFrom),
+      if (confirmedTo != null) 'confirmedTo': day(confirmedTo),
+      if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+    };
+    if (status != null) params['status'] = status;
     final uri = Uri.parse('$baseUrl/api/EnrollmentApplications')
-        .replace(queryParameters: status != null ? {'status': status} : null);
+        .replace(queryParameters: params.isEmpty ? null : params);
     final res = await http.get(uri, headers: headers);
     if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
     return (jsonDecode(res.body) as List)
@@ -112,6 +140,27 @@ class EnrollmentRepository {
         headers: headers,
         body: body);
     if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+  }
+
+  /// Confirms this term's enrollment: the step that produces the Enrollment Sheet.
+  Future<EnrollmentApplicationModel> confirmEnrollment(String id) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await http.patch(
+        Uri.parse('$baseUrl/api/EnrollmentApplications/$id/confirm'),
+        headers: headers);
+    if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    return EnrollmentApplicationModel.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
+  /// Withdraws this term's enrollment. The student keeps their account.
+  Future<EnrollmentApplicationModel> withdrawEnrollment(String id, {String? reason}) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await http.patch(
+        Uri.parse('$baseUrl/api/EnrollmentApplications/$id/withdraw'),
+        headers: {...headers, 'Content-Type': 'application/json'},
+        body: jsonEncode({'reason': reason}));
+    if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    return EnrollmentApplicationModel.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
   Future<Map<String, dynamic>> linkAccount(String id, String email) async {

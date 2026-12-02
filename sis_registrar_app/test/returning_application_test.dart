@@ -42,7 +42,9 @@ void main() {
   });
 
   Future<void> pump(WidgetTester tester, EnrollmentApplicationModel a) async {
-    tester.view.physicalSize = const Size(1920, 1080);
+    // Wide enough to reach the Actions column: the list carries Paid and Date Confirmed now,
+    // and off-screen buttons make tap() miss silently rather than fail with a clear message.
+    tester.view.physicalSize = const Size(2600, 1080);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     final bloc = _Bloc(ApplicationsLoaded(

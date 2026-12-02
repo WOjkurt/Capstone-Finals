@@ -4,6 +4,7 @@ import '../blocs/applications_bloc.dart';
 import '../models/enrollment_models.dart';
 import '../models/setup_models.dart';
 import '../theme/app_theme.dart';
+import 'widgets/enrollment_filter_bar.dart';
 import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/edit_lrn_dialog.dart';
@@ -74,10 +75,22 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                     LoadApplications(
                         statusFilter: (state is ApplicationsLoaded)
                             ? state.statusFilter
-                            : null)),
+                            : null,
+                        filters: (state is ApplicationsLoaded)
+                            ? state.filters
+                            : const EnrollmentListFilters())),
               ),
               // Status Filter Tabs & Search
               _buildFilterTabs(context, state),
+              if (state is ApplicationsLoaded)
+                EnrollmentFilterBar(
+                  filters: state.filters,
+                  programs: state.programs,
+                  terms: state.terms,
+                  onChanged: (f) => context
+                      .read<ApplicationsBloc>()
+                      .add(LoadApplications(statusFilter: state.statusFilter, filters: f)),
+                ),
               // Content Area
               Expanded(
                 child: _buildContent(context, state),
@@ -98,6 +111,8 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       {'label': 'Pending', 'value': 'pending'},
       {'label': 'Approved', 'value': 'approved'},
       {'label': 'Active', 'value': 'active'},
+      {'label': 'Confirmed', 'value': 'confirmed'},
+      {'label': 'Withdrawn', 'value': 'withdrawn'},
       {'label': 'Rejected', 'value': 'rejected'},
     ];
 
@@ -123,7 +138,12 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                       onSelected: (selected) {
                         if (selected) {
                           context.read<ApplicationsBloc>().add(
-                                LoadApplications(statusFilter: f['value']),
+                                LoadApplications(
+                                  statusFilter: f['value'],
+                                  filters: (state is ApplicationsLoaded)
+                                      ? state.filters
+                                      : const EnrollmentListFilters(),
+                                ),
                               );
                         }
                       },
@@ -337,6 +357,14 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                             style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
                       DataColumn(
+                        label: Text('Paid',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      DataColumn(
+                        label: Text('Date Confirmed',
+                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      DataColumn(
                         label: Text('Actions',
                             style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
@@ -374,6 +402,11 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                               ? 'Year ${app.form!.yearLevel}'
                               : '—')),
                           DataCell(_buildSchoolEmailCell(context, app, state)),
+                          DataCell(_buildPaidCell(app)),
+                          DataCell(Text(
+                            app.confirmedAt == null ? '—' : formatDate(app.confirmedAt!),
+                            style: const TextStyle(fontSize: 13),
+                          )),
                           DataCell(
                             Row(
                               mainAxisSize: MainAxisSize.min,
@@ -407,6 +440,28 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                     child: const Text('Reject'),
                                   ),
                                 ],
+                                if (app.canConfirm) ...[
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    key: ValueKey('confirm_${app.applicationId}'),
+                                    onPressed: () => _openConfirmDialog(context, app),
+                                    child: const Text('Confirm'),
+                                  ),
+                                ],
+                                if (app.canWithdraw && app.status != 1) ...[
+                                  const SizedBox(width: 8),
+                                  OutlinedButton(
+                                    key: ValueKey('withdraw_${app.applicationId}'),
+                                    onPressed: () => _openWithdrawDialog(context, app),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: const Color(0xFF991B1B),
+                                      side: BorderSide(
+                                        color: const Color(0xFF991B1B).withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: const Text('Withdraw'),
+                                  ),
+                                ],
                               ],
                             ),
                           ),
@@ -423,6 +478,18 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
+  /// Paid is Accounting's hold and nothing else: this system stores no amounts, so the cell
+  /// says whether the office is holding the student, not how much they owe.
+  Widget _buildPaidCell(EnrollmentApplicationModel app) {
+    if (app.studentUserId == null) {
+      // No account yet means nobody for Accounting to hold, which is not the same as paid.
+      return const Text('—', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
+    }
+    return app.hasUnpaidBalance
+        ? StatusBadge.danger(label: 'Not paid')
+        : StatusBadge.success(label: 'Paid');
+  }
+
   Widget _renderStatusBadge(int status) {
     switch (status) {
       case 1:
@@ -433,6 +500,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         return StatusBadge.danger(label: 'Rejected');
       case 4:
         return StatusBadge.info(label: 'Active');
+      case 5:
+        return StatusBadge.success(label: 'Confirmed');
+      case 6:
+        return StatusBadge.neutral(label: 'Withdrawn');
       default:
         return StatusBadge.neutral(label: 'Unknown');
     }
@@ -635,6 +706,135 @@ class _ApplicationsViewState extends State<ApplicationsView> {
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+
+  /// Confirming this term's enrollment. An unpaid balance is said out loud here rather than
+  /// blocking the button: Accounting's record can lag a payment made at the counter minutes ago,
+  /// and the Registrar is the one who can see both. She decides; the system records it.
+  void _openConfirmDialog(BuildContext context, EnrollmentApplicationModel app) {
+    final name = app.form?.fullName ?? 'this student';
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => BlocProvider.value(
+        value: context.read<ApplicationsBloc>(),
+        child: AlertDialog(
+          key: const ValueKey('confirm_enrollment_dialog'),
+          title: const Text('Confirm enrollment'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Confirm $name\'s enrollment for this term? '
+                  'The Enrollment Sheet can be printed once it is confirmed.'),
+              if (app.hasUnpaidBalance) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const ValueKey('confirm_unpaid_warning'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFEF2F2),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: const Color(0xFFFECACA)),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.info_outline, size: 18, color: Color(0xFF991B1B)),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Accounting is still holding this student for an unpaid balance. You '
+                          'can still confirm \u2014 if they have just paid, the hold may not be '
+                          'lifted yet.',
+                          style: TextStyle(fontSize: 13, color: Color(0xFF991B1B)),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              key: const ValueKey('confirm_enrollment_submit'),
+              onPressed: () {
+                context.read<ApplicationsBloc>().add(ConfirmEnrollmentEvent(app.applicationId));
+                Navigator.of(dialogCtx).pop();
+              },
+              child: const Text('Confirm enrollment'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Withdrawing this term's enrollment. One term undone, not a student leaving the school --
+  /// the dialog says so, because the two are a few clicks apart and look alike.
+  void _openWithdrawDialog(BuildContext context, EnrollmentApplicationModel app) {
+    final reasonCtrl = TextEditingController();
+    final name = app.form?.fullName ?? 'this student';
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => BlocProvider.value(
+        value: context.read<ApplicationsBloc>(),
+        child: AlertDialog(
+          key: const ValueKey('withdraw_enrollment_dialog'),
+          title: const Text('Withdraw enrollment'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Withdraw $name\'s enrollment for this term?'),
+              const SizedBox(height: 8),
+              const Text(
+                'They keep their account and their records. This is one term undone, not a '
+                'student leaving the school.',
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('withdraw_reason_field'),
+                controller: reasonCtrl,
+                maxLines: 2,
+                decoration: const InputDecoration(
+                  labelText: 'Reason (optional)',
+                  hintText: 'e.g. Transferred, did not push through...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              key: const ValueKey('withdraw_enrollment_submit'),
+              onPressed: () {
+                context.read<ApplicationsBloc>().add(WithdrawEnrollmentEvent(
+                      app.applicationId,
+                      reason: reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : null,
+                    ));
+                Navigator.of(dialogCtx).pop();
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEF4444),
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Withdraw'),
+            ),
+          ],
         ),
       ),
     );

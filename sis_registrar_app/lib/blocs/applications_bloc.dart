@@ -8,8 +8,9 @@ import '../utils/error_handler.dart';
 abstract class ApplicationsEvent {}
 
 class LoadApplications extends ApplicationsEvent {
-  final String? statusFilter; // null, 'pending', 'approved', 'rejected', 'active'
-  LoadApplications({this.statusFilter});
+  final String? statusFilter; // null, 'pending', 'approved', 'rejected', 'active', 'confirmed', 'withdrawn'
+  final EnrollmentListFilters filters;
+  LoadApplications({this.statusFilter, this.filters = const EnrollmentListFilters()});
 }
 
 class ViewApplicationDetail extends ApplicationsEvent {
@@ -31,6 +32,19 @@ class RejectApplicationEvent extends ApplicationsEvent {
   RejectApplicationEvent(this.applicationId, {this.reason});
 }
 
+/// Confirm this term's enrollment: the step that produces the Enrollment Sheet.
+class ConfirmEnrollmentEvent extends ApplicationsEvent {
+  final String applicationId;
+  ConfirmEnrollmentEvent(this.applicationId);
+}
+
+/// Withdraw this term's enrollment. The student keeps their account.
+class WithdrawEnrollmentEvent extends ApplicationsEvent {
+  final String applicationId;
+  final String? reason;
+  WithdrawEnrollmentEvent(this.applicationId, {this.reason});
+}
+
 // States
 abstract class ApplicationsState {}
 
@@ -41,6 +55,7 @@ class ApplicationsLoading extends ApplicationsState {}
 class ApplicationsLoaded extends ApplicationsState {
   final List<EnrollmentApplicationModel> applications;
   final String? statusFilter;
+  final EnrollmentListFilters filters;
   final EnrollmentApplicationModel? selectedDetail;
   final bool isDetailLoading;
   final bool isActionInProgress;
@@ -50,6 +65,7 @@ class ApplicationsLoaded extends ApplicationsState {
   ApplicationsLoaded({
     required this.applications,
     this.statusFilter,
+    this.filters = const EnrollmentListFilters(),
     this.selectedDetail,
     this.isDetailLoading = false,
     this.isActionInProgress = false,
@@ -66,10 +82,12 @@ class ApplicationsLoaded extends ApplicationsState {
     bool? isActionInProgress,
     List<AcademicProgramModel>? programs,
     List<AcademicTermModel>? terms,
+    EnrollmentListFilters? filters,
   }) {
     return ApplicationsLoaded(
       applications: applications ?? this.applications,
       statusFilter: statusFilter ?? this.statusFilter,
+      filters: filters ?? this.filters,
       selectedDetail: clearSelectedDetail == true
           ? null
           : (selectedDetail ?? this.selectedDetail),
@@ -87,6 +105,7 @@ class ApplicationsActionSuccess extends ApplicationsLoaded {
     required this.message,
     required super.applications,
     super.statusFilter,
+    super.filters,
     super.selectedDetail,
     super.programs,
     super.terms,
@@ -100,8 +119,14 @@ class ApplicationsError extends ApplicationsState {
   final List<AcademicProgramModel>? programs;
   final List<AcademicTermModel>? terms;
 
+  final EnrollmentListFilters filters;
+
   ApplicationsError(this.message,
-      {this.applications, this.statusFilter, this.programs, this.terms});
+      {this.applications,
+      this.statusFilter,
+      this.filters = const EnrollmentListFilters(),
+      this.programs,
+      this.terms});
 }
 
 // Bloc
@@ -116,14 +141,82 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
     on<ClearApplicationDetail>(_onClearApplicationDetail);
     on<ApproveApplicationEvent>(_onApproveApplication);
     on<RejectApplicationEvent>(_onRejectApplication);
+    on<ConfirmEnrollmentEvent>(_onConfirmEnrollment);
+    on<WithdrawEnrollmentEvent>(_onWithdrawEnrollment);
   }
+
+  /// Confirming and withdrawing differ only in the call and the words, so they share a body.
+  /// Both reload the list through _fetch, which keeps whatever she had filtered to.
+  Future<void> _runAction(
+    Emitter<ApplicationsState> emit,
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
+    if (state is! ApplicationsLoaded) return;
+    final current = state as ApplicationsLoaded;
+
+    emit(current.copyWith(isActionInProgress: true));
+    try {
+      await action();
+      emit(ApplicationsActionSuccess(
+        message: successMessage,
+        applications: await _fetch(current.statusFilter, current.filters),
+        statusFilter: current.statusFilter,
+        filters: current.filters,
+        programs: current.programs,
+        terms: current.terms,
+      ));
+    } catch (e, st) {
+      emit(current.copyWith(isActionInProgress: false));
+      emit(ApplicationsError(
+        getFriendlyErrorMessage(e, st),
+        applications: current.applications,
+        statusFilter: current.statusFilter,
+        filters: current.filters,
+        programs: current.programs,
+        terms: current.terms,
+      ));
+    }
+  }
+
+  Future<void> _onConfirmEnrollment(
+          ConfirmEnrollmentEvent event, Emitter<ApplicationsState> emit) =>
+      _runAction(
+        emit,
+        () => _enrollmentRepo.confirmEnrollment(event.applicationId),
+        'Enrollment confirmed. The Enrollment Sheet can be printed now.',
+      );
+
+  Future<void> _onWithdrawEnrollment(
+          WithdrawEnrollmentEvent event, Emitter<ApplicationsState> emit) =>
+      _runAction(
+        emit,
+        () => _enrollmentRepo.withdrawEnrollment(event.applicationId, reason: event.reason),
+        'Enrollment withdrawn. The student keeps their account.',
+      );
+
+  /// One place that turns the chosen filters into a request, so a reload after an action
+  /// cannot quietly drop them and show her a list she did not ask for.
+  Future<List<EnrollmentApplicationModel>> _fetch(String? status, EnrollmentListFilters f) =>
+      _enrollmentRepo.getApplications(
+        status,
+        schoolYear: f.schoolYear,
+        semester: f.semester,
+        yearLevel: f.yearLevel,
+        isReturning: f.isReturning,
+        programId: f.programId,
+        hasUnpaidBalance: f.hasUnpaidBalance,
+        confirmedFrom: f.confirmedFrom,
+        confirmedTo: f.confirmedTo,
+        search: f.search,
+      );
 
   Future<void> _onLoadApplications(
       LoadApplications event, Emitter<ApplicationsState> emit) async {
     emit(ApplicationsLoading());
     try {
       final results = await Future.wait([
-        _enrollmentRepo.getApplications(event.statusFilter),
+        _fetch(event.statusFilter, event.filters),
         _setupRepo.getPrograms(),
         _setupRepo.getTerms(),
       ]);
@@ -131,6 +224,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
       emit(ApplicationsLoaded(
         applications: results[0] as List<EnrollmentApplicationModel>,
         statusFilter: event.statusFilter,
+        filters: event.filters,
         programs: results[1] as List<AcademicProgramModel>,
         terms: results[2] as List<AcademicTermModel>,
       ));
@@ -168,12 +262,12 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
     try {
       await _enrollmentRepo.approveApplication(event.applicationId,
           yearLevel: event.yearLevel);
-      final updatedList =
-          await _enrollmentRepo.getApplications(current.statusFilter);
+      final updatedList = await _fetch(current.statusFilter, current.filters);
       emit(ApplicationsActionSuccess(
         message: 'Application approved successfully.',
         applications: updatedList,
         statusFilter: current.statusFilter,
+        filters: current.filters,
         programs: current.programs,
         terms: current.terms,
       ));
@@ -183,6 +277,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         getFriendlyErrorMessage(e, st),
         applications: current.applications,
         statusFilter: current.statusFilter,
+        filters: current.filters,
         programs: current.programs,
         terms: current.terms,
       ));
@@ -198,12 +293,12 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
     try {
       await _enrollmentRepo.rejectApplication(event.applicationId,
           reason: event.reason);
-      final updatedList =
-          await _enrollmentRepo.getApplications(current.statusFilter);
+      final updatedList = await _fetch(current.statusFilter, current.filters);
       emit(ApplicationsActionSuccess(
         message: 'Application rejected successfully.',
         applications: updatedList,
         statusFilter: current.statusFilter,
+        filters: current.filters,
         programs: current.programs,
         terms: current.terms,
       ));
@@ -213,6 +308,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         getFriendlyErrorMessage(e, st),
         applications: current.applications,
         statusFilter: current.statusFilter,
+        filters: current.filters,
         programs: current.programs,
         terms: current.terms,
       ));

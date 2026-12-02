@@ -1,0 +1,242 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sis_registrar_app/blocs/applications_bloc.dart';
+import 'package:sis_registrar_app/models/enrollment_models.dart';
+import 'package:sis_registrar_app/models/setup_models.dart';
+import 'package:sis_registrar_app/views/applications_view.dart';
+
+/// Records the events the screen sends, so what a click asks for can be read back.
+class _Bloc extends Bloc<ApplicationsEvent, ApplicationsState> implements ApplicationsBloc {
+  final List<ApplicationsEvent> seen = [];
+  _Bloc(super.initialState) {
+    on<ApplicationsEvent>((e, emit) => seen.add(e));
+  }
+}
+
+EnrollmentApplicationModel row({
+  String id = 'a1',
+  int status = 4,
+  String? studentUserId = 's1',
+  bool unpaid = false,
+  DateTime? confirmedAt,
+  String lastName = 'Cruz',
+}) =>
+    EnrollmentApplicationModel(
+      applicationId: id,
+      responseId: 'r1',
+      programId: 1,
+      termId: 't2',
+      status: status,
+      studentUserId: studentUserId,
+      createdAt: DateTime(2026, 11, 20),
+      hasUnpaidBalance: unpaid,
+      confirmedAt: confirmedAt,
+      form: EnrollmentFormModel(
+        firstName: 'Ana', middleName: 'Santos', lastName: lastName, suffix: '', dateOfBirth: '2006-03-14',
+        placeOfBirth: 'Cebu City', sex: 'Female', civilStatus: 'Single', nationality: 'Filipino',
+        mobileNumber: '09189999999', barangay: 'Inayawan', cityMunicipality: 'Cebu City', province: 'Cebu',
+        zipCode: '6000', lastSchoolAttended: 'Abellana NHS', schoolAddress: 'Cebu', programTrackStrand: 'STEM',
+        yearGraduated: '2025-03-01', previousCollege: '', previousCourse: '', yearLevel: 3,
+      ),
+    );
+
+void main() {
+  late _Bloc bloc;
+
+  Future<void> pump(
+    WidgetTester tester,
+    List<EnrollmentApplicationModel> rows, {
+    EnrollmentListFilters filters = const EnrollmentListFilters(),
+  }) async {
+    tester.view.physicalSize = const Size(2600, 1400);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    bloc = _Bloc(ApplicationsLoaded(
+      applications: rows,
+      filters: filters,
+      programs: const [
+        AcademicProgramModel(programId: 1, programCode: 'BSIT', programName: 'Information Technology'),
+        AcademicProgramModel(programId: 2, programCode: 'BSME', programName: 'Mechanical Engineering'),
+      ],
+      terms: const [
+        AcademicTermModel(termId: 't2', schoolYear: '2026-2027', semester: 2),
+        AcademicTermModel(termId: 't1', schoolYear: '2025-2026', semester: 1),
+      ],
+    ));
+    addTearDown(bloc.close);
+    await tester.pumpWidget(
+        MaterialApp(home: BlocProvider<ApplicationsBloc>.value(value: bloc, child: const ApplicationsView())));
+    await tester.pumpAndSettle();
+  }
+
+  // ── Paid, which is a hold and not an amount ───────────────────────────────
+
+  testWidgets('Paid reads the Accounting hold, and an applicant with no account reads neither',
+      (tester) async {
+    await pump(tester, [
+      row(id: 'a1', unpaid: false, lastName: 'Settled'),
+      row(id: 'a2', unpaid: true, lastName: 'Owing'),
+      // A new applicant has no account, so there is nobody for Accounting to hold. Showing
+      // "Paid" here would be a claim nobody made.
+      row(id: 'a3', status: 1, studentUserId: null, lastName: 'Newcomer'),
+    ]);
+
+    expect(find.text('Paid'), findsWidgets);
+    expect(find.text('Not paid'), findsOneWidget);
+    expect(find.text('—'), findsWidgets);
+  });
+
+  testWidgets('Date Confirmed shows only once it is confirmed', (tester) async {
+    await pump(tester, [
+      row(id: 'a1', status: 5, confirmedAt: DateTime(2026, 11, 25), lastName: 'Done'),
+      row(id: 'a2', lastName: 'NotYet'),
+    ]);
+
+    expect(find.text('Confirmed'), findsWidgets);   // the status badge
+    expect(find.textContaining('25'), findsWidgets); // the date cell
+  });
+
+  // ── The two new actions ───────────────────────────────────────────────────
+
+  testWidgets('Confirm asks first, then sends the event', (tester) async {
+    await pump(tester, [row(id: 'a1')]);
+
+    await tester.tap(find.byKey(const ValueKey('confirm_a1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('confirm_enrollment_dialog')), findsOneWidget);
+    // Nothing is sent until she says so.
+    expect(bloc.seen.whereType<ConfirmEnrollmentEvent>(), isEmpty);
+
+    await tester.tap(find.byKey(const ValueKey('confirm_enrollment_submit')));
+    await tester.pumpAndSettle();
+    expect(bloc.seen.whereType<ConfirmEnrollmentEvent>().single.applicationId, 'a1');
+  });
+
+  testWidgets('an unpaid balance warns but does not take the button away', (tester) async {
+    await pump(tester, [row(id: 'a1', unpaid: true)]);
+
+    await tester.tap(find.byKey(const ValueKey('confirm_a1')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('confirm_unpaid_warning')), findsOneWidget);
+    expect(find.textContaining('may not be lifted yet'), findsOneWidget);
+    // Still hers to decide.
+    expect(
+        tester.widget<ElevatedButton>(find.byKey(const ValueKey('confirm_enrollment_submit'))).onPressed,
+        isNotNull);
+  });
+
+  testWidgets('a paid student gets no warning', (tester) async {
+    await pump(tester, [row(id: 'a1', unpaid: false)]);
+
+    await tester.tap(find.byKey(const ValueKey('confirm_a1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('confirm_unpaid_warning')), findsNothing);
+  });
+
+  testWidgets('Withdraw says it is one term, not the school, and passes the reason', (tester) async {
+    await pump(tester, [row(id: 'a1', status: 5, confirmedAt: DateTime(2026, 11, 25))]);
+
+    await tester.tap(find.byKey(const ValueKey('withdraw_a1')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('not a student leaving the school'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('withdraw_reason_field')), '  Transferred  ');
+    await tester.tap(find.byKey(const ValueKey('withdraw_enrollment_submit')));
+    await tester.pumpAndSettle();
+
+    final sent = bloc.seen.whereType<WithdrawEnrollmentEvent>().single;
+    expect((sent.applicationId, sent.reason), ('a1', 'Transferred'));
+  });
+
+  testWidgets('the buttons follow what the row can actually do', (tester) async {
+    await pump(tester, [
+      row(id: 'pending', status: 1),
+      row(id: 'active', status: 4),
+      row(id: 'confirmed', status: 5),
+      row(id: 'withdrawn', status: 6),
+      row(id: 'rejected', status: 3),
+    ]);
+
+    // Only a student who exists and is not yet confirmed can be confirmed.
+    expect(find.byKey(const ValueKey('confirm_active')), findsOneWidget);
+    for (final id in ['pending', 'confirmed', 'withdrawn', 'rejected']) {
+      expect(find.byKey(ValueKey('confirm_$id')), findsNothing, reason: '$id should not offer Confirm');
+    }
+
+    // A rejected application was never an enrollment, and a withdrawn one is already undone.
+    expect(find.byKey(const ValueKey('withdraw_active')), findsOneWidget);
+    expect(find.byKey(const ValueKey('withdraw_confirmed')), findsOneWidget);
+    for (final id in ['rejected', 'withdrawn']) {
+      expect(find.byKey(ValueKey('withdraw_$id')), findsNothing, reason: '$id should not offer Withdraw');
+    }
+  });
+
+  // ── The filter bar ────────────────────────────────────────────────────────
+
+  testWidgets('filters start collapsed and open on request', (tester) async {
+    await pump(tester, [row()]);
+
+    expect(find.byKey(const ValueKey('filter_school_year')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('toggle_enrollment_filters')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('filter_school_year')), findsOneWidget);
+    expect(find.byKey(const ValueKey('filter_paid')), findsOneWidget);
+    expect(find.textContaining('keeps no money figures'), findsOneWidget);
+  });
+
+  testWidgets('choosing a filter reloads with it, and keeps the status chip', (tester) async {
+    await pump(tester, [row()], filters: const EnrollmentListFilters());
+
+    await tester.tap(find.byKey(const ValueKey('toggle_enrollment_filters')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('filter_paid')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Not paid').last);
+    await tester.pumpAndSettle();
+
+    final load = bloc.seen.whereType<LoadApplications>().last;
+    expect(load.filters.hasUnpaidBalance, isTrue);
+  });
+
+  testWidgets('a narrowed list says so, and can be cleared in one click', (tester) async {
+    await pump(tester, [row()],
+        filters: const EnrollmentListFilters(hasUnpaidBalance: true, semester: 2, schoolYear: '2026-2027'));
+
+    // Three filters on: the count is there so a narrowed list cannot pass for the whole list.
+    expect(find.text('Filters (3)'), findsOneWidget);
+    expect(find.byKey(const ValueKey('enrollment_filters_note')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('clear_enrollment_filters')));
+    await tester.pumpAndSettle();
+    expect(bloc.seen.whereType<LoadApplications>().last.filters.isEmpty, isTrue);
+  });
+
+  testWidgets('changing the status chip keeps the other filters', (tester) async {
+    await pump(tester, [row()], filters: const EnrollmentListFilters(programId: 2));
+
+    await tester.tap(find.text('Confirmed').first);
+    await tester.pumpAndSettle();
+
+    final load = bloc.seen.whereType<LoadApplications>().last;
+    expect((load.statusFilter, load.filters.programId), ('confirmed', 2));
+  });
+
+  // ── The filters object itself ─────────────────────────────────────────────
+
+  test('clearing a filter is not the same as leaving it alone', () {
+    const f = EnrollmentListFilters(semester: 2, programId: 1);
+
+    // copyWith(null) keeps, because null is also a real "not chosen" value.
+    expect(f.copyWith().semester, 2);
+    expect(f.copyWith(semester: null).semester, 2);
+    // Clearing needs to say so.
+    expect(f.copyWith(clearSemester: true).semester, isNull);
+    expect(f.copyWith(clearSemester: true).programId, 1);
+
+    expect(const EnrollmentListFilters().isEmpty, isTrue);
+    expect(const EnrollmentListFilters(search: '   ').isEmpty, isTrue);
+    expect(f.count, 2);
+  });
+}
