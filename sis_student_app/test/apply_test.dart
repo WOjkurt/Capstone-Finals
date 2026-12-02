@@ -182,6 +182,9 @@ void main() {
       await type(tester, 'apply_email', 'applicant@example.com');
       await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
       await choose(tester, 'apply:civilStatus', 'Single');
+      // Sex is required: the API has always refused an empty one, and the form now says so
+      // rather than letting the applicant find out from a 400.
+      await choose(tester, 'apply:sex', 'Male');
       await type(tester, 'apply:nationality', 'Filipino');
       await type(tester, 'apply:mobileNumber', '09171234567');
       await type(tester, 'apply:barangay', 'Pardo');

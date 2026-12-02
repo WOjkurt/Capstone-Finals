@@ -110,7 +110,11 @@ public class EnrollmentFormDto
     public string? ProvZipCode { get; set; }
 
     // ── Educational Background ───────────────────────────────────────────────
-    [Required]
+    // Missed when the rule above was applied to its neighbours, and it is in LockedFields like
+    // them. A student the office has no enrollment form for has no last school on file either,
+    // so a plain [Required] refused their first form outright -- "The LastSchoolAttended field is
+    // required" -- over a box the form did not even draw.
+    [Required(AllowEmptyStrings = true)]
     [StringLength(ValidationConstants.LongAddressMax)]
     public required string LastSchoolAttended { get; set; }
     [Required(AllowEmptyStrings = true)]

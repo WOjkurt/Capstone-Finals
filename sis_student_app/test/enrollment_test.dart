@@ -173,7 +173,7 @@ void main() {
     expect(find.textContaining('changed'), findsWidgets);
     await next(tester);
 
-    expect(stepTitle('Step 4 of 5 · Family and health'), findsOneWidget);
+    expect(stepTitle('Step 4 of 5 · Schooling and family'), findsOneWidget);
     await next(tester);
 
     // Step 5: the review lists the changes; a change jumps back to its step.
@@ -377,7 +377,7 @@ void main() {
     await tester.pumpAndSettle();
 
     await next(tester);
-    expect(stepTitle('Step 4 of 5 · Family and health'), findsOneWidget);
+    expect(stepTitle('Step 4 of 5 · Schooling and family'), findsOneWidget);
     await next(tester);
     await tester.tap(find.byKey(const ValueKey('confirm_checkbox')));
     await tester.pumpAndSettle();
@@ -391,5 +391,53 @@ void main() {
     expect(contacts.single['relationType'], 2);
     expect(contacts.single['firstName'], 'Maria');
     expect(contacts.single['contactNo'], '09170000002');
+  });
+
+  /// Schooling before DBTC was never drawn on this screen at all.
+  ///
+  /// Every one of those fields is in LockedFields, so for a returning student they are the
+  /// Registrar's and only displayed. A student with no form on file has none of them on record,
+  /// nothing locks -- and with no card there was no way to supply them, so they would have
+  /// stayed empty forever. The API refusing an empty LastSchoolAttended on top of that made the
+  /// first form impossible to send: "The LastSchoolAttended field is required", over a box that
+  /// was not on the screen.
+  testWidgets('a first form can give the schooling the office has none of', (tester) async {
+    final status = firstFormStatus();
+    for (final key in ['lastSchoolAttended', 'schoolAddress', 'previousCollege', 'previousCourse']) {
+      (status['form'] as Map)[key] = '';
+    }
+    status['lockedFields'] = ['FirstName', 'LastName'];
+    await pump(tester, [
+      status,
+      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+    ]);
+    await toContacts(tester);
+
+    await tester.tap(find.byKey(const ValueKey('edit_contact_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('c2:firstName')), 'Maria');
+    await tester.enterText(find.byKey(const ValueKey('c2:lastName')), 'Dela Cruz');
+    await tester.enterText(find.byKey(const ValueKey('c2:contactNo')), '09170000002');
+    await tester.pumpAndSettle();
+    await next(tester);
+
+    expect(stepTitle('Step 4 of 5 · Schooling and family'), findsOneWidget);
+    expect(find.textContaining('We have none of this on file'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const ValueKey('s:lastSchoolAttended')), 'Abellana NHS');
+    await tester.enterText(find.byKey(const ValueKey('s:schoolAddress')), 'Cebu City');
+    await tester.pumpAndSettle();
+
+    await next(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm_checkbox')));
+    await tester.pumpAndSettle();
+    await act(tester, () => tester.tap(find.byKey(const ValueKey('send_enrollment_button'))));
+
+    final form = (jsonDecode(requests.singleWhere((r) => r.method == 'POST').body)
+        as Map<String, dynamic>)['form'] as Map<String, dynamic>;
+    expect(form['lastSchoolAttended'], 'Abellana NHS');
+    expect(form['schoolAddress'], 'Cebu City');
+    // Never went to college: empty is a real answer and the API accepts it.
+    expect(form['previousCollege'], '');
   });
 }

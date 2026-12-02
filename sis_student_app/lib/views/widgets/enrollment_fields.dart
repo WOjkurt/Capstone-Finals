@@ -207,7 +207,7 @@ const enrollmentPersonalFields = [
   EnrollmentField('suffix', 'Suffix'),
   EnrollmentField('dateOfBirth', 'Date of birth', required: true, date: true),
   EnrollmentField('placeOfBirth', 'Place of birth'),
-  EnrollmentField('sex', 'Sex'),
+  EnrollmentField('sex', 'Sex', required: true, choices: ['Male', 'Female']),
   EnrollmentField('lrn', 'LRN'),
   EnrollmentField('civilStatus', 'Civil status', required: true, choices: ['Single', 'Married', 'Widowed', 'Separated']),
   EnrollmentField('nationality', 'Nationality', required: true),
@@ -241,6 +241,25 @@ const enrollmentHealthFields = [
   EnrollmentField('developmentalConditions', 'Developmental conditions', wide: true),
   EnrollmentField('otherMedicalDiagnosis', 'Other medical diagnosis', wide: true),
   EnrollmentField('familyMedicalConditionsNotes', 'Family medical history notes', wide: true),
+];
+
+/// Schooling before DBTC.
+///
+/// Re-enrollment never drew these: they are all in LockedFields, so for a returning student they
+/// are the Registrar's and only ever displayed. A student with no enrollment form on file has
+/// none of them on record, nothing locks, and without a card there was no way to supply them --
+/// they would have stayed empty for all 279 imported students forever.
+///
+/// None is required. The API accepts them empty by design, and marking a field required that
+/// may arrive locked would put an error on a box the student cannot type in.
+const enrollmentSchoolingFields = [
+  EnrollmentField('lastSchoolAttended', 'Last school attended', wide: true),
+  EnrollmentField('schoolAddress', 'School address', wide: true),
+  EnrollmentField('programTrackStrand', 'Track / strand'),
+  EnrollmentField('yearGraduated', 'Year of last school attended', date: true),
+  EnrollmentField('previousCollege', 'Previous college', wide: true),
+  EnrollmentField('previousCourse', 'Previous course', wide: true),
+  EnrollmentField('previousStudentID', 'Previous student number'),
 ];
 
 const enrollmentContactFields = [

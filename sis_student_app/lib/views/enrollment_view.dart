@@ -17,6 +17,7 @@ typedef _Field = EnrollmentField;
 
 const _personal = enrollmentPersonalFields;
 const _address = enrollmentAddressFields;
+const _schooling = enrollmentSchoolingFields;
 const _family = enrollmentFamilyFields;
 const _health = enrollmentHealthFields;
 const _contactFields = enrollmentContactFields;
@@ -53,7 +54,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   Map<int, Map<String, dynamic>> _contacts = {};
   Map<int, Map<String, dynamic>> _originalContacts = {};
 
-  static const _steps = ['Personal information', 'Contact and address', 'Parents and guardian', 'Family and health', 'Review and send'];
+  static const _steps = ['Personal information', 'Contact and address', 'Parents and guardian', 'Schooling and family', 'Review and send'];
   static const _reviewStep = 4;
 
   // "provBarangay", "provZipCode"... but not "province", which is part of the main address.
@@ -216,7 +217,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         for (final f in _personal) if (_changed(f.key)) (f.label, 0),
         for (final f in _address) if (_changed(f.key)) (f.label, 1),
         for (final type in _relations.keys) if (_anyContactChange(type)) (_relations[type]!, 2),
-        for (final f in [..._family, ..._health]) if (_changed(f.key)) (f.label, 3),
+        for (final f in [..._schooling, ..._family, ..._health]) if (_changed(f.key)) (f.label, 3),
       ];
 
   @override
@@ -600,6 +601,14 @@ class _EnrollmentViewState extends State<EnrollmentView> {
             children: [
               EnrollmentFormCard(
                 accent: true,
+                title: 'Schooling before DBTC',
+                description: s.isFirstForm
+                    ? 'We have none of this on file for you. Fill in what you can remember.'
+                    : 'What the Registrar has on record. Ask the office to correct anything wrong.',
+                child: _fields(_form, _schooling, s.lockedFields, _changed, prefix: 's'),
+              ),
+              _cardGap,
+              EnrollmentFormCard(
                 title: 'Family',
                 child: _fields(_form, _family, s.lockedFields, _changed),
               ),
