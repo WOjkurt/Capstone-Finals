@@ -40,14 +40,18 @@ cd C:\dbtc\capstone\Api
 dotnet ef database update --connection "Host=localhost;Database=dbtc_sis;Username=dbtc_app;Password=<dbtc_app password>"
 ```
 
-Confirm the policies landed — expect **26** and **51**:
+Confirm the policies landed. Do not count them — a count goes stale the next time a table is
+added or dropped, and a number that is one too low looks the same as a number that is right.
+Ask instead which tables have row-level security **off**:
 
 ```powershell
-psql -U dbtc_app -d dbtc_sis -c "SELECT count(*) FROM pg_tables WHERE schemaname='public' AND rowsecurity"
-psql -U dbtc_app -d dbtc_sis -c "SELECT count(*) FROM pg_policies WHERE schemaname='public'"
+psql -U dbtc_app -d dbtc_sis -c "SELECT tablename FROM pg_tables WHERE schemaname='public' AND NOT rowsecurity ORDER BY tablename"
 ```
 
-The only table without RLS should be `__EFMigrationsHistory`.
+The only row should be `__EFMigrationsHistory`. **Any other table named here is unprotected**,
+and a table with RLS off is fully readable and writable by `dbtc_api` — the role that serves
+every signed-in session, students included. A table usually appears here because it is new and
+its script in step 3b has not been run yet.
 
 ## Step 2 — Create the runtime role
 
@@ -85,15 +89,16 @@ NOTICE:  RLS verification passed.
 Anything else — any line starting `RLS FAILED` — means **stop**. Do not continue to step 4.
 The message names the assertion that failed.
 
-## Step 3b — The two scripts that are not in the migration
+## Step 3b — The three scripts that are not in the migration
 
-`rls_02_policies.sql` is the whole policy set, but two groups of policies were added after the
+`rls_02_policies.sql` is the whole policy set, but three groups of policies were added after the
 first switch-on and are also kept as small scripts, so a live database can be brought forward
-without re-running everything. **Both are idempotent and both are needed before anyone enrolls.**
+without re-running everything. **All three are idempotent, and all three are needed.**
 
 ```powershell
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_05_public_enrollment.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_06_reenrollment.sql
+psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_07_document_requests.sql
 ```
 
 - **rls_05** lets a stranger with no account submit the public application form (role -2).
@@ -101,11 +106,19 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_06_r
 - **rls_06** lets a signed-in old student send their own re-enrollment (role 5). Without it
   re-enrollment is broken: the submission writes four tables, all of which were staff-only, so
   Postgres refuses the first insert and nothing is saved.
+- **rls_07** switches row-level security **on** for `DocumentRequests` and limits it to the
+  Registrar and Admin. Run it after the `AddDocumentRequests` migration has created the table.
+  Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,
+  because a new table starts with RLS off and is therefore open to every signed-in session.
+  The log names students and says who asked about their records.
 
-**Neither failure can be seen while the enrollment window is shut**, because the window is
-checked before anything is written — and no test can see them either, since the suites either
-have no policies at all or connect as the table owner, which Postgres exempts. So confirm them
-by hand, as the API's own role:
+**None of these three failures can be seen from outside.** The two enrollment ones are hidden
+while the enrollment window is shut, because the window is checked before anything is written;
+the rls_07 one is hidden always, because an unprotected table answers every query happily. No
+test can see them either, since the suites either have no policies at all or connect as the
+table owner, which Postgres exempts. So confirm all three by hand.
+
+First rls_05 and rls_06, as the API's own role:
 
 ```powershell
 psql -U dbtc_app -d dbtc_sis -c "SELECT policyname FROM pg_policies WHERE policyname LIKE '%public_insert' OR policyname LIKE '%student_insert' ORDER BY policyname"
@@ -114,6 +127,16 @@ psql -U dbtc_app -d dbtc_sis -c "SELECT policyname FROM pg_policies WHERE policy
 Expect five: one `EnrollmentResponses_public_insert` and four `..._student_insert`
 (`Contacts`, `EnrollmentApplications`, `EnrollmentForms`, `EnrollmentResponses`). Anything
 missing means that path is still refused.
+
+Then rls_07, which is checked differently — the question is not whether a policy exists but
+whether the table is switched on at all:
+
+```powershell
+psql -U dbtc_app -d dbtc_sis -c "SELECT rowsecurity, (SELECT count(*) FROM pg_policies WHERE tablename='DocumentRequests') AS policies FROM pg_tables WHERE tablename='DocumentRequests'"
+```
+
+Expect `t` and `2`. `f` means the table is open to everyone; no row at all means the
+`AddDocumentRequests` migration has not been applied, so go back to step 1.
 
 ## Step 4 — The switch
 
