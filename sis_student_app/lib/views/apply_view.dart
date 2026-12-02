@@ -58,7 +58,7 @@ class _ApplyViewState extends State<ApplyView> {
     EnrollmentField('lastSchoolAttended', 'Last school attended', required: true, wide: true),
     EnrollmentField('schoolAddress', 'School address', wide: true),
     EnrollmentField('programTrackStrand', 'Track / strand'),
-    EnrollmentField('yearGraduated', 'Year of last school attended', required: true, date: true),
+    EnrollmentField('yearGraduated', 'Year of last school attended', required: true, schoolYear: true),
   ];
 
   static const _transferring = [

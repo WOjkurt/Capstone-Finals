@@ -9,6 +9,7 @@ import 'package:sis_student_app/repositories/reenrollment_repository.dart';
 import 'package:sis_student_app/services/auth_service.dart';
 import 'package:sis_student_app/theme/app_theme.dart';
 import 'package:sis_student_app/views/enrollment_view.dart';
+import 'package:sis_student_app/views/widgets/enrollment_fields.dart';
 import 'package:sis_student_app/views/widgets/idle_sign_out.dart';
 
 class FakeAuthService implements AuthService {
@@ -439,5 +440,40 @@ void main() {
     expect(form['schoolAddress'], 'Cebu City');
     // Never went to college: empty is a real answer and the API accepts it.
     expect(form['previousCollege'], '');
+  });
+
+  /// "Year of last school attended" is a school year, not a day.
+  ///
+  /// The column behind it is a date, so the generic calendar picker showed "1/27/2026" for a
+  /// question nobody answers with a day. The office's own spreadsheet holds a bare year ("2022")
+  /// which the importer stores as the 1st of January, so the day never carried meaning. A school
+  /// year is stored as 1 January of the year it CLOSES -- the year that names it.
+  group('school year', () {
+    test('a stored date reads as the school year it closes', () {
+      expect(schoolYearLabel('2026-01-01'), '2025-2026');
+      expect(schoolYearLabel('2022-01-01'), '2021-2022');
+      // What the importer wrote for a bare year in the spreadsheet.
+      expect(schoolYearLabel('2022'), '2021-2022');
+      expect(schoolYearLabel(''), '');
+    });
+
+    test('a chosen school year stores the 1st of January it closes', () {
+      expect(schoolYearValue('2025-2026'), '2026-01-01');
+      expect(schoolYearValue('2021-2022'), '2022-01-01');
+      expect(schoolYearValue(''), '');
+    });
+
+    test('the round trip keeps the year', () {
+      for (final label in schoolYearChoices(2026).take(10)) {
+        expect(schoolYearLabel(schoolYearValue(label)), label);
+      }
+    });
+
+    test('the choices run from next year backwards', () {
+      final choices = schoolYearChoices(2026);
+      expect(choices.first, '2026-2027');
+      expect(choices, contains('2025-2026'));
+      expect(choices.length, 62);
+    });
   });
 }

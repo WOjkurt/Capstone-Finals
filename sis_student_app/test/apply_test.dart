@@ -193,7 +193,8 @@ void main() {
       await type(tester, 'apply:zipCode', '6000');
       await type(tester, 'apply:lastSchoolAttended', 'Abellana NHS');
       await pickDate(tester, 'apply:dateOfBirth');
-      await pickDate(tester, 'apply:yearGraduated');
+      // A school year, not a day on a calendar.
+      await choose(tester, 'apply:yearGraduated', '2025-2026');
     }
 
     Map<String, dynamic> sentForm() {

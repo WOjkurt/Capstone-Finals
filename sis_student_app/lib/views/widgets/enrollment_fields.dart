@@ -195,10 +195,34 @@ class EnrollmentField {
   /// the Registrar's own form takes a real date, so free text would reach them unusable.
   final bool date;
 
+  /// A school year, picked as "2025-2026" rather than as a day on a calendar.
+  ///
+  /// The column behind this is a date, which put "1/27/2026" on the screen for a question nobody
+  /// answers with a day. The office's own spreadsheet column holds a bare year ("2022") and the
+  /// importer stores it as the 1st of January, so the day was never meaningful. Stored as
+  /// 1 January of the year the school year ENDS, which is the year that labels it.
+  final bool schoolYear;
+
   const EnrollmentField(this.key, this.label,
       {this.required = false, this.check, this.choices, this.wide = false, this.number = false,
-      this.date = false});
+      this.date = false, this.schoolYear = false});
 }
+
+/// "2026-01-01" as the school year it stands for: "2025-2026". Empty stays empty.
+String schoolYearLabel(String stored) {
+  final year = DateTime.tryParse(stored)?.year ?? int.tryParse(stored.trim());
+  return year == null ? stored.trim() : '${year - 1}-$year';
+}
+
+/// The reverse: "2025-2026" back to the stored 1 January of its closing year.
+String schoolYearValue(String label) {
+  final end = int.tryParse(label.split('-').last.trim());
+  return end == null ? '' : '$end-01-01';
+}
+
+/// Every school year a student could plausibly have come from, newest first.
+List<String> schoolYearChoices(int thisYear) =>
+    [for (var end = thisYear + 1; end >= thisYear - 60; end--) '${end - 1}-$end'];
 
 const enrollmentPersonalFields = [
   EnrollmentField('lastName', 'Last name'),
@@ -256,7 +280,7 @@ const enrollmentSchoolingFields = [
   EnrollmentField('lastSchoolAttended', 'Last school attended', wide: true),
   EnrollmentField('schoolAddress', 'School address', wide: true),
   EnrollmentField('programTrackStrand', 'Track / strand'),
-  EnrollmentField('yearGraduated', 'Year of last school attended', date: true),
+  EnrollmentField('yearGraduated', 'Year of last school attended', schoolYear: true),
   EnrollmentField('previousCollege', 'Previous college', wide: true),
   EnrollmentField('previousCourse', 'Previous course', wide: true),
   EnrollmentField('previousStudentID', 'Previous student number'),
@@ -403,6 +427,7 @@ String? fieldProblem(EnrollmentField f, Object? raw) {
 
 String _shown(Map<String, dynamic> data, EnrollmentField f) {
   final value = fieldText(data[f.key]);
+  if (f.schoolYear) return value.isEmpty ? '—' : schoolYearLabel(value);
   if (f.key == 'dateOfBirth' && DateTime.tryParse(value) != null) return _day.format(DateTime.parse(value));
   return value.isEmpty ? '—' : value;
 }
@@ -473,9 +498,11 @@ class EnrollmentFieldGrid extends StatelessWidget {
   Widget _field(EnrollmentField f, bool isLocked, bool isChanged) {
     final value = fieldText(data[f.key]);
     if (isLocked) {
-      final shown = f.key == 'dateOfBirth' && DateTime.tryParse(value) != null
-          ? _day.format(DateTime.parse(value))
-          : (value.isEmpty ? '—' : value);
+      final shown = f.schoolYear
+          ? (value.isEmpty ? '—' : schoolYearLabel(value))
+          : f.key == 'dateOfBirth' && DateTime.tryParse(value) != null
+              ? _day.format(DateTime.parse(value))
+              : (value.isEmpty ? '—' : value);
       return InputDecorator(
         key: ValueKey('$prefix:${f.key}'),
         decoration: const InputDecoration(
@@ -490,6 +517,23 @@ class EnrollmentFieldGrid extends StatelessWidget {
 
     final decoration = enrollmentInputDecoration(changed: isChanged);
     String? validate(String? v) => fieldProblem(f, v);
+
+    if (f.schoolYear) {
+      final label = schoolYearLabel(value);
+      final choices = schoolYearChoices(DateTime.now().year);
+      return DropdownButtonFormField<String>(
+        key: ValueKey('$prefix:${f.key}'),
+        initialValue: label.isEmpty ? null : label,
+        isExpanded: true,
+        decoration: decoration,
+        items: [
+          for (final c in [...choices, if (label.isNotEmpty && !choices.contains(label)) label])
+            DropdownMenuItem(value: c, child: Text(c)),
+        ],
+        validator: (v) => fieldProblem(f, v),
+        onChanged: (v) => onChanged(f.key, v == null ? null : schoolYearValue(v)),
+      );
+    }
 
     if (f.date) {
       return _DateField(
