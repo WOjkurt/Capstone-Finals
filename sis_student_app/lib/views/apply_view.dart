@@ -487,13 +487,34 @@ class _ApplyViewState extends State<ApplyView> {
         ),
       );
 
-  Widget _kindPicker() => Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text('I am…', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 6),
-          SegmentedButton<int>(
+  Widget _kindPicker() => EnrollmentQuestion(
+        key: const ValueKey('q_apply_kind'),
+        // The office's own word for this, and the same one the Registrar's screens use. The
+        // form is a school record, not a chat: every other question here is named for what it
+        // asks rather than spoken in the applicant's voice.
+        label: 'Applicant type',
+        required: true,
+        help: 'Already studying at DBTC? Sign in instead — your details are already on file.',
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: SegmentedButton<int>(
             key: const ValueKey('apply_kind_picker'),
+            showSelectedIcon: false,
+            style: ButtonStyle(
+              // Material's own segmented colours are a lavender that belongs to no other part
+              // of this school's software. These are the same blue as everything else.
+              backgroundColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? AppColors.primary : AppColors.cardBg),
+              foregroundColor: WidgetStateProperty.resolveWith((states) =>
+                  states.contains(WidgetState.selected) ? Colors.white : AppColors.textSecondary),
+              side: WidgetStateProperty.all(const BorderSide(color: AppColors.border)),
+              textStyle: WidgetStateProperty.all(
+                  const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+              padding: WidgetStateProperty.all(
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 12)),
+              shape: WidgetStateProperty.all(
+                  RoundedRectangleBorder(borderRadius: BorderRadius.circular(6))),
+            ),
             segments: const [
               ButtonSegment(
                 value: ApplicantKinds.newStudent,
@@ -520,11 +541,7 @@ class _ApplyViewState extends State<ApplyView> {
               }
             }),
           ),
-          const SizedBox(height: 6),
-          // An old student has an account and enrols signed in, where their record fills the form.
-          const Text('Already studying at DBTC? Sign in instead — your details are already on file.',
-              style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-        ],
+        ),
       );
 
   Widget _coursePicker(List<PublicProgram> programs) => EnrollmentQuestion(
