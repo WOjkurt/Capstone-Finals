@@ -10,6 +10,13 @@ dbtc-firebase-service-account.json
 .env.*
 *.env
 
+# The live server's real configuration: connection string, Firebase, webhook secret and the
+# CORS origins. A copy of it sits inside the repo working tree on the server, where it was
+# untracked but NOT ignored -- one `git add -A` there would have published every secret in it
+# to a public repository. It belongs beside the published API and in C:\dbtc\config, never here.
+Api/appsettings.Production.json
+appsettings.Production.json
+
 # Build & OS Outputs
 bin/
 obj/
