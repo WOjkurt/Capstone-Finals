@@ -84,6 +84,103 @@ class EnrollmentFormCard extends StatelessWidget {
   }
 }
 
+/// What a field looks like on this form: a rule under the answer rather than a box around it.
+///
+/// Thirty boxed fields read as thirty objects competing for attention. An underline leaves the
+/// question itself as the loudest thing on the line, which is what a form is for.
+InputDecoration enrollmentInputDecoration({String? hintText, bool changed = false}) {
+  final line = changed ? const Color(0xFFF59E0B) : AppColors.border;
+  return InputDecoration(
+    isDense: true,
+    hintText: hintText,
+    contentPadding: const EdgeInsets.only(bottom: 8),
+    errorMaxLines: 2,
+    enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: line, width: changed ? 1.5 : 1)),
+    border: UnderlineInputBorder(borderSide: BorderSide(color: line)),
+    focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: AppColors.primary, width: 2)),
+  );
+}
+
+/// One question: what is being asked, then the answer under it.
+///
+/// The label sits above the field rather than floating inside it, because a floating label
+/// disappears into the value once something is typed -- fine for a login box, poor on a form of
+/// thirty questions somebody is checking over before sending.
+class EnrollmentQuestion extends StatelessWidget {
+  final String label;
+  final bool required;
+
+  /// A line under the answer, for anything the applicant needs told before answering.
+  final String? help;
+
+  /// Shows the padlock: the Registrar's to change, not theirs.
+  final bool locked;
+
+  /// Differs from what was on record. Marked beside the question, where they are reading.
+  final bool changed;
+  final Widget child;
+
+  const EnrollmentQuestion({
+    super.key,
+    required this.label,
+    required this.child,
+    this.required = false,
+    this.help,
+    this.locked = false,
+    this.changed = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: RichText(
+                text: TextSpan(
+                  text: label,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary, height: 1.35),
+                  children: [
+                    if (required)
+                      const TextSpan(
+                          text: ' *', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+            if (locked) ...[
+              const SizedBox(width: 6),
+              const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.textMuted),
+            ],
+            if (changed) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.accentAmberLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text('changed',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        child,
+        if (help != null) ...[
+          const SizedBox(height: 5),
+          Text(help!, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+        ],
+      ],
+    );
+  }
+}
+
 /// One field of the form: its key in the API's form, its label, and how to check it.
 class EnrollmentField {
   final String key;
@@ -333,54 +430,13 @@ class EnrollmentFieldGrid extends StatelessWidget {
     });
   }
 
-  /// One question: what is being asked, then the answer under it.
-  ///
-  /// The label sits above the field rather than floating inside it, because a floating label
-  /// disappears into the value once something is typed -- fine for a login box, poor on a form of
-  /// thirty questions somebody is checking over before sending.
-  Widget _question(EnrollmentField f, bool isLocked, bool isChanged) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Flexible(
-              child: RichText(
-                text: TextSpan(
-                  text: f.label,
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary, height: 1.35),
-                  children: [
-                    if (f.required)
-                      const TextSpan(text: ' *', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700)),
-                  ],
-                ),
-              ),
-            ),
-            if (isLocked) ...[
-              const SizedBox(width: 6),
-              const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.textMuted),
-            ],
-            if (isChanged) ...[
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.accentAmberLight,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Text('changed',
-                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
-              ),
-            ],
-          ],
-        ),
-        const SizedBox(height: 6),
-        _field(f, isLocked, isChanged),
-      ],
-    );
-  }
+  Widget _question(EnrollmentField f, bool isLocked, bool isChanged) => EnrollmentQuestion(
+        label: f.label,
+        required: f.required,
+        locked: isLocked,
+        changed: isChanged,
+        child: _field(f, isLocked, isChanged),
+      );
 
   Widget _field(EnrollmentField f, bool isLocked, bool isChanged) {
     final value = fieldText(data[f.key]);
@@ -400,19 +456,7 @@ class EnrollmentFieldGrid extends StatelessWidget {
       );
     }
 
-    // An underline, not a box. Thirty boxed fields read as thirty objects competing for
-    // attention; a rule under each answer leaves the question itself as the loudest thing on
-    // the line, which is the point of a form.
-    final line = isChanged ? const Color(0xFFF59E0B) : AppColors.border;
-    final decoration = InputDecoration(
-      isDense: true,
-      contentPadding: const EdgeInsets.only(bottom: 8),
-      errorMaxLines: 2,
-      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: line, width: isChanged ? 1.5 : 1)),
-      border: UnderlineInputBorder(borderSide: BorderSide(color: line)),
-      focusedBorder: const UnderlineInputBorder(
-          borderSide: BorderSide(color: AppColors.primary, width: 2)),
-    );
+    final decoration = enrollmentInputDecoration(changed: isChanged);
     String? validate(String? v) => fieldProblem(f, v);
 
     if (f.date) {

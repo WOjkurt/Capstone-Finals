@@ -288,7 +288,7 @@ class _ApplyViewState extends State<ApplyView> {
           children: [
             _openBanner(status),
             const SizedBox(height: 20),
-            _section('Which course, and how you are joining', key: _whichCourseKey, [
+            _section('Which course, and how you are joining', key: _whichCourseKey, accent: true, [
               _kindPicker(),
               const SizedBox(height: 12),
               _coursePicker(status.programs),
@@ -297,41 +297,44 @@ class _ApplyViewState extends State<ApplyView> {
               // end anyway, once they know which credits are granted.
               if (_isTransferee) ...[
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  key: const ValueKey('apply_year_level_picker'),
-                  initialValue: _form['yearLevel'] as int?,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Year level you are entering',
-                    helperText: 'Your best idea of it. The Registrar confirms this from your credits.',
-                    border: OutlineInputBorder(),
+                EnrollmentQuestion(
+                  key: const ValueKey('q_apply_year_level'),
+                  label: 'Year level you are entering',
+                  help: 'Your best idea of it. The Registrar confirms this from your credits.',
+                  child: DropdownButtonFormField<int>(
+                    key: const ValueKey('apply_year_level_picker'),
+                    initialValue: _form['yearLevel'] as int?,
+                    isExpanded: true,
+                    decoration: enrollmentInputDecoration(),
+                    items: const [
+                      DropdownMenuItem(value: 1, child: Text('1st year')),
+                      DropdownMenuItem(value: 2, child: Text('2nd year')),
+                      DropdownMenuItem(value: 3, child: Text('3rd year')),
+                      DropdownMenuItem(value: 4, child: Text('4th year')),
+                    ],
+                    onChanged: (v) => _set('yearLevel', v),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 1, child: Text('1st year')),
-                    DropdownMenuItem(value: 2, child: Text('2nd year')),
-                    DropdownMenuItem(value: 3, child: Text('3rd year')),
-                    DropdownMenuItem(value: 4, child: Text('4th year')),
-                  ],
-                  onChanged: (v) => _set('yearLevel', v),
                 ),
               ],
               const SizedBox(height: 12),
-              TextFormField(
-                key: const ValueKey('apply_email'),
-                decoration: const InputDecoration(
-                  labelText: 'Your email address *',
-                  helperText: 'The Registrar replies here. Use one you check.',
-                  border: OutlineInputBorder(),
+              EnrollmentQuestion(
+                key: const ValueKey('q_apply_email'),
+                label: 'Your email address',
+                required: true,
+                help: 'The Registrar replies here. Use one you check.',
+                child: TextFormField(
+                  key: const ValueKey('apply_email'),
+                  decoration: enrollmentInputDecoration(hintText: 'you@example.com'),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (v) {
+                    if ((v ?? '').trim().isEmpty) return 'Email address is required';
+                    return _emailLooksRight ? null : 'That does not look like an email address';
+                  },
+                  onChanged: (v) => _email = v,
                 ),
-                keyboardType: TextInputType.emailAddress,
-                validator: (v) {
-                  if ((v ?? '').trim().isEmpty) return 'Email address is required';
-                  return _emailLooksRight ? null : 'That does not look like an email address';
-                },
-                onChanged: (v) => _email = v,
               ),
             ]),
-            _section('About you', key: _aboutYouKey, accent: true, [
+            _section('About you', key: _aboutYouKey, [
               EnrollmentFieldGrid(
                 data: _form,
                 fields: enrollmentPersonalFields,
@@ -524,16 +527,21 @@ class _ApplyViewState extends State<ApplyView> {
         ],
       );
 
-  Widget _coursePicker(List<PublicProgram> programs) => DropdownButtonFormField<String>(
-        key: const ValueKey('apply_course_picker'),
-        initialValue: _course,
-        isExpanded: true,
-        decoration: const InputDecoration(labelText: 'Course you are applying for *', border: OutlineInputBorder()),
-        items: [
-          for (final p in programs) DropdownMenuItem(value: p.programCode, child: Text(p.label)),
-        ],
-        validator: (v) => (v == null || v.isEmpty) ? 'Choose a course' : null,
-        onChanged: (v) => setState(() => _course = v),
+  Widget _coursePicker(List<PublicProgram> programs) => EnrollmentQuestion(
+        key: const ValueKey('q_apply_course'),
+        label: 'Course you are applying for',
+        required: true,
+        child: DropdownButtonFormField<String>(
+          key: const ValueKey('apply_course_picker'),
+          initialValue: _course,
+          isExpanded: true,
+          decoration: enrollmentInputDecoration(hintText: 'Choose a course'),
+          items: [
+            for (final p in programs) DropdownMenuItem(value: p.programCode, child: Text(p.label)),
+          ],
+          validator: (v) => (v == null || v.isEmpty) ? 'Choose a course' : null,
+          onChanged: (v) => setState(() => _course = v),
+        ),
       );
 
   Widget _contactCard(int type) => Padding(
