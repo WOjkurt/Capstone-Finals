@@ -434,7 +434,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
   late final TextEditingController _middleNameCtrl;
   late final TextEditingController _lastNameCtrl;
   late final TextEditingController _suffixCtrl;
-  late final TextEditingController _genderCtrl;
   late final TextEditingController _ageCtrl;
   String? _bloodType;
   late final TextEditingController _dobCtrl;
@@ -605,7 +604,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _middleNameCtrl = TextEditingController(text: formData?.middleName ?? '');
     _lastNameCtrl = TextEditingController(text: formData?.lastName ?? '');
     _suffixCtrl = TextEditingController(text: formData?.suffix ?? '');
-    _genderCtrl = TextEditingController(text: formData?.gender ?? '');
     _ageCtrl = TextEditingController(text: formData?.age != null ? formData!.age.toString() : '');
     _bloodType = formData?.bloodType;
     _dobCtrl = TextEditingController(text: formData?.dateOfBirth ?? '');
@@ -733,7 +731,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _middleNameCtrl.dispose();
     _lastNameCtrl.dispose();
     _suffixCtrl.dispose();
-    _genderCtrl.dispose();
     _ageCtrl.dispose();
     _dobCtrl.dispose();
     _pobCtrl.dispose();
@@ -851,7 +848,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       previousCourse: _prevCourseCtrl.text.trim(),
       yearLevel: _yearLevel,
       previousStudentID: _previousStudentIdCtrl.text.trim().isNotEmpty ? _previousStudentIdCtrl.text.trim() : null,
-      gender: _genderCtrl.text.trim().isNotEmpty ? _genderCtrl.text.trim() : null,
       age: int.tryParse(_ageCtrl.text.trim()),
       bloodType: _bloodType,
       religion: _religionCtrl.text.trim().isNotEmpty ? _religionCtrl.text.trim() : null,
@@ -1323,17 +1319,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         return DropdownMenuItem(value: s, child: Text(s));
                       }).toList(),
                       onChanged: (v) => setState(() => _sex = v!),
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: TextFormField(
-                      controller: _genderCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Gender Identity',
-                        hintText: 'e.g. Male, Female, Non-binary',
-                        border: OutlineInputBorder(),
-                      ),
                     ),
                   ),
                   const SizedBox(width: 14),

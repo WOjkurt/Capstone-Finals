@@ -212,7 +212,6 @@ const enrollmentPersonalFields = [
   EnrollmentField('civilStatus', 'Civil status', required: true, choices: ['Single', 'Married', 'Widowed', 'Separated']),
   EnrollmentField('nationality', 'Nationality', required: true),
   EnrollmentField('religion', 'Religion'),
-  EnrollmentField('gender', 'Gender identity'),
   EnrollmentField('bloodType', 'Blood type'),
   EnrollmentField('facebookName', 'Facebook name'),
 ];
