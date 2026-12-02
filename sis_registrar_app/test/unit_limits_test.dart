@@ -39,7 +39,15 @@ void main() {
         }
         return http.Response(jsonEncode({...sent!, 'updatedBy': 'Rita Reg', 'updatedAt': '2026-11-06T01:00:00Z'}), 200);
       }
-      return http.Response(jsonEncode({'summerMaxUnits': 9, 'graduatingSummerMaxUnits': 12}), 200);
+      return http.Response(
+          jsonEncode({
+            'summerMaxUnits': 9,
+            'graduatingSummerMaxUnits': 12,
+            'maxSubjectUnits': 12,
+            'maxSubjectHours': 24,
+            'subjectLimitsAreDefault': true,
+          }),
+          200);
     })));
   });
 
@@ -59,8 +67,15 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('graduating_limit_field')), '10.5');
     await tester.tap(find.byKey(const ValueKey('save_unit_limits_button')));
     await tester.pumpAndSettle();
-    expect(sent, {'summerMaxUnits': 6, 'graduatingSummerMaxUnits': 10.5});
-    expect(find.textContaining('by Rita Reg'), findsOneWidget);
+    expect(sent, {
+      'summerMaxUnits': 6,
+      'graduatingSummerMaxUnits': 10.5,
+      'maxSubjectUnits': 12,
+      'maxSubjectHours': 24,
+    });
+    // One SchoolSettings row carries one timestamp, so every card on this screen reports the
+    // same last change. Read this card's own status line rather than counting the text.
+    expect(tester.widget<Text>(find.byKey(const ValueKey('unit_limits_status'))).data, contains('by Rita Reg'));
     expect(find.textContaining('Unit limits saved'), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('summer_limit_field')), '13');
@@ -73,7 +88,59 @@ void main() {
     await tester.pump(); // Save turns on once the change shows
     await tester.tap(find.byKey(const ValueKey('save_unit_limits_button')));
     await tester.pumpAndSettle();
-    expect(find.text('Enter both limits as numbers.'), findsOneWidget);
+    expect(find.text('Enter every limit as a number.'), findsOneWidget);
+  });
+
+  testWidgets('the Registrar sets how big one subject may be', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: UnitLimitsTab())));
+    await tester.pumpAndSettle();
+
+    String field(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    expect((field('subject_units_limit_field'), field('subject_hours_limit_field')), ('12', '24'));
+    expect(find.text('Using the starting values (12 units, 24 hours).'), findsOneWidget);
+    // Its own Save is off until its own fields change.
+    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('save_subject_limits_button'))).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('subject_units_limit_field')), '6');
+    await tester.enterText(find.byKey(const ValueKey('subject_hours_limit_field')), '8');
+    await tester.tap(find.byKey(const ValueKey('save_subject_limits_button')));
+    await tester.pumpAndSettle();
+
+    // The summer limits ride along unchanged rather than being sent as zero.
+    expect(sent, {
+      'summerMaxUnits': 9,
+      'graduatingSummerMaxUnits': 12,
+      'maxSubjectUnits': 6,
+      'maxSubjectHours': 8,
+    });
+    expect(find.byKey(const ValueKey('subject_limits_status')), findsOneWidget);
+  });
+
+  testWidgets('undo on one card leaves the other card\'s edits alone', (tester) async {
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() => tester.view.resetPhysicalSize());
+    await tester.pumpWidget(const MaterialApp(home: Scaffold(body: UnitLimitsTab())));
+    await tester.pumpAndSettle();
+
+    String field(String key) => tester.widget<TextField>(find.byKey(ValueKey(key))).controller!.text;
+    await tester.enterText(find.byKey(const ValueKey('summer_limit_field')), '7');
+    await tester.enterText(find.byKey(const ValueKey('subject_units_limit_field')), '6');
+    await tester.pump();
+
+    // The subject card's own Undo.
+    await tester.tap(find.descendant(
+      of: find.ancestor(
+          of: find.byKey(const ValueKey('subject_limits_status')), matching: find.byType(SettingsCard)),
+      matching: find.text('Undo changes'),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(field('subject_units_limit_field'), '12');   // back to what was loaded
+    expect(field('summer_limit_field'), '7');           // the other card is untouched
   });
 
   testWidgets('Dean\'s list rules: DBTC\'s by default, and the Registrar can save new ones', (tester) async {

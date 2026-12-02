@@ -4,6 +4,16 @@ public class UnitLimitSettingsDto
 {
     public decimal SummerMaxUnits { get; set; }
     public decimal GraduatingSummerMaxUnits { get; set; }
+
+    /// <summary>The most units one subject may carry, lecture and laboratory together.</summary>
+    public decimal MaxSubjectUnits { get; set; }
+
+    /// <summary>The most hours a week one subject may carry, lecture and laboratory together.</summary>
+    public decimal MaxSubjectHours { get; set; }
+
+    /// <summary>True while the two subject limits are still the built-in defaults.</summary>
+    public bool SubjectLimitsAreDefault { get; set; }
+
     public string? UpdatedBy { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }
@@ -12,6 +22,14 @@ public class SaveUnitLimitSettingsDto
 {
     public decimal SummerMaxUnits { get; set; }
     public decimal GraduatingSummerMaxUnits { get; set; }
+
+    /// <summary>
+    /// Null leaves the saved limit alone. These two arrived after the screen did, and a client
+    /// that does not know about them sends nothing rather than a zero -- a zero here would cap
+    /// every subject at no units and stop the office saving any subject at all.
+    /// </summary>
+    public decimal? MaxSubjectUnits { get; set; }
+    public decimal? MaxSubjectHours { get; set; }
 }
 
 /// <summary>Setup → Dean's list rules. Units are always the student's regular study load.</summary>

@@ -815,6 +815,12 @@ namespace Api.Migrations
                     b.Property<decimal>("GraduatingSummerMaxUnits")
                         .HasColumnType("numeric");
 
+                    b.Property<decimal?>("MaxSubjectHours")
+                        .HasColumnType("numeric");
+
+                    b.Property<decimal?>("MaxSubjectUnits")
+                        .HasColumnType("numeric");
+
                     b.Property<decimal?>("PassingGrade")
                         .HasColumnType("numeric");
 

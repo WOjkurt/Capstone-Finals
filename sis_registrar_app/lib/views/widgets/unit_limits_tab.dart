@@ -17,6 +17,8 @@ class UnitLimitsTab extends StatefulWidget {
 class _UnitLimitsTabState extends State<UnitLimitsTab> {
   final _summer = TextEditingController();
   final _graduating = TextEditingController();
+  final _subjectUnits = TextEditingController();
+  final _subjectHours = TextEditingController();
   UnitLimitSettings? _saved;
   String? _error;
   bool _saving = false;
@@ -33,15 +35,27 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
   void dispose() {
     _summer.dispose();
     _graduating.dispose();
+    _subjectUnits.dispose();
+    _subjectHours.dispose();
     super.dispose();
   }
 
   String _message(Object e) => e is ApiException ? e.message : e.toString();
 
   void _show(UnitLimitSettings s) {
+    _showSummer(s);
+    _showSubject(s);
+    _saved = s;
+  }
+
+  void _showSummer(UnitLimitSettings s) {
     _summer.text = _units(s.summerMaxUnits);
     _graduating.text = _units(s.graduatingSummerMaxUnits);
-    _saved = s;
+  }
+
+  void _showSubject(UnitLimitSettings s) {
+    _subjectUnits.text = _units(s.maxSubjectUnits);
+    _subjectHours.text = _units(s.maxSubjectHours);
   }
 
   Future<void> _load() async {
@@ -63,13 +77,20 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
   Future<void> _save() async {
     final summer = double.tryParse(_summer.text.trim());
     final graduating = double.tryParse(_graduating.text.trim());
-    if (summer == null || graduating == null) {
-      _toast('Enter both limits as numbers.', error: true);
+    final subjectUnits = double.tryParse(_subjectUnits.text.trim());
+    final subjectHours = double.tryParse(_subjectHours.text.trim());
+    if (summer == null || graduating == null || subjectUnits == null || subjectHours == null) {
+      _toast('Enter every limit as a number.', error: true);
       return;
     }
     setState(() => _saving = true);
     try {
-      final s = await getIt<SchoolSettingsRepository>().saveUnitLimits(summer: summer, graduating: graduating);
+      final s = await getIt<SchoolSettingsRepository>().saveUnitLimits(
+        summer: summer,
+        graduating: graduating,
+        maxSubjectUnits: subjectUnits,
+        maxSubjectHours: subjectHours,
+      );
       if (!mounted) return;
       setState(() => _show(s));
       _toast('Unit limits saved. They apply to new study loads from now on.');
@@ -80,7 +101,7 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
     }
   }
 
-  Widget _field(String key, TextEditingController c, String label, String helper) => TextField(
+  Widget _field(String key, TextEditingController c, String label, String helper, {String suffix = 'units'}) => TextField(
     key: ValueKey(key),
     controller: c,
     keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -88,7 +109,7 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
     decoration: InputDecoration(
       labelText: label,
       helperText: helper,
-      suffixText: 'units',
+      suffixText: suffix,
       border: const OutlineInputBorder(),
       isDense: true,
     ),
@@ -111,6 +132,8 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
     if (saved == null) return const Center(child: CircularProgressIndicator());
     final changed =
         _summer.text.trim() != _units(saved.summerMaxUnits) || _graduating.text.trim() != _units(saved.graduatingSummerMaxUnits);
+    final subjectChanged = _subjectUnits.text.trim() != _units(saved.maxSubjectUnits) ||
+        _subjectHours.text.trim() != _units(saved.maxSubjectHours);
     return ListView(
       padding: const EdgeInsets.all(24),
       children: [
@@ -139,7 +162,32 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
                   saving: _saving,
                   changed: changed,
                   onSave: _save,
-                  onUndo: () => setState(() => _show(saved)),
+                  onUndo: () => setState(() => _showSummer(saved)),
+                ),
+                const SizedBox(height: 24),
+                SettingsCard(
+                  icon: Icons.menu_book_outlined,
+                  title: 'How big one subject may be',
+                  description:
+                      'The most a single subject may carry when it is added to a curriculum by hand, lecture and '
+                      'laboratory added together. It is here because what counts as too big is the school\'s own '
+                      'rule: a practicum is not a lecture. Subjects already on a curriculum are left alone, and '
+                      'a curriculum imported from a file is not checked against this.',
+                  fields: [
+                    _field('subject_units_limit_field', _subjectUnits, 'Units at most', 'Typical DBTC subject: 3'),
+                    _field('subject_hours_limit_field', _subjectHours, 'Hours a week at most', 'Typical DBTC subject: 3',
+                        suffix: 'hours'),
+                  ],
+                  status: saved.subjectLimitsAreDefault || saved.updatedAt == null
+                      ? 'Using the starting values (${_units(saved.maxSubjectUnits)} units, ${_units(saved.maxSubjectHours)} hours).'
+                      : 'Last changed ${formatDateTime(saved.updatedAt!)}'
+                          '${saved.updatedBy != null ? ' by ${saved.updatedBy}' : ''}',
+                  statusKey: const ValueKey('subject_limits_status'),
+                  saveKey: const ValueKey('save_subject_limits_button'),
+                  saving: _saving,
+                  changed: subjectChanged,
+                  onSave: _save,
+                  onUndo: () => setState(() => _showSubject(saved)),
                 ),
                 const SizedBox(height: 24),
                 const DeansListRulesSection(),

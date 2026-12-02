@@ -33,6 +33,23 @@ public class SchoolSettings
     /// </summary>
     public decimal? PassingGrade { get; set; }
 
+    /// <summary>
+    /// The most units one subject may be given, lecture and laboratory added together. Null
+    /// means the default in <see cref="Services.SubjectService.DefaultMaxSubjectUnits"/>.
+    ///
+    /// <para>
+    /// This is the Registrar's call, not a number in the code: what counts as too big for a
+    /// single subject is the school's own rule, and a practicum is not a lecture. It is checked
+    /// when a subject is saved by hand, so changing it never touches subjects already on a
+    /// curriculum -- the same forward-only rule as <see cref="PassingGrade"/>.
+    /// </para>
+    /// </summary>
+    public decimal? MaxSubjectUnits { get; set; }
+
+    /// <summary>The most hours a week one subject may be given, lecture and laboratory added
+    /// together. Null means <see cref="Services.SubjectService.DefaultMaxSubjectHours"/>.</summary>
+    public decimal? MaxSubjectHours { get; set; }
+
     public Guid? UpdatedByUserID { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

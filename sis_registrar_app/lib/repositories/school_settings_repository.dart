@@ -4,16 +4,29 @@ import '../config/api_config.dart';
 import '../services/auth_service.dart';
 import '../utils/error_handler.dart';
 
-/// The summer unit limits the Registrar can change.
+/// The unit limits the Registrar can change: the summer study load, and how big one subject
+/// may be.
 class UnitLimitSettings {
   final double summerMaxUnits;
   final double graduatingSummerMaxUnits;
+
+  /// The most units one subject may carry, lecture and laboratory together.
+  final double maxSubjectUnits;
+
+  /// The most hours a week one subject may carry, lecture and laboratory together.
+  final double maxSubjectHours;
+
+  /// True while the two subject limits are still the built-in defaults.
+  final bool subjectLimitsAreDefault;
   final String? updatedBy;
   final DateTime? updatedAt;
 
   const UnitLimitSettings({
     required this.summerMaxUnits,
     required this.graduatingSummerMaxUnits,
+    required this.maxSubjectUnits,
+    required this.maxSubjectHours,
+    this.subjectLimitsAreDefault = false,
     this.updatedBy,
     this.updatedAt,
   });
@@ -21,6 +34,9 @@ class UnitLimitSettings {
   factory UnitLimitSettings.fromJson(Map<String, dynamic> j) => UnitLimitSettings(
         summerMaxUnits: (j['summerMaxUnits'] as num?)?.toDouble() ?? 0,
         graduatingSummerMaxUnits: (j['graduatingSummerMaxUnits'] as num?)?.toDouble() ?? 0,
+        maxSubjectUnits: (j['maxSubjectUnits'] as num?)?.toDouble() ?? 12,
+        maxSubjectHours: (j['maxSubjectHours'] as num?)?.toDouble() ?? 24,
+        subjectLimitsAreDefault: j['subjectLimitsAreDefault'] as bool? ?? false,
         updatedBy: j['updatedBy'] as String?,
         updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal(),
       );
@@ -87,8 +103,18 @@ class SchoolSettingsRepository {
 
   Future<UnitLimitSettings> getUnitLimits() => _send(null);
 
-  Future<UnitLimitSettings> saveUnitLimits({required double summer, required double graduating}) =>
-      _send({'summerMaxUnits': summer, 'graduatingSummerMaxUnits': graduating});
+  Future<UnitLimitSettings> saveUnitLimits({
+    required double summer,
+    required double graduating,
+    required double maxSubjectUnits,
+    required double maxSubjectHours,
+  }) =>
+      _send({
+        'summerMaxUnits': summer,
+        'graduatingSummerMaxUnits': graduating,
+        'maxSubjectUnits': maxSubjectUnits,
+        'maxSubjectHours': maxSubjectHours,
+      });
 
   Future<DeansListRules> getDeansListRules() async => DeansListRules.fromJson(await _raw('deans-list', null));
 

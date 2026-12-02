@@ -38,6 +38,8 @@ public class SubjectService : ISubjectService
             throw new ArgumentException("StandingYear must be between 1 and 4.", nameof(dto.StandingYear));
         }
 
+        await CheckUnitsAndHoursAsync(dto);
+
         var normalizedCode = NormalizeSubjectCode(dto.SubjectCode);
         if (string.IsNullOrWhiteSpace(normalizedCode))
         {
@@ -101,6 +103,68 @@ public class SubjectService : ISubjectService
     }
 
     /// <summary>The given curriculum (it must be one of the program's), or the program's newest one.</summary>
+    /// <summary>Units for one subject when the Registrar has not set a limit. Generous on purpose:
+    /// a DBTC subject is typically 3 units, and the biggest (practicum, thesis) are well under this.
+    /// The point of the default is to stop nonsense, not to express a rule.</summary>
+    public const decimal DefaultMaxSubjectUnits = 12m;
+
+    /// <summary>Hours a week for one subject when the Registrar has not set a limit.</summary>
+    public const decimal DefaultMaxSubjectHours = 24m;
+
+    /// <summary>
+    /// Checks what a person typed into the subject form against the Registrar's limits.
+    ///
+    /// <para>
+    /// A negative figure is refused outright and is not a setting: no school's rule makes a
+    /// subject worth minus three units, and a negative subject is worse than wrong on the screen
+    /// -- it SUBTRACTS from a study load total, so it would let a student past the unit cap that
+    /// <c>StudyLoadService</c> enforces, quietly and in the student's favour.
+    /// </para>
+    /// <para>
+    /// The ceiling is the Registrar's, from Setup → Unit limits. Zero is allowed: a lecture-only
+    /// subject has no laboratory units or hours, and a subject that carries no units at all is
+    /// strange but is the office's business, not a thing to refuse.
+    /// </para>
+    /// </summary>
+    private async Task CheckUnitsAndHoursAsync(CreateSubjectDto dto)
+    {
+        foreach (var (name, value) in new[]
+        {
+            (nameof(dto.LecUnits), dto.LecUnits),
+            (nameof(dto.LabUnits), dto.LabUnits),
+            (nameof(dto.LecHours), dto.LecHours),
+            (nameof(dto.LabHours), dto.LabHours),
+        })
+        {
+            if (value < 0)
+            {
+                throw new ArgumentException("Units and hours cannot be negative.", name);
+            }
+        }
+
+        var settings = await _context.SchoolSettings.AsNoTracking().FirstOrDefaultAsync();
+        var maxUnits = settings?.MaxSubjectUnits ?? DefaultMaxSubjectUnits;
+        var maxHours = settings?.MaxSubjectHours ?? DefaultMaxSubjectHours;
+
+        var units = dto.LecUnits + dto.LabUnits;
+        if (units > maxUnits)
+        {
+            throw new ArgumentException(
+                $"This subject comes to {units:0.#} units, over the limit of {maxUnits:0.#}. " +
+                "Setup → Unit limits is where the limit is changed.",
+                nameof(dto.LecUnits));
+        }
+
+        var hours = dto.LecHours + dto.LabHours;
+        if (hours > maxHours)
+        {
+            throw new ArgumentException(
+                $"This subject comes to {hours:0.#} hours a week, over the limit of {maxHours:0.#}. " +
+                "Setup → Unit limits is where the limit is changed.",
+                nameof(dto.LecHours));
+        }
+    }
+
     private async Task<Curriculum> ResolveCurriculumAsync(int programId, Guid? curriculumId)
     {
         var id = curriculumId ?? await new CurriculumService(_context).NewestOrCreateAsync(programId);
@@ -238,6 +302,8 @@ public class SubjectService : ISubjectService
         {
             throw new ArgumentException("StandingYear must be between 1 and 4.", nameof(dto.StandingYear));
         }
+
+        await CheckUnitsAndHoursAsync(dto);
 
         var normalizedCode = NormalizeSubjectCode(dto.SubjectCode);
         if (string.IsNullOrWhiteSpace(normalizedCode))

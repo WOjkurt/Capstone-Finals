@@ -20,6 +20,10 @@ public class SchoolSettingsService : ISchoolSettingsService
 {
     private const decimal HighestLimit = 30m;
 
+    /// <summary>The highest the one-subject hours limit may be set to. A subject that ran longer
+    /// than this in a week would be most of a working week on its own.</summary>
+    private const decimal HighestSubjectHours = 40m;
+
     /// <summary>DBTC's Dean's list rules (Registrar, 2026-11-13): past dean's listers never went over 1.7,
     /// and no subject grade went below 2.3.</summary>
     public const decimal DefaultDeansListMaxGwa = 1.7m;
@@ -40,7 +44,10 @@ public class SchoolSettingsService : ISchoolSettingsService
             return new UnitLimitSettingsDto
             {
                 SummerMaxUnits = StudyLoadService.SummerMaxUnits,
-                GraduatingSummerMaxUnits = StudyLoadService.GraduatingSummerMaxUnits
+                GraduatingSummerMaxUnits = StudyLoadService.GraduatingSummerMaxUnits,
+                MaxSubjectUnits = SubjectService.DefaultMaxSubjectUnits,
+                MaxSubjectHours = SubjectService.DefaultMaxSubjectHours,
+                SubjectLimitsAreDefault = true
             };
         }
         var who = saved.UpdatedByUserID == null ? null : await _context.UserDetails.AsNoTracking()
@@ -51,6 +58,9 @@ public class SchoolSettingsService : ISchoolSettingsService
         {
             SummerMaxUnits = saved.SummerMaxUnits,
             GraduatingSummerMaxUnits = saved.GraduatingSummerMaxUnits,
+            MaxSubjectUnits = saved.MaxSubjectUnits ?? SubjectService.DefaultMaxSubjectUnits,
+            MaxSubjectHours = saved.MaxSubjectHours ?? SubjectService.DefaultMaxSubjectHours,
+            SubjectLimitsAreDefault = saved.MaxSubjectUnits == null && saved.MaxSubjectHours == null,
             UpdatedBy = who,
             UpdatedAt = saved.UpdatedAt
         };
@@ -164,6 +174,14 @@ public class SchoolSettingsService : ISchoolSettingsService
         {
             throw new InvalidOperationException("The limit for graduating students cannot be lower than the regular summer limit.");
         }
+        if (dto.MaxSubjectUnits is <= 0 or > HighestLimit)
+        {
+            throw new InvalidOperationException($"Enter a subject unit limit between 1 and {HighestLimit:0}.");
+        }
+        if (dto.MaxSubjectHours is <= 0 or > HighestSubjectHours)
+        {
+            throw new InvalidOperationException($"Enter a subject hours limit between 1 and {HighestSubjectHours:0}.");
+        }
 
         var saved = await _context.SchoolSettings.FirstOrDefaultAsync();
         if (saved == null)
@@ -173,6 +191,9 @@ public class SchoolSettingsService : ISchoolSettingsService
         }
         saved.SummerMaxUnits = dto.SummerMaxUnits;
         saved.GraduatingSummerMaxUnits = dto.GraduatingSummerMaxUnits;
+        // Null means the client did not send it, so keep what is stored. See SaveUnitLimitSettingsDto.
+        saved.MaxSubjectUnits = dto.MaxSubjectUnits ?? saved.MaxSubjectUnits;
+        saved.MaxSubjectHours = dto.MaxSubjectHours ?? saved.MaxSubjectHours;
         saved.UpdatedByUserID = updatedBy;
         saved.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync();
