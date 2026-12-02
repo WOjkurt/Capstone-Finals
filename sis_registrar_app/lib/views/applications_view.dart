@@ -11,7 +11,7 @@ import 'widgets/edit_school_email_dialog.dart';
 import '../utils/formatters.dart';
 
 class ApplicationsView extends StatefulWidget {
-  /// False inside the Admissions page, whose tabs already name this page.
+  /// False inside the Enrollment page, whose tabs already name this page.
   final bool showHeader;
 
   const ApplicationsView({super.key, this.showHeader = true});

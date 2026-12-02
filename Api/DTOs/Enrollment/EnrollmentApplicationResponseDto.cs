@@ -6,7 +6,7 @@ public class EnrollmentApplicationResponseDto
     public Guid ResponseID { get; set; }
     public int ProgramID { get; set; }
     public Guid TermID { get; set; }
-    // 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Active
+    // 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Active, 5 = Confirmed, 6 = Withdrawn
     public int Status { get; set; }
     public Guid? ReviewedByUserID { get; set; }
     public Guid? StudentUserID { get; set; }
@@ -19,6 +19,15 @@ public class EnrollmentApplicationResponseDto
 
     /// <summary>What a returning student changed since their last enrollment.</summary>
     public List<string> ChangedFields { get; set; } = new();
+
+    /// <summary>The office's "Date Confirmed": when the Registrar confirmed this term's
+    /// enrollment, which is a different day from <see cref="CreatedAt"/>.</summary>
+    public DateTime? ConfirmedAt { get; set; }
+
+    public Guid? ConfirmedByUserID { get; set; }
+    public DateTime? WithdrawnAt { get; set; }
+    public Guid? WithdrawnByUserID { get; set; }
+    public string? WithdrawnReason { get; set; }
 
     public EnrollmentFormDto? Form { get; set; }
     public List<ContactDto> Contacts { get; set; } = new();

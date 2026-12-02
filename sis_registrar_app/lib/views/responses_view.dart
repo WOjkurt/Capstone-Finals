@@ -11,7 +11,7 @@ import '../utils/formatters.dart';
 import '../utils/phone_zip.dart';
 
 class ResponsesView extends StatefulWidget {
-  /// False inside the Admissions page, whose tabs already name this page.
+  /// False inside the Enrollment page, whose tabs already name this page.
   final bool showHeader;
 
   const ResponsesView({super.key, this.showHeader = true});

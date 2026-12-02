@@ -162,7 +162,7 @@ void main() {
       // spread across three places and is gathered under it, in the order the Registrar knows
       // from the old system.
       expect(titles, [
-        'Dashboard', 'Admissions', 'Students', 'Pending loads',
+        'Dashboard', 'Enrollment', 'Students', 'Pending loads',
         'Grades',
         'Grading System', 'Grade Sheets', 'Grade Sheets Final Report', 'Grade Releasing',
         'Grade Certification', 'Grade Sheets Verification', 'Grade Modification',
@@ -379,13 +379,13 @@ void main() {
     }, () => MockClient(_api));
   });
 
-  testWidgets('Admissions has the three steps as tabs; dashboard links open the right tab', (tester) async {
+  testWidgets('Enrollment has the three steps as tabs; dashboard links open the right tab', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
 
-      await tester.tap(find.byKey(const ValueKey('nav_Admissions')));
+      await tester.tap(find.byKey(const ValueKey('nav_Enrollment')));
       await tester.pumpAndSettle();
-      final tabs = find.byKey(const ValueKey('admissions_tabs'));
+      final tabs = find.byKey(const ValueKey('enrollment_tabs'));
       for (final t in ['1. Form responses', '2. Applications', '3. Create logins']) {
         expect(find.descendant(of: tabs, matching: find.textContaining(t)), findsOneWidget, reason: t);
       }

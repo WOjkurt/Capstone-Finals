@@ -16,6 +16,12 @@ public interface IEnrollmentService
     Task<EnrollmentApplicationResponseDto?> GetLatestFormForStudentAsync(Guid studentUserId);
     Task<List<EnrollmentApplicationResponseDto>> GetApprovedApplicationsAsync();
     Task<List<EnrollmentApplicationResponseDto>> GetApplicationsAsync(int? status = null);
+    /// <summary>Confirms this term's enrollment: the step that produces the Enrollment Sheet.</summary>
+    Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId);
+
+    /// <summary>Withdraws this term's enrollment. The student keeps their account.</summary>
+    Task<EnrollmentApplicationResponseDto> WithdrawEnrollmentAsync(Guid applicationId, string? reason, Guid withdrawnByUserId);
+
     Task<EnrollmentApplicationResponseDto> UpdateApplicationLrnAsync(Guid applicationId, string? rawLrn);
     Task<EnrollmentApplicationResponseDto> UpdateSchoolEmailAsync(Guid applicationId, string? rawSchoolEmail, Guid callerUserId);
 }

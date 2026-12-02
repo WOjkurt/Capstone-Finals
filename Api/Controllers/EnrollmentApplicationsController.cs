@@ -75,6 +75,88 @@ public class EnrollmentApplicationsController : ControllerBase
         }
     }
 
+    /// <summary>The student's name for the activity log, falling back to the id.</summary>
+    private static string NameOf(EnrollmentApplicationResponseDto app, Guid id)
+    {
+        var details = app.UserDetails;
+        if (details != null && !string.IsNullOrWhiteSpace(details.Lastname))
+        {
+            return $"{details.Lastname}, {details.Firstname}".Trim().TrimEnd(',');
+        }
+        return id.ToString();
+    }
+
+    /// <summary>
+    /// The Registrar's last step: confirm this term's enrollment, which is what produces the
+    /// Enrollment Sheet. An unpaid balance does not block it -- see ConfirmEnrollmentAsync.
+    /// </summary>
+    [HttpPatch("{id:guid}/confirm")]
+    public async Task<IActionResult> ConfirmEnrollment(Guid id)
+    {
+        if (!HttpContext.Items.TryGetValue("user_id", out var userIdObj) || userIdObj is not Guid confirmedByUserId)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        try
+        {
+            var updated = await _enrollmentService.ConfirmEnrollmentAsync(id, confirmedByUserId);
+
+            var log = this.ActivityLog();
+            if (log != null)
+            {
+                await log.LogAsync(confirmedByUserId, ActivityActions.EnrollmentConfirmed,
+                    $"Confirmed enrollment for {NameOf(updated, id)}", updated.StudentUserID);
+            }
+
+            return Ok(updated);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    /// <summary>Withdraws this term's enrollment. The student keeps their account.</summary>
+    [HttpPatch("{id:guid}/withdraw")]
+    public async Task<IActionResult> WithdrawEnrollment(Guid id, [FromBody] WithdrawEnrollmentDto? dto)
+    {
+        if (!HttpContext.Items.TryGetValue("user_id", out var userIdObj) || userIdObj is not Guid withdrawnByUserId)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        try
+        {
+            var updated = await _enrollmentService.WithdrawEnrollmentAsync(id, dto?.Reason, withdrawnByUserId);
+
+            var log = this.ActivityLog();
+            if (log != null)
+            {
+                var who = NameOf(updated, id);
+                await log.LogAsync(withdrawnByUserId, ActivityActions.EnrollmentWithdrawn,
+                    string.IsNullOrWhiteSpace(dto?.Reason)
+                        ? $"Withdrew enrollment for {who}"
+                        : $"Withdrew enrollment for {who}: {dto!.Reason!.Trim()}",
+                    updated.StudentUserID);
+            }
+
+            return Ok(updated);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     [HttpPatch("{id:guid}/reject")]
     public async Task<IActionResult> RejectApplication(Guid id, [FromBody] RejectApplicationDto? dto)
     {

@@ -9,7 +9,7 @@ import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 
 class LinkAccountsView extends StatefulWidget {
-  /// False inside the Admissions page, whose tabs already name this page.
+  /// False inside the Enrollment page, whose tabs already name this page.
   final bool showHeader;
 
   const LinkAccountsView({super.key, this.showHeader = true});

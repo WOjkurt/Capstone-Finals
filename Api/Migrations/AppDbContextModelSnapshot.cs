@@ -454,6 +454,12 @@ namespace Api.Migrations
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
 
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ConfirmedByUserID")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
@@ -486,7 +492,18 @@ namespace Api.Migrations
                     b.Property<Guid>("TermID")
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("WithdrawnAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("WithdrawnByUserID")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("WithdrawnReason")
+                        .HasColumnType("text");
+
                     b.HasKey("ApplicationID");
+
+                    b.HasIndex("ConfirmedByUserID");
 
                     b.HasIndex("CreatedByUserID");
 
@@ -503,10 +520,12 @@ namespace Api.Migrations
 
                     b.HasIndex("TermID");
 
+                    b.HasIndex("WithdrawnByUserID");
+
                     b.HasIndex("StudentUserID", "TermID")
                         .IsUnique()
                         .HasDatabaseName("UQ_EnrollmentApplications_Student_Term")
-                        .HasFilter("\"StudentUserID\" IS NOT NULL AND \"Status\" <> 3");
+                        .HasFilter("\"StudentUserID\" IS NOT NULL AND \"Status\" <> 3 AND \"Status\" <> 6");
 
                     b.ToTable("EnrollmentApplications");
                 });
@@ -1399,6 +1418,11 @@ namespace Api.Migrations
 
             modelBuilder.Entity("Api.Domain.Enrollment.EnrollmentApplication", b =>
                 {
+                    b.HasOne("Api.Domain.IdentityAccess.User", "ConfirmedByUser")
+                        .WithMany()
+                        .HasForeignKey("ConfirmedByUserID")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Api.Domain.IdentityAccess.User", "CreatedByUser")
                         .WithMany()
                         .HasForeignKey("CreatedByUserID")
@@ -1432,6 +1456,13 @@ namespace Api.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Api.Domain.IdentityAccess.User", "WithdrawnByUser")
+                        .WithMany()
+                        .HasForeignKey("WithdrawnByUserID")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("ConfirmedByUser");
+
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Program");
@@ -1443,6 +1474,8 @@ namespace Api.Migrations
                     b.Navigation("StudentUser");
 
                     b.Navigation("Term");
+
+                    b.Navigation("WithdrawnByUser");
                 });
 
             modelBuilder.Entity("Api.Domain.Enrollment.EnrollmentForm", b =>

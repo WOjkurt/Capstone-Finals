@@ -191,11 +191,24 @@ public class AppDbContext : DbContext
                 .HasForeignKey(ea => ea.StudentUserID)
                 .OnDelete(DeleteBehavior.SetNull);
 
-            // One application per student per term (a rejected one does not count), so a double click
-            // or two open tabs cannot enroll the same student twice.
+            entity.HasOne(ea => ea.ConfirmedByUser)
+                .WithMany()
+                .HasForeignKey(ea => ea.ConfirmedByUserID)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            entity.HasOne(ea => ea.WithdrawnByUser)
+                .WithMany()
+                .HasForeignKey(ea => ea.WithdrawnByUserID)
+                .OnDelete(DeleteBehavior.SetNull);
+
+            // One application per student per term, so a double click or two open tabs cannot
+            // enroll the same student twice. A rejected one does not count, and neither does a
+            // withdrawn one: a student who withdraws and then changes their mind must be able to
+            // enroll again in the same term, and the withdrawn row has to stay as the record of
+            // what happened.
             entity.HasIndex(ea => new { ea.StudentUserID, ea.TermID })
                 .IsUnique()
-                .HasFilter("\"StudentUserID\" IS NOT NULL AND \"Status\" <> 3")
+                .HasFilter("\"StudentUserID\" IS NOT NULL AND \"Status\" <> 3 AND \"Status\" <> 6")
                 .HasDatabaseName("UQ_EnrollmentApplications_Student_Term");
 
             entity.HasOne(ea => ea.CreatedByUser)

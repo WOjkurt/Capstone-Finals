@@ -10,18 +10,18 @@ import 'link_accounts_view.dart';
 import 'responses_view.dart';
 import 'widgets/page_header.dart';
 
-/// The three admission steps on one page: form responses, applications, and creating logins.
-class AdmissionsView extends StatefulWidget {
+/// The three enrollment steps on one page: form responses, applications, and creating logins.
+class EnrollmentView extends StatefulWidget {
   /// Which tab is showing; links elsewhere in the app can change it.
   final ValueNotifier<int>? tab;
 
-  const AdmissionsView({super.key, this.tab});
+  const EnrollmentView({super.key, this.tab});
 
   @override
-  State<AdmissionsView> createState() => _AdmissionsViewState();
+  State<EnrollmentView> createState() => _EnrollmentViewState();
 }
 
-class _AdmissionsViewState extends State<AdmissionsView>
+class _EnrollmentViewState extends State<EnrollmentView>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(
     length: 3,
@@ -70,7 +70,7 @@ class _AdmissionsViewState extends State<AdmissionsView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(title: 'Admissions', onRefresh: _refresh),
+          PageHeader(title: 'Enrollment', onRefresh: _refresh),
           Container(
             color: Colors.white,
             child: BlocBuilder<DashboardBloc, DashboardState>(
@@ -81,7 +81,7 @@ class _AdmissionsViewState extends State<AdmissionsView>
                 }
 
                 return TabBar(
-                  key: const ValueKey('admissions_tabs'),
+                  key: const ValueKey('enrollment_tabs'),
                   controller: _tabs,
                   isScrollable: true,
                   tabAlignment: TabAlignment.start,

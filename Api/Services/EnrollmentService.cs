@@ -602,6 +602,86 @@ public class EnrollmentService : IEnrollmentService
         return result;
     }
 
+    /// <summary>
+    /// Confirms this term's enrollment -- the Registrar's last step, and the one that produces
+    /// the Enrollment Sheet.
+    ///
+    /// <para>
+    /// An unpaid balance does NOT block it. Holds in this system inform rather than block (the
+    /// same choice as re-enrollment and Honorable Dismissal): Accounting's record can lag behind
+    /// a payment made at the counter minutes ago, and the person who can see both is the
+    /// Registrar. The list shows who is unpaid so she can choose; what the system guarantees is
+    /// that the choice is recorded, not that it is prevented.
+    /// </para>
+    /// </summary>
+    public async Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId)
+    {
+        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        if (application == null)
+        {
+            throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+        }
+
+        if (application.Status == EnrollmentApplicationStatus.Confirmed)
+        {
+            throw new InvalidOperationException("This enrollment is already confirmed.");
+        }
+
+        // Confirming is about a term, and only a student who exists can be enrolled in one. A
+        // Pending or Approved application has not finished becoming a student yet.
+        if (application.Status != EnrollmentApplicationStatus.Active)
+        {
+            throw new InvalidOperationException(
+                application.Status == EnrollmentApplicationStatus.Withdrawn
+                    ? "This enrollment was withdrawn. Enroll the student again instead of confirming it."
+                    : "Only an active student's enrollment can be confirmed. Approve the application and create the login first.");
+        }
+
+        application.Status = EnrollmentApplicationStatus.Confirmed;
+        application.ConfirmedAt = DateTime.UtcNow;
+        application.ConfirmedByUserID = confirmedByUserId;
+        await _applicationRepository.UpdateAsync(application);
+
+        return await GetApplicationByIdAsync(applicationId)
+               ?? throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+    }
+
+    /// <summary>
+    /// Withdraws this term's enrollment. The student keeps their account and their records: this
+    /// is one term undone, not a student leaving the school (that is StudentStatus and the
+    /// departure flow).
+    /// </summary>
+    public async Task<EnrollmentApplicationResponseDto> WithdrawEnrollmentAsync(
+        Guid applicationId, string? reason, Guid withdrawnByUserId)
+    {
+        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        if (application == null)
+        {
+            throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+        }
+
+        if (application.Status == EnrollmentApplicationStatus.Withdrawn)
+        {
+            throw new InvalidOperationException("This enrollment is already withdrawn.");
+        }
+
+        // A rejected application was never an enrollment, so there is nothing to withdraw.
+        if (application.Status == EnrollmentApplicationStatus.Rejected)
+        {
+            throw new InvalidOperationException("A rejected application cannot be withdrawn.");
+        }
+
+        application.Status = EnrollmentApplicationStatus.Withdrawn;
+        application.WithdrawnAt = DateTime.UtcNow;
+        application.WithdrawnByUserID = withdrawnByUserId;
+        var trimmed = reason?.Trim();
+        application.WithdrawnReason = string.IsNullOrEmpty(trimmed) ? null : trimmed;
+        await _applicationRepository.UpdateAsync(application);
+
+        return await GetApplicationByIdAsync(applicationId)
+               ?? throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+    }
+
     public async Task<EnrollmentApplicationResponseDto> UpdateApplicationLrnAsync(Guid applicationId, string? rawLrn)
     {
         var application = await _applicationRepository.GetByIdAsync(applicationId);
@@ -769,6 +849,11 @@ public class EnrollmentService : IEnrollmentService
             CreatedByUserID = application.CreatedByUserID,
             SchoolEmail = application.SchoolEmail,
             IsReturning = application.IsReturning,
+            ConfirmedAt = application.ConfirmedAt,
+            ConfirmedByUserID = application.ConfirmedByUserID,
+            WithdrawnAt = application.WithdrawnAt,
+            WithdrawnByUserID = application.WithdrawnByUserID,
+            WithdrawnReason = application.WithdrawnReason,
             ChangedFields = string.IsNullOrEmpty(application.ChangedFields)
                 ? new()
                 : application.ChangedFields.Split(", ").ToList(),

@@ -117,12 +117,21 @@ public static class ActivityActions
     /// <summary>And took it back off.</summary>
     public const string DepartureUndone = "DEPARTURE_UNDONE";
 
+    /// <summary>The Registrar confirmed a term's enrollment, the step that produces the
+    /// Enrollment Sheet.</summary>
+    public const string EnrollmentConfirmed = "ENROLLMENT_CONFIRMED";
+
+    /// <summary>A term's enrollment was withdrawn. Not the same as a student leaving the
+    /// school, which is <see cref="StudentLeft"/>.</summary>
+    public const string EnrollmentWithdrawn = "ENROLLMENT_WITHDRAWN";
+
     public static readonly string[] All =
     {
         LoadsSaved, ForcedEnrollment, LoadsFinalized, LoadStatusChanged, OverloadApproved, YearLevelChanged,
         CreditAdded, CreditEdited, CreditRemoved, CreditsImported, FormsImported, EmailsImported, GradeCorrectionApproved, GradeCorrectionRejected, TeacherAssigned, ClearanceChanged,
         PersonalDetailsUpdated, StandingChanged, ProgramShifted, SettingsChanged, HoldAdded, HoldRemoved, ReenrollmentSubmitted, CurriculumChanged, StudentIdChanged, RecordsImported, SchoolEmailSet,
         DocumentRequested, DocumentReleased, StudentGraduated, GraduationUndone, StudentLeft, DepartureUndone, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
-        SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased
+        SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased,
+        EnrollmentConfirmed, EnrollmentWithdrawn
     };
 }

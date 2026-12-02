@@ -35,6 +35,25 @@ public class EnrollmentApplication
     /// <summary>True when an old student enrolled again from the Student Portal (their account already exists).</summary>
     public bool IsReturning { get; set; }
 
+    /// <summary>
+    /// When the Registrar confirmed this term's enrollment. Null until then. This is the
+    /// office's "Date Confirmed": <see cref="CreatedAt"/> is when the student sent the form,
+    /// which is a different day and sometimes a different month.
+    /// </summary>
+    public DateTime? ConfirmedAt { get; set; }
+
+    public Guid? ConfirmedByUserID { get; set; }
+    public User? ConfirmedByUser { get; set; }
+
+    /// <summary>When this term's enrollment was withdrawn, if it was.</summary>
+    public DateTime? WithdrawnAt { get; set; }
+
+    public Guid? WithdrawnByUserID { get; set; }
+    public User? WithdrawnByUser { get; set; }
+
+    /// <summary>Why it was withdrawn, in the Registrar's words.</summary>
+    public string? WithdrawnReason { get; set; }
+
     /// <summary>For a returning student: what they changed since last time, e.g. "Mobile Number, Barangay, Father".</summary>
     [MaxLength(2000)]
     public string? ChangedFields { get; set; }

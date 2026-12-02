@@ -6,7 +6,7 @@ import '../blocs/dashboard_bloc.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import 'accounting_view.dart';
-import 'admissions_view.dart';
+import 'enrollment_view.dart';
 import 'clearance_view.dart';
 import 'dashboard_view.dart';
 import 'grades_view.dart';
@@ -52,10 +52,10 @@ class MainLayoutView extends StatefulWidget {
         'activeIcon': Icons.dashboard_rounded,
       },
       {
-        'title': 'Admissions',
+        'title': 'Enrollment',
         'icon': Icons.how_to_reg_outlined,
         'activeIcon': Icons.how_to_reg_rounded,
-        'badge': 'admissions',
+        'badge': 'enrollment',
       },
       {
         'title': 'Students',
@@ -118,8 +118,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// Ctrl+K puts the cursor in the Students page search.
   final _studentSearchFocus = FocusNode();
 
-  /// Which tab Admissions and Reports open on, so links (e.g. from the dashboard) land on the right one.
-  final _admissionsTab = ValueNotifier<int>(0);
+  /// Which tab Enrollment and Reports open on, so links (e.g. from the dashboard) land on the right one.
+  final _enrollmentTab = ValueNotifier<int>(0);
   final _reportsTab = ValueNotifier<int>(0);
   final _gradesTab = ValueNotifier<int>(GradesView.sheetsTab);
 
@@ -148,7 +148,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   void dispose() {
     _currentTerm.dispose();
     _studentSearchFocus.dispose();
-    _admissionsTab.dispose();
+    _enrollmentTab.dispose();
     _reportsTab.dispose();
     _gradesTab.dispose();
     _gradesUnverifiedOnly.dispose();
@@ -200,12 +200,12 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// The Profile page sits after the menu pages: reachable, but not a menu item.
   int get _profileIndex => _navItems.length;
 
-  /// Opens a page by name. Names of tabs inside Admissions and Reports open that tab.
+  /// Opens a page by name. Names of tabs inside Enrollment and Reports open that tab.
   void _openPage(String title) {
-    const admissionsTabs = ['Form responses', 'Applications', 'Create logins'];
-    if (admissionsTabs.contains(title)) {
-      _admissionsTab.value = admissionsTabs.indexOf(title);
-      title = 'Admissions';
+    const enrollmentTabs = ['Form responses', 'Applications', 'Create logins'];
+    if (enrollmentTabs.contains(title)) {
+      _enrollmentTab.value = enrollmentTabs.indexOf(title);
+      title = 'Enrollment';
     } else if (title == 'Activity log') {
       _reportsTab.value = ReportsView.activityLogTab;
       title = 'Reports';
@@ -229,8 +229,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     switch (title) {
       case 'Dashboard':
         return DashboardView(onNavigate: _openPage);
-      case 'Admissions':
-        return AdmissionsView(tab: _admissionsTab);
+      case 'Enrollment':
+        return EnrollmentView(tab: _enrollmentTab);
       case 'Students':
         return ClearanceView(searchFocus: _studentSearchFocus);
       case 'Pending loads':
@@ -265,7 +265,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   int _badgeCount(String? badge, DashboardState state) {
     if (badge == null || state is! DashboardLoaded) return 0;
     return switch (badge) {
-      'admissions' =>
+      'enrollment' =>
         state.unprocessedResponsesCount +
             state.pendingApplicationsCount +
             state.approvedApplicationsCount,
