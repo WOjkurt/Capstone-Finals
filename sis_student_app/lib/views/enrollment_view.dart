@@ -87,6 +87,14 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         _showProvincial = _provincial.any((f) => _text(_form[f.key]).isNotEmpty);
         _contacts = {for (final c in s.contacts) (c['relationType'] as num).toInt(): Map.of(c)};
         _originalContacts = {for (final c in s.contacts) (c['relationType'] as num).toInt(): Map.of(c)};
+        // A relation with nothing on file still gets a card, so the student can supply it. The
+        // office holds no parent or guardian for ANY imported student, and until this the form
+        // drew only the contacts it already had -- which for them was none, with no way to add
+        // one. _originalContacts deliberately keeps only the real ones, so an untouched blank
+        // card does not count as a change.
+        for (final type in _relations.keys) {
+          _contacts.putIfAbsent(type, () => <String, dynamic>{'relationType': type});
+        }
         _yearLevel = s.yearLevelChoices.contains(s.currentYearLevel)
             ? s.currentYearLevel
             : (s.yearLevelChoices.isEmpty ? null : s.yearLevelChoices.first);
@@ -105,7 +113,16 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     if (_step == 1 && _provincial.any((f) => _problem(f, _form[f.key]) != null)) _showProvincial = true;
     if (_step == 2) {
       for (final type in _contacts.keys) {
-        if (_contactFields.any((f) => _problem(f, _contacts[type]![f.key]) != null)) _openContacts.add(type);
+        if (_hasContact(type) &&
+            _contactFields.any((f) => _problem(f, _contacts[type]![f.key]) != null)) {
+          _openContacts.add(type);
+        }
+      }
+      // A school record needs somebody to call. One of the three is enough.
+      if (!_relations.keys.any(_hasContact)) {
+        setState(() => _stepError =
+            'Please give at least one parent or guardian we can contact about you.');
+        return;
       }
     }
     setState(() {});
@@ -155,7 +172,11 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         termId: s.termId!,
         yearLevel: _yearLevel!,
         form: _form,
-        contacts: [for (final type in _contacts.keys.toList()..sort()) _contacts[type]!],
+        // A blank card is not a contact: the API requires a name and number on any it is sent.
+        contacts: [
+          for (final type in _contacts.keys.toList()..sort())
+            if (_hasContact(type)) _contacts[type]!,
+        ],
       );
       _snack(message);
       await _load();
@@ -174,6 +195,14 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   }
 
   static String _text(Object? v) => fieldText(v);
+
+  /// Whether the student has put anything in this contact's card.
+  bool _hasContact(int type) =>
+      _contactFields.any((f) => _text(_contacts[type]?[f.key]).isNotEmpty);
+
+  /// Required only once they have started filling it in.
+  List<_Field> _fieldsForContact(int type) =>
+      _hasContact(type) ? _contactFields : enrollmentContactFieldsOptional;
 
   bool _changed(String key) => _text(_form[key]) != _text(_original[key]);
 
@@ -555,15 +584,13 @@ class _EnrollmentViewState extends State<EnrollmentView> {
               EnrollmentFormCard(
                 accent: true,
                 title: _steps[2],
-                description: _contacts.isEmpty
-                    ? 'No parent or guardian on file. Please tell the Registrar.'
+                description: _originalContacts.isEmpty
+                    ? 'We have no parent or guardian on file for you. Please fill in at least one '
+                        'we can contact about you.'
                     : 'Who we contact about you. Open each one to check their details.',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (final type in _relations.keys)
-                      if (_contacts.containsKey(type)) _contactCard(type),
-                  ],
+                  children: [for (final type in _relations.keys) _contactCard(type)],
                 ),
               ),
             ],
@@ -591,6 +618,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     final c = _contacts[type]!;
     final open = _openContacts.contains(type);
     final changed = _anyContactChange(type);
+    final given = _hasContact(type);
     return Container(
       key: ValueKey('contact_card_$type'),
       margin: const EdgeInsets.only(bottom: 12),
@@ -613,8 +641,15 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                             fontWeight: FontWeight.w700,
                             color: changed ? const Color(0xFFB45309) : AppColors.textSecondary)),
                     const SizedBox(height: 2),
-                    Text('${_text(c['firstName'])} ${_text(c['lastName'])}',
-                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    Text(
+                      given ? '${_text(c['firstName'])} ${_text(c['lastName'])}'.trim() : 'Not given',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        fontStyle: given ? FontStyle.normal : FontStyle.italic,
+                        color: given ? AppColors.textPrimary : AppColors.textMuted,
+                      ),
+                    ),
                     if (_text(c['contactNo']).isNotEmpty)
                       Text(_text(c['contactNo']), style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                   ],
@@ -623,7 +658,11 @@ class _EnrollmentViewState extends State<EnrollmentView> {
               TextButton(
                 key: ValueKey('edit_contact_$type'),
                 onPressed: () => setState(() => open ? _openContacts.remove(type) : _openContacts.add(type)),
-                child: Text(open ? 'Done' : 'Edit'),
+                child: Text(open
+                    ? 'Done'
+                    : given
+                        ? 'Edit'
+                        : 'Add'),
               ),
             ],
           ),
@@ -631,7 +670,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
             const SizedBox(height: 10),
             Padding(
               padding: const EdgeInsets.only(right: 6),
-              child: _fields(c, _contactFields, const {}, (k) => _contactChanged(type, k), prefix: 'c$type'),
+              child: _fields(c, _fieldsForContact(type), const {}, (k) => _contactChanged(type, k),
+                  prefix: 'c$type'),
             ),
           ],
         ],

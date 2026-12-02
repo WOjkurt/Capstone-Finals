@@ -252,6 +252,20 @@ const enrollmentContactFields = [
   EnrollmentField('workplace', 'Workplace'),
 ];
 
+/// The same contact questions with nothing required, for a card the student has left blank.
+///
+/// A student may have no father on file, no mother, or no guardian, and must not be made to
+/// invent one. A card stays optional until they type something into it; from the first character
+/// the name and contact number are required, because half a contact is no contact.
+const enrollmentContactFieldsOptional = [
+  EnrollmentField('lastName', 'Last name'),
+  EnrollmentField('firstName', 'First name'),
+  EnrollmentField('contactNo', 'Contact number', check: phoneError),
+  EnrollmentField('occupation', 'Occupation'),
+  EnrollmentField('email', 'Email'),
+  EnrollmentField('workplace', 'Workplace'),
+];
+
 const enrollmentRelations = {1: 'Father', 2: 'Mother', 3: 'Guardian'};
 
 /// The Google Form asked different things of each contact, and the Excel importer still reads it

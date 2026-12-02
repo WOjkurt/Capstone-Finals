@@ -296,4 +296,100 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     expect(signedOut, 1);
   });
+
+  /// A student the office holds no parent or guardian for must be able to supply one.
+  ///
+  /// Every one of the 279 imported students is in this position: the spreadsheets the records
+  /// came from had no parent columns at all. The form used to draw a card only for a contact it
+  /// already had, so for them it drew none and said "No parent or guardian on file. Please tell
+  /// the Registrar." -- a dead end on the only screen that could have collected it, and the
+  /// system has no emergency contact for anybody as a result.
+  Map<String, dynamic> firstFormStatus() {
+    final status = readyStatus();
+    status['contacts'] = <Map<String, dynamic>>[];
+    status['isFirstForm'] = true;
+    status['filledFromTerm'] = null;
+    return status;
+  }
+
+  Future<void> toContacts(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('start_enrollment_button')));
+    await tester.pumpAndSettle();
+    await next(tester);
+    await next(tester);
+    expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsOneWidget);
+  }
+
+  testWidgets('with no parent on file every relation still gets a card to fill', (tester) async {
+    await pump(tester, [firstFormStatus()]);
+    await toContacts(tester);
+
+    for (final type in [1, 2, 3]) {
+      expect(find.byKey(ValueKey('contact_card_$type')), findsOneWidget);
+      expect(find.byKey(ValueKey('edit_contact_$type')), findsOneWidget);
+    }
+    expect(find.text('Not given'), findsNWidgets(3));
+    expect(find.text('Add'), findsNWidgets(3));
+    expect(find.textContaining('Please tell the Registrar'), findsNothing);
+    expect(find.textContaining('fill in at least one'), findsOneWidget);
+  });
+
+  testWidgets('a form with nobody to contact does not go through', (tester) async {
+    await pump(tester, [firstFormStatus()]);
+    await toContacts(tester);
+
+    await next(tester);
+
+    expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsOneWidget);
+    expect(find.textContaining('at least one parent or guardian'), findsOneWidget);
+  });
+
+  testWidgets('an empty card asks for nothing until it is typed in', (tester) async {
+    await pump(tester, [firstFormStatus()]);
+    await toContacts(tester);
+
+    // Opening a card the student does not intend to fill must not demand a name.
+    await tester.tap(find.byKey(const ValueKey('edit_contact_3')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('is required'), findsNothing);
+
+    // One character in, the name and number are required.
+    await tester.enterText(find.byKey(const ValueKey('c3:occupation')), 'Teacher');
+    await tester.pumpAndSettle();
+    await next(tester);
+    expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsOneWidget);
+    expect(find.text('Last name is required'), findsOneWidget);
+    expect(find.text('Contact number is required'), findsOneWidget);
+  });
+
+  testWidgets('only the parents actually given are sent', (tester) async {
+    await pump(tester, [
+      firstFormStatus(),
+      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+    ]);
+    await toContacts(tester);
+
+    await tester.tap(find.byKey(const ValueKey('edit_contact_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('c2:firstName')), 'Maria');
+    await tester.enterText(find.byKey(const ValueKey('c2:lastName')), 'Dela Cruz');
+    await tester.enterText(find.byKey(const ValueKey('c2:contactNo')), '09170000002');
+    await tester.pumpAndSettle();
+
+    await next(tester);
+    expect(stepTitle('Step 4 of 5 · Family and health'), findsOneWidget);
+    await next(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm_checkbox')));
+    await tester.pumpAndSettle();
+    await act(tester, () => tester.tap(find.byKey(const ValueKey('send_enrollment_button'))));
+
+    final post = requests.singleWhere((r) => r.method == 'POST');
+    final contacts = (jsonDecode(post.body) as Map<String, dynamic>)['contacts'] as List;
+
+    // The father and guardian cards were left blank: the API rejects a contact with no name.
+    expect(contacts, hasLength(1));
+    expect(contacts.single['relationType'], 2);
+    expect(contacts.single['firstName'], 'Maria');
+    expect(contacts.single['contactNo'], '09170000002');
+  });
 }
