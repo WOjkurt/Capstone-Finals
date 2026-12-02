@@ -28,7 +28,7 @@ public class SecurityApiFactory : WebApplicationFactory<Program>
 {
     public static readonly Guid Admin = Guid.NewGuid(), Registrar = Guid.NewGuid(), CollegeHead = Guid.NewGuid(),
         ProgramHead = Guid.NewGuid(), Teacher = Guid.NewGuid(), OtherTeacher = Guid.NewGuid(),
-        Student = Guid.NewGuid(), OtherStudent = Guid.NewGuid();
+        Student = Guid.NewGuid(), OtherStudent = Guid.NewGuid(), Accounting = Guid.NewGuid();
     public static readonly Guid OtherClass = Guid.NewGuid(), OtherStudentLoad = Guid.NewGuid();
 
     private readonly string _database = "Security_" + Guid.NewGuid();
@@ -76,6 +76,7 @@ public class SecurityApiFactory : WebApplicationFactory<Program>
         Add(OtherTeacher, RoleUtils.Teacher);
         Add(Student, RoleUtils.Student);
         Add(OtherStudent, RoleUtils.Student);
+        Add(Accounting, RoleUtils.Accounting);
 
         var term = Guid.NewGuid();
         var subject = Guid.NewGuid();

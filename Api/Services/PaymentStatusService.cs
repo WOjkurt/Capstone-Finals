@@ -1,0 +1,141 @@
+using Api.Auth;
+using Api.Common;
+using Api.Domain.Enrollment;
+using Api.DTOs.Payments;
+using Microsoft.EntityFrameworkCore;
+
+namespace Api.Services;
+
+public interface IPaymentStatusService
+{
+    /// <summary>Every term Accounting has recorded for a student, newest term first.</summary>
+    Task<List<PaymentStatusDto>> GetByStudentAsync(Guid studentId);
+
+    /// <summary>Records a term's status, or corrects the one already there.</summary>
+    Task<PaymentStatusDto> SaveAsync(Guid studentId, SavePaymentStatusDto dto, Guid actorId);
+}
+
+/// <summary>
+/// What Accounting has settled, per student per term. Status only -- no amount is stored.
+///
+/// <para>
+/// Saving here never touches an <see cref="EnrollmentHold"/>. Marking a student paid in full and
+/// lifting their hold are two deliberate actions: a hold may stand for something other than this
+/// term's balance, and a student should not be released into enrollment by a side effect of a
+/// clerk ticking a box.
+/// </para>
+/// </summary>
+public class PaymentStatusService : IPaymentStatusService
+{
+    private readonly AppDbContext _context;
+
+    public PaymentStatusService(AppDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<List<PaymentStatusDto>> GetByStudentAsync(Guid studentId)
+    {
+        var rows = await _context.PaymentStatuses.AsNoTracking()
+            .Include(p => p.Term)
+            .Where(p => p.UserID == studentId)
+            .ToListAsync();
+
+        var names = await NamesAsync(rows.Select(p => p.RecordedByUserID));
+
+        return rows
+            .OrderByDescending(p => p.Term == null ? "" : p.Term.SchoolYear)
+            .ThenByDescending(p => p.Term?.Semester ?? 0)
+            .Select(p => ToDto(p, names))
+            .ToList();
+    }
+
+    public async Task<PaymentStatusDto> SaveAsync(Guid studentId, SavePaymentStatusDto dto, Guid actorId)
+    {
+        Validate(dto);
+
+        bool isStudent = await _context.Users
+            .AnyAsync(u => u.UserID == studentId && u.Role == RoleUtils.Student);
+        if (!isStudent) throw new KeyNotFoundException("Student not found.");
+
+        var term = await _context.AcademicTerms.FirstOrDefaultAsync(t => t.TermID == dto.TermID)
+            ?? throw new KeyNotFoundException("Term not found.");
+
+        var row = await _context.PaymentStatuses
+            .FirstOrDefaultAsync(p => p.UserID == studentId && p.TermID == dto.TermID);
+
+        if (row == null)
+        {
+            row = new PaymentStatus
+            {
+                PaymentStatusID = Guid.NewGuid(),
+                UserID = studentId,
+                TermID = dto.TermID,
+                RecordedByUserID = actorId,
+                RecordedAt = DateTime.UtcNow,
+            };
+            _context.PaymentStatuses.Add(row);
+        }
+        else
+        {
+            // A correction keeps who recorded it first; UpdatedAt says it was touched again.
+            row.UpdatedAt = DateTime.UtcNow;
+        }
+
+        row.PaymentForm = dto.PaymentForm;
+        row.Plan = dto.Plan;
+        row.EnrollmentFeePaid = dto.EnrollmentFeePaid;
+        row.Note = Clean(dto.Note);
+
+        await _context.SaveChangesAsync();
+        row.Term = term;
+        return ToDto(row, await NamesAsync([row.RecordedByUserID]));
+    }
+
+    /// <summary>
+    /// A form or plan the office does not use is a typo, not a new policy. Null is allowed
+    /// throughout: Accounting may know the form of payment before the plan, or tick the
+    /// enrollment fee on its own.
+    /// </summary>
+    private static void Validate(SavePaymentStatusDto dto)
+    {
+        if (dto.PaymentForm is { } form && !PaymentForms.All.Contains(form))
+        {
+            throw new InvalidOperationException(
+                $"\"{form}\" is not a form of payment this school takes. Use one of: {string.Join(", ", PaymentForms.All)}.");
+        }
+
+        if (dto.Plan is { } plan && !PaymentPlans.All.Contains(plan))
+        {
+            throw new InvalidOperationException(
+                $"\"{plan}\" is not a payment plan. Use one of: {string.Join(", ", PaymentPlans.All)}.");
+        }
+    }
+
+    private static string? Clean(string? note) => string.IsNullOrWhiteSpace(note) ? null : note.Trim();
+
+    private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids)
+    {
+        var wanted = ids.Distinct().ToList();
+        return await _context.UserDetails.AsNoTracking()
+            .Where(d => wanted.Contains(d.UserID))
+            .ToDictionaryAsync(d => d.UserID, d => $"{d.Firstname} {d.Lastname}".Trim());
+    }
+
+    private static PaymentStatusDto ToDto(PaymentStatus p, Dictionary<Guid, string> names) => new()
+    {
+        PaymentStatusID = p.PaymentStatusID,
+        UserID = p.UserID,
+        TermID = p.TermID,
+        TermLabel = p.Term == null ? null : TermLabel.Format(p.Term.SchoolYear, p.Term.Semester),
+        PaymentForm = p.PaymentForm,
+        PaymentFormLabel = PaymentForms.Label(p.PaymentForm),
+        Plan = p.Plan,
+        PlanLabel = PaymentPlans.Label(p.Plan),
+        EnrollmentFeePaid = p.EnrollmentFeePaid,
+        Note = p.Note,
+        RecordedByName = names.GetValueOrDefault(p.RecordedByUserID),
+        RecordedAt = p.RecordedAt,
+        UpdatedAt = p.UpdatedAt,
+    };
+}

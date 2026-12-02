@@ -27,6 +27,7 @@ public class AppDbContext : DbContext
     public DbSet<StudyLoadChange> StudyLoadChanges { get; set; }
     public DbSet<SchoolSettings> SchoolSettings { get; set; }
     public DbSet<EnrollmentHold> EnrollmentHolds { get; set; }
+    public DbSet<PaymentStatus> PaymentStatuses { get; set; }
     public DbSet<DocumentRequest> DocumentRequests { get; set; }
     public DbSet<Api.Domain.Audit.ActivityLog> ActivityLogs { get; set; }
 
@@ -450,6 +451,31 @@ public class AppDbContext : DbContext
             entity.HasOne(h => h.User)
                 .WithMany()
                 .HasForeignKey(h => h.UserID)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<PaymentStatus>(entity =>
+        {
+            // One row per student per term: Accounting edits the same record rather than adding
+            // another, so there is never a question of which one is current.
+            entity.HasIndex(p => new { p.UserID, p.TermID })
+                .IsUnique()
+                .HasDatabaseName("UQ_PaymentStatuses_User_Term");
+
+            entity.HasOne(p => p.User)
+                .WithMany()
+                .HasForeignKey(p => p.UserID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(p => p.Term)
+                .WithMany()
+                .HasForeignKey(p => p.TermID)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // Who recorded it is history: losing the staff account must not erase the record.
+            entity.HasOne(p => p.RecordedByUser)
+                .WithMany()
+                .HasForeignKey(p => p.RecordedByUserID)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

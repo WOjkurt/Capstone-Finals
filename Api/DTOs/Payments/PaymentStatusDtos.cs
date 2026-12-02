@@ -1,0 +1,55 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace Api.DTOs.Payments;
+
+/// <summary>What Accounting has settled for one student in one term. No amount, by design.</summary>
+public class PaymentStatusDto
+{
+    public Guid PaymentStatusID { get; set; }
+    public Guid UserID { get; set; }
+    public Guid TermID { get; set; }
+    public string? TermLabel { get; set; }
+
+    public string? PaymentForm { get; set; }
+    /// <summary>The payment form in the office's words, e.g. "Bank deposit or transfer".</summary>
+    public string PaymentFormLabel { get; set; } = "Not recorded";
+
+    public string? Plan { get; set; }
+    /// <summary>The plan in the office's words, e.g. "Paid in full".</summary>
+    public string PlanLabel { get; set; } = "Not recorded";
+
+    public bool EnrollmentFeePaid { get; set; }
+    public string? Note { get; set; }
+
+    public string? RecordedByName { get; set; }
+    public DateTime RecordedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Accounting recording or correcting a term's payment status.
+///
+/// <para>
+/// Every field is optional: the office may know the form of payment before the plan, or tick the
+/// enrollment fee on its own. Null means "not recorded yet", which is why Plan and PaymentForm
+/// are nullable strings rather than enums with a zero value that would read as a real answer.
+/// </para>
+/// </summary>
+public class SavePaymentStatusDto
+{
+    [Required]
+    public Guid TermID { get; set; }
+
+    /// <summary>One of <see cref="Api.Domain.Enrollment.PaymentForms"/>.</summary>
+    [MaxLength(20)]
+    public string? PaymentForm { get; set; }
+
+    /// <summary>One of <see cref="Api.Domain.Enrollment.PaymentPlans"/>.</summary>
+    [MaxLength(20)]
+    public string? Plan { get; set; }
+
+    public bool EnrollmentFeePaid { get; set; }
+
+    [MaxLength(500)]
+    public string? Note { get; set; }
+}

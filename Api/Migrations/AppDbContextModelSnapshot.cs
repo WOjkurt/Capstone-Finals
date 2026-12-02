@@ -817,6 +817,55 @@ namespace Api.Migrations
                     b.ToTable("OverloadApprovals");
                 });
 
+            modelBuilder.Entity("Api.Domain.Enrollment.PaymentStatus", b =>
+                {
+                    b.Property<Guid>("PaymentStatusID")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("EnrollmentFeePaid")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PaymentForm")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("Plan")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordedByUserID")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TermID")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserID")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("PaymentStatusID");
+
+                    b.HasIndex("RecordedByUserID");
+
+                    b.HasIndex("TermID");
+
+                    b.HasIndex("UserID", "TermID")
+                        .IsUnique()
+                        .HasDatabaseName("UQ_PaymentStatuses_User_Term");
+
+                    b.ToTable("PaymentStatuses");
+                });
+
             modelBuilder.Entity("Api.Domain.Enrollment.SchoolSettings", b =>
                 {
                     b.Property<int>("SettingsID")
@@ -1521,6 +1570,33 @@ namespace Api.Migrations
                         .IsRequired();
 
                     b.Navigation("ApprovedByUser");
+
+                    b.Navigation("Term");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Api.Domain.Enrollment.PaymentStatus", b =>
+                {
+                    b.HasOne("Api.Domain.IdentityAccess.User", "RecordedByUser")
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Api.Domain.Enrollment.AcademicTerm", "Term")
+                        .WithMany()
+                        .HasForeignKey("TermID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Api.Domain.IdentityAccess.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("RecordedByUser");
 
                     b.Navigation("Term");
 

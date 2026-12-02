@@ -252,6 +252,21 @@ DROP POLICY IF EXISTS "DocumentRequests_write" ON "DocumentRequests";
 CREATE POLICY "DocumentRequests_write" ON "DocumentRequests" FOR ALL
   USING (app.is_registrar()) WITH CHECK (app.is_registrar());
 
+-- ── What Accounting has settled ───────────────────────────────────────────────
+-- Status only; no amount is stored. Readable by the offices that need to know whether a student
+-- is settled -- Admin and Registrar (1, 2), the College Head (6) and Accounting (7) -- which is
+-- exactly the controller's list. NOT app.is_staff(): that would also mean teachers and program
+-- heads, and whether a student has paid is none of a teacher's business. Writable by Accounting
+-- and the Registrar; the College Head may look and change nothing. See rls_08.
+ALTER TABLE "PaymentStatuses" ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "PaymentStatuses_read" ON "PaymentStatuses";
+CREATE POLICY "PaymentStatuses_read" ON "PaymentStatuses" FOR SELECT
+  USING (app.is_registrar() OR app.is_accounting() OR app.role() = 6);
+DROP POLICY IF EXISTS "PaymentStatuses_write" ON "PaymentStatuses";
+CREATE POLICY "PaymentStatuses_write" ON "PaymentStatuses" FOR ALL
+  USING (app.is_registrar() OR app.is_accounting())
+  WITH CHECK (app.is_registrar() OR app.is_accounting());
+
 -- ── Audit log ─────────────────────────────────────────────────────────────────
 -- Append-only, and the INSERT policy is unconditional on purpose: a sign-in that is being
 -- REFUSED still has to be recorded, and at that moment the session has no user at all.
