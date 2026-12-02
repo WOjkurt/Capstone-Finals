@@ -4,15 +4,25 @@ import '../blocs/applications_bloc.dart';
 import '../blocs/dashboard_bloc.dart';
 import '../blocs/link_accounts_bloc.dart';
 import '../blocs/responses_bloc.dart';
+import '../models/enrollment_models.dart';
 import '../theme/app_theme.dart';
 import 'applications_view.dart';
-import 'link_accounts_view.dart';
 import 'responses_view.dart';
 import 'widgets/page_header.dart';
 
-/// The three enrollment steps on one page: form responses, applications, and creating logins.
+/// Enrollment, on one page.
+///
+/// This used to be three numbered tabs -- form responses, applications, creating logins --
+/// which is how the work was built rather than how it is done. A student is one row moving
+/// through stages, and the office reads the list that way: who came in, who is waiting on the
+/// Registrar, who still needs a login, who is enrolled. Three tabs meant checking three places
+/// to answer one question, and a student halfway through was invisible in two of them.
+///
+/// The actions did not change, only where they are: each row offers the step it is actually
+/// ready for.
 class EnrollmentView extends StatefulWidget {
-  /// Which tab is showing; links elsewhere in the app can change it.
+  /// Kept so existing links into this page (from the dashboard and quick search) still work.
+  /// There are no tabs to choose any more, so it only decides that this page opens.
   final ValueNotifier<int>? tab;
 
   const EnrollmentView({super.key, this.tab});
@@ -21,45 +31,23 @@ class EnrollmentView extends StatefulWidget {
   State<EnrollmentView> createState() => _EnrollmentViewState();
 }
 
-class _EnrollmentViewState extends State<EnrollmentView>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(
-    length: 3,
-    vsync: this,
-    initialIndex: widget.tab?.value ?? 0,
-  );
-
+class _EnrollmentViewState extends State<EnrollmentView> {
   @override
   void initState() {
     super.initState();
-    widget.tab?.addListener(_followLink);
-  }
-
-  void _followLink() => _tabs.animateTo(widget.tab!.value);
-
-  @override
-  void dispose() {
-    widget.tab?.removeListener(_followLink);
-    _tabs.dispose();
-    super.dispose();
+    // The page shows responses and applications together, so both have to be loaded for it,
+    // not one per tab as before.
+    final responses = context.read<ResponsesBloc>();
+    if (responses.state is! ResponsesLoaded) responses.add(LoadResponses());
   }
 
   void _refresh() {
-    switch (_tabs.index) {
-      case 0:
-        context.read<ResponsesBloc>().add(LoadResponses());
-      case 1:
-        final state = context.read<ApplicationsBloc>().state;
-        context.read<ApplicationsBloc>().add(
-          LoadApplications(
-            statusFilter: state is ApplicationsLoaded
-                ? state.statusFilter
-                : null,
-          ),
-        );
-      case 2:
-        context.read<LinkAccountsBloc>().add(LoadApprovedApplications());
-    }
+    context.read<ResponsesBloc>().add(LoadResponses());
+    final state = context.read<ApplicationsBloc>().state;
+    context.read<ApplicationsBloc>().add(LoadApplications(
+          statusFilter: state is ApplicationsLoaded ? state.statusFilter : null,
+          filters: state is ApplicationsLoaded ? state.filters : const EnrollmentListFilters(),
+        ));
     context.read<DashboardBloc>().add(LoadDashboardData());
   }
 
@@ -70,62 +58,58 @@ class _EnrollmentViewState extends State<EnrollmentView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(title: 'Enrollment', onRefresh: _refresh),
-          Container(
-            color: Colors.white,
-            child: BlocBuilder<DashboardBloc, DashboardState>(
-              builder: (context, d) {
-                String label(String name, int Function(DashboardLoaded) count) {
-                  final n = d is DashboardLoaded ? count(d) : 0;
-                  return n > 0 ? '$name ($n)' : name;
-                }
-
-                return TabBar(
-                  key: const ValueKey('enrollment_tabs'),
-                  controller: _tabs,
-                  isScrollable: true,
-                  tabAlignment: TabAlignment.start,
-                  labelColor: AppColors.primary,
-                  unselectedLabelColor: AppColors.textSecondary,
-                  indicatorColor: AppColors.primary,
-                  labelStyle: const TextStyle(
-                    fontFamily: AppTheme.fontFamily,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                  tabs: [
-                    Tab(
-                      text: label(
-                        '1. Form responses',
-                        (d) => d.unprocessedResponsesCount,
-                      ),
-                    ),
-                    Tab(
-                      text: label(
-                        '2. Applications',
-                        (d) => d.pendingApplicationsCount,
-                      ),
-                    ),
-                    Tab(
-                      text: label(
-                        '3. Create logins',
-                        (d) => d.approvedApplicationsCount,
-                      ),
-                    ),
-                  ],
-                );
-              },
-            ),
+          PageHeader(
+            title: 'Enrollment',
+            subtitle: 'Everyone enrolling this term, from the form they sent to the day it was confirmed.',
+            onRefresh: _refresh,
           ),
-          const Divider(height: 1, color: AppColors.border),
           Expanded(
-            child: TabBarView(
-              controller: _tabs,
-              children: const [
-                ResponsesView(showHeader: false),
-                ApplicationsView(showHeader: false),
-                LinkAccountsView(showHeader: false),
-              ],
+            child: BlocListener<LinkAccountsBloc, LinkAccountsState>(
+              listenWhen: (a, b) => b is LinkAccountsActionSuccess || b is LinkAccountsError,
+              listener: (context, state) {
+                final messenger = ScaffoldMessenger.of(context);
+                if (state is LinkAccountsActionSuccess) {
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: AppColors.success,
+                  ));
+                  // The row has moved on, so the list it sits in has to be re-read.
+                  _refresh();
+                } else if (state is LinkAccountsError) {
+                  messenger.showSnackBar(SnackBar(
+                    content: Text(state.message),
+                    backgroundColor: AppColors.error,
+                  ));
+                }
+              },
+              child: BlocBuilder<ResponsesBloc, ResponsesState>(
+                builder: (context, responsesState) {
+                  final pending = responsesState is ResponsesLoaded
+                      ? responsesState.responses
+                      : const <EnrollmentResponseModel>[];
+                  final programs =
+                      responsesState is ResponsesLoaded ? responsesState.programs : const [];
+                  final terms = responsesState is ResponsesLoaded ? responsesState.terms : const [];
+
+                  return BlocBuilder<LinkAccountsBloc, LinkAccountsState>(
+                    builder: (context, linkState) => ApplicationsView(
+                      showHeader: false,
+                      pendingResponses: pending,
+                      onProcessResponse: (r) => openProcessResponseDialog(
+                        context,
+                        r,
+                        programs.cast(),
+                        terms.cast(),
+                      ),
+                      onCreateLogin: (applicationId, email) => context
+                          .read<LinkAccountsBloc>()
+                          .add(LinkAccountSubmitted(applicationId, email)),
+                      creatingLoginFor:
+                          linkState is LinkAccountsLoaded ? linkState.linkingApplicationId : null,
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],

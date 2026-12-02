@@ -12,10 +12,32 @@ import 'widgets/edit_school_email_dialog.dart';
 import '../utils/formatters.dart';
 
 class ApplicationsView extends StatefulWidget {
-  /// False inside the Enrollment page, whose tabs already name this page.
+  /// False inside the Enrollment page, which names this page itself.
   final bool showHeader;
 
-  const ApplicationsView({super.key, this.showHeader = true});
+  /// Form responses nobody has turned into an application yet. They are the first stage of the
+  /// same piece of work, so they belong in the same list rather than behind a tab.
+  final List<EnrollmentResponseModel> pendingResponses;
+
+  /// Opens the intake form for a response. Supplied by the page that owns ResponsesBloc, so
+  /// this list stays usable (and testable) without it.
+  final void Function(EnrollmentResponseModel response)? onProcessResponse;
+
+  /// Creates the student's login for an approved application. Supplied by the page that owns
+  /// LinkAccountsBloc, for the same reason.
+  final void Function(String applicationId, String email)? onCreateLogin;
+
+  /// The application whose login is being created right now, if any.
+  final String? creatingLoginFor;
+
+  const ApplicationsView({
+    super.key,
+    this.showHeader = true,
+    this.pendingResponses = const [],
+    this.onProcessResponse,
+    this.onCreateLogin,
+    this.creatingLoginFor,
+  });
 
   @override
   State<ApplicationsView> createState() => _ApplicationsViewState();
@@ -226,7 +248,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         ? state.terms
         : (state is ApplicationsError ? state.terms ?? [] : <AcademicTermModel>[]);
 
-    if (apps.isEmpty) {
+    if (apps.isEmpty && widget.pendingResponses.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -369,7 +391,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                             style: TextStyle(fontWeight: FontWeight.w700)),
                       ),
                     ],
-                    rows: filteredApps.map((app) {
+                    rows: [
+                      ...widget.pendingResponses.map(_responseRow),
+                      ...filteredApps.map((app) {
                       final name = app.form?.fullName ?? 'Unnamed Applicant';
                       final prog = programMap[app.programId] ?? 'Prog #${app.programId}';
                       final term = termMap[app.termId] ?? 'Term';
@@ -440,6 +464,18 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                     child: const Text('Reject'),
                                   ),
                                 ],
+                                if (app.status == 2 && widget.onCreateLogin != null) ...[
+                                  const SizedBox(width: 8),
+                                  ElevatedButton(
+                                    key: ValueKey('create_login_${app.applicationId}'),
+                                    onPressed: widget.creatingLoginFor == app.applicationId
+                                        ? null
+                                        : () => _openCreateLoginDialog(context, app),
+                                    child: Text(widget.creatingLoginFor == app.applicationId
+                                        ? 'Creating…'
+                                        : 'Create login'),
+                                  ),
+                                ],
                                 if (app.canConfirm) ...[
                                   const SizedBox(width: 8),
                                   ElevatedButton(
@@ -467,13 +503,98 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                           ),
                         ],
                       );
-                    }).toList(),
+                      }),
+                    ],
                   ),
                 ),
               );
             },
           ),
         ),
+      ),
+    );
+  }
+
+  /// A form response that nobody has processed yet. It has no program, term or year level --
+  /// those are chosen while processing it -- so those cells are dashes rather than guesses.
+  DataRow _responseRow(EnrollmentResponseModel r) {
+    const dash = Text('—', style: TextStyle(color: AppColors.textMuted));
+    return DataRow(
+      key: ValueKey('response_row_${r.responseId}'),
+      cells: [
+        DataCell(Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.mark_email_unread_outlined, size: 16, color: Color(0xFF64748B)),
+            const SizedBox(width: 8),
+            Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
+          ],
+        )),
+        const DataCell(dash),
+        const DataCell(dash),
+        DataCell(StatusBadge.pending(label: 'New response')),
+        const DataCell(dash),
+        const DataCell(dash),
+        const DataCell(dash),
+        DataCell(Text(formatDate(r.timestamp.toLocal()), style: const TextStyle(fontSize: 13))),
+        DataCell(ElevatedButton(
+          key: ValueKey('process_${r.responseId}'),
+          onPressed: widget.onProcessResponse == null ? null : () => widget.onProcessResponse!(r),
+          child: const Text('Process'),
+        )),
+      ],
+    );
+  }
+
+  /// Creating the student's login, which used to be a tab of its own. The email is suggested
+  /// from the one the Registrar already issued, and is editable because a typo in it is the
+  /// thing that has to be fixable here.
+  void _openCreateLoginDialog(BuildContext context, EnrollmentApplicationModel app) {
+    final emailCtrl = TextEditingController(text: app.schoolEmail ?? '');
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        key: const ValueKey('create_login_dialog'),
+        title: const Text('Create login'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Create the student portal login for ${app.form?.fullName ?? "this student"}.'),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('create_login_email_field'),
+              controller: emailCtrl,
+              decoration: const InputDecoration(
+                labelText: 'School email',
+                hintText: 'student@dbtc-cebu.edu.ph',
+                border: OutlineInputBorder(),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogCtx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            key: const ValueKey('create_login_submit'),
+            onPressed: () {
+              final email = emailCtrl.text.trim();
+              if (email.isEmpty) {
+                ScaffoldMessenger.of(dialogCtx).showSnackBar(const SnackBar(
+                  content: Text('Enter the school email to create the login.'),
+                  backgroundColor: Colors.orange,
+                ));
+                return;
+              }
+              widget.onCreateLogin?.call(app.applicationId, email);
+              Navigator.of(dialogCtx).pop();
+            },
+            child: const Text('Create login'),
+          ),
+        ],
       ),
     );
   }

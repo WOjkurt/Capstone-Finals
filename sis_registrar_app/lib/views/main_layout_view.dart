@@ -200,11 +200,11 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// The Profile page sits after the menu pages: reachable, but not a menu item.
   int get _profileIndex => _navItems.length;
 
-  /// Opens a page by name. Names of tabs inside Enrollment and Reports open that tab.
+  /// Opens a page by name. Reports names open that tab; the three enrollment stage names
+  /// still work as links and all open Enrollment, which is now one list rather than three tabs.
   void _openPage(String title) {
-    const enrollmentTabs = ['Form responses', 'Applications', 'Create logins'];
-    if (enrollmentTabs.contains(title)) {
-      _enrollmentTab.value = enrollmentTabs.indexOf(title);
+    const enrollmentStages = ['Form responses', 'Applications', 'Create logins'];
+    if (enrollmentStages.contains(title)) {
       title = 'Enrollment';
     } else if (title == 'Activity log') {
       _reportsTab.value = ReportsView.activityLogTab;

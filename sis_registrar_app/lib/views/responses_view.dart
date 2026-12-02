@@ -360,7 +360,19 @@ class _ResponsesViewState extends State<ResponsesView> {
     EnrollmentResponseModel response,
     List<AcademicProgramModel> programs,
     List<AcademicTermModel> terms,
-  ) {
+  ) =>
+      openProcessResponseDialog(context, response, programs, terms);
+}
+
+/// Turns a form response into an application. Top-level because the merged Enrollment list
+/// needs the very same dialog: the processing form is the largest piece of this screen, and
+/// two copies would mean fixing every intake question twice.
+void openProcessResponseDialog(
+  BuildContext context,
+  EnrollmentResponseModel response,
+  List<AcademicProgramModel> programs,
+  List<AcademicTermModel> terms,
+) {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -381,8 +393,7 @@ class _ResponsesViewState extends State<ResponsesView> {
           },
         ),
       ),
-    );
-  }
+  );
 }
 
 class _ProcessApplicationDialog extends StatefulWidget {

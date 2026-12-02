@@ -48,6 +48,9 @@ void main() {
     WidgetTester tester,
     List<EnrollmentApplicationModel> rows, {
     EnrollmentListFilters filters = const EnrollmentListFilters(),
+    List<EnrollmentResponseModel> responses = const [],
+    void Function(EnrollmentResponseModel)? onProcessResponse,
+    void Function(String, String)? onCreateLogin,
   }) async {
     tester.view.physicalSize = const Size(2600, 1400);
     tester.view.devicePixelRatio = 1.0;
@@ -66,7 +69,17 @@ void main() {
     ));
     addTearDown(bloc.close);
     await tester.pumpWidget(
-        MaterialApp(home: BlocProvider<ApplicationsBloc>.value(value: bloc, child: const ApplicationsView())));
+      MaterialApp(
+        home: BlocProvider<ApplicationsBloc>.value(
+          value: bloc,
+          child: ApplicationsView(
+            pendingResponses: responses,
+            onProcessResponse: onProcessResponse,
+            onCreateLogin: onCreateLogin,
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
   }
 
@@ -221,6 +234,100 @@ void main() {
 
     final load = bloc.seen.whereType<LoadApplications>().last;
     expect((load.statusFilter, load.filters.programId), ('confirmed', 2));
+  });
+
+  // ── The three tabs, now one list ──────────────────────────────────────────
+
+  testWidgets('an unprocessed form response is a row in the same list', (tester) async {
+    EnrollmentResponseModel? processed;
+    await pump(
+      tester,
+      [row(id: 'a1')],
+      responses: [
+        EnrollmentResponseModel(
+          responseId: 'r9',
+          timestamp: DateTime(2026, 11, 28),
+          emailAddress: 'newcomer@example.com',
+          isProcessed: false,
+        )
+      ],
+      onProcessResponse: (r) => processed = r,
+    );
+
+    expect(find.text('newcomer@example.com'), findsOneWidget);
+    // It has no program, term or year level yet -- those are chosen while processing it --
+    // so the cells are dashes rather than invented values.
+    expect(find.text('New response'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('process_r9')));
+    await tester.pumpAndSettle();
+    expect(processed?.responseId, 'r9');
+  });
+
+  testWidgets('a page holding only responses does not claim to be empty', (tester) async {
+    await pump(
+      tester,
+      const [],
+      responses: [
+        EnrollmentResponseModel(
+          responseId: 'r9',
+          timestamp: DateTime(2026, 11, 28),
+          emailAddress: 'only@example.com',
+          isProcessed: false,
+        )
+      ],
+      onProcessResponse: (_) {},
+    );
+
+    expect(find.text('No Applications Found'), findsNothing);
+    expect(find.text('only@example.com'), findsOneWidget);
+  });
+
+  testWidgets('Create login is a row action on an approved application', (tester) async {
+    final created = <(String, String)>[];
+    await pump(
+      tester,
+      [row(id: 'a1', status: 2)],
+      onCreateLogin: (id, email) => created.add((id, email)),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('create_login_a1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('create_login_dialog')), findsOneWidget);
+
+    await tester.enterText(
+        find.byKey(const ValueKey('create_login_email_field')), ' ana.cruz@dbtc-cebu.edu.ph ');
+    await tester.tap(find.byKey(const ValueKey('create_login_submit')));
+    await tester.pumpAndSettle();
+
+    expect(created.single, ('a1', 'ana.cruz@dbtc-cebu.edu.ph'));
+  });
+
+  testWidgets('Create login refuses an empty email instead of creating a nameless account',
+      (tester) async {
+    final created = <(String, String)>[];
+    await pump(tester, [row(id: 'a1', status: 2)], onCreateLogin: (id, e) => created.add((id, e)));
+
+    await tester.tap(find.byKey(const ValueKey('create_login_a1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('create_login_email_field')), '   ');
+    await tester.tap(find.byKey(const ValueKey('create_login_submit')));
+    await tester.pumpAndSettle();
+
+    expect(created, isEmpty);
+    expect(find.byKey(const ValueKey('create_login_dialog')), findsOneWidget);  // stays open
+  });
+
+  testWidgets('Create login only appears where a login is actually the next step', (tester) async {
+    await pump(
+      tester,
+      [row(id: 'pending', status: 1), row(id: 'approved', status: 2), row(id: 'active', status: 4)],
+      onCreateLogin: (_, __) {},
+    );
+
+    expect(find.byKey(const ValueKey('create_login_approved')), findsOneWidget);
+    expect(find.byKey(const ValueKey('create_login_pending')), findsNothing);
+    expect(find.byKey(const ValueKey('create_login_active')), findsNothing);
   });
 
   // ── The filters object itself ─────────────────────────────────────────────

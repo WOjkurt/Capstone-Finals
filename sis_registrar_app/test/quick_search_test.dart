@@ -379,16 +379,23 @@ void main() {
     }, () => MockClient(_api));
   });
 
-  testWidgets('Enrollment has the three steps as tabs; dashboard links open the right tab', (tester) async {
+  testWidgets('Enrollment is one list, not three tabs; dashboard links still open it', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Enrollment')));
       await tester.pumpAndSettle();
-      final tabs = find.byKey(const ValueKey('enrollment_tabs'));
-      for (final t in ['1. Form responses', '2. Applications', '3. Create logins']) {
-        expect(find.descendant(of: tabs, matching: find.textContaining(t)), findsOneWidget, reason: t);
-      }
+      // The three numbered tabs are gone: a student is one row moving through stages, and
+      // checking three places to answer one question is what this replaced.
+      expect(find.byKey(const ValueKey('enrollment_tabs')), findsNothing);
+      expect(find.byKey(const ValueKey('toggle_enrollment_filters')), findsOneWidget);
+
+      // The dashboard still links here by the old stage names.
+      await tester.tap(find.byKey(const ValueKey('nav_Dashboard')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('New Responses'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('toggle_enrollment_filters')), findsOneWidget);
 
       // Dashboard "See all" (recent activity) opens Reports on its Activity log tab.
       await tester.tap(find.byKey(const ValueKey('nav_Dashboard')));
