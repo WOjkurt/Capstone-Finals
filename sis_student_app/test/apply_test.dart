@@ -124,10 +124,40 @@ void main() {
       await tester.pump();
     }
 
+    /// Scrolls to Send and taps it, the way an applicant reaches it.
+    ///
+    /// The form asks its questions one under the next, so it is taller than any viewport worth
+    /// pretending about. Tapping a finder that is off-screen does not fail -- it quietly misses,
+    /// and the test then reads "nothing was submitted" as the behaviour it was checking for.
+    Future<void> tapSubmit(WidgetTester tester) async {
+      final submit = find.byKey(const ValueKey('apply_submit_button'));
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+    }
+
+    /// Scrolls something into view and taps it. Everything on this form is below the fold at
+    /// some point, and an off-screen tap misses silently rather than failing.
+    Future<void> tapAt(WidgetTester tester, Key key) async {
+      final target = find.byKey(key);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+    }
+
+    /// Same, for something found by its words. Answering further down the form scrolls the
+    /// earlier questions off the TOP, so a choice made twice needs reaching for the second time.
+    Future<void> tapText(WidgetTester tester, String text) async {
+      final target = find.text(text);
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+    }
+
     /// Opens the calendar on a date field and accepts whatever it opens on, which is fixed:
     /// a birthday opens 18 years ago, anything else opens at the start of this year.
     Future<void> pickDate(WidgetTester tester, String key) async {
-      await tester.tap(find.byKey(ValueKey(key)));
+      await tapAt(tester, ValueKey(key));
       await tester.pumpAndSettle();
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
@@ -139,7 +169,9 @@ void main() {
     }
 
     Future<void> choose(WidgetTester tester, String key, String value) async {
-      await tester.tap(find.byKey(ValueKey(key)));
+      // Reach the dropdown first: tapping it off-screen opens nothing, and the choice below
+      // then has no menu to find, which surfaces as "Bad state: No element".
+      await tapAt(tester, ValueKey(key));
       await tester.pumpAndSettle();
       await tester.tap(find.text(value).last, warnIfMissed: false);
       await tester.pumpAndSettle();
@@ -202,7 +234,7 @@ void main() {
 
       expect(find.byKey(const ValueKey('apply:previousCollege')), findsNothing);
 
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('apply:previousCollege')), findsOneWidget);
@@ -218,7 +250,7 @@ void main() {
       for (final bad in ['applicant@example', 'appl icant@example.com', 'applicant@', '@example.com']) {
         await type(tester, 'apply_email', bad);
         await act(tester, () async {
-          await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+          await tapSubmit(tester);
         });
         expect(requests.where((r) => r.method == 'POST'), isEmpty, reason: 'sent "$bad"');
       }
@@ -230,7 +262,7 @@ void main() {
       await pump(tester);
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect(requests.where((r) => r.method == 'POST'), isEmpty);
@@ -243,7 +275,7 @@ void main() {
       await fillTheRequiredAnswers(tester);
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final sent = sentForm();
@@ -259,14 +291,14 @@ void main() {
 
     testWidgets('a transferee is sent as one', (tester) async {
       await pump(tester);
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       await fillTheRequiredAnswers(tester);
       await type(tester, 'apply:previousCollege', 'Some University');
       await type(tester, 'apply:previousCourse', 'BS Information Technology');
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final form = sentForm()['form'] as Map<String, dynamic>;
@@ -283,7 +315,7 @@ void main() {
       await type(tester, 'apply_c2:contactNo', '09170000002');
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final contacts = sentForm()['contacts'] as List<dynamic>;
@@ -296,15 +328,15 @@ void main() {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
 
-      await tester.tap(find.byKey(const ValueKey('apply_presentMedicalConditions:Allergies')));
+      await tapAt(tester, const ValueKey('apply_presentMedicalConditions:Allergies'));
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('apply_presentMedicalConditions:Lung Problems')));
+      await tapAt(tester, const ValueKey('apply_presentMedicalConditions:Lung Problems'));
       await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('apply_immunizationHistory:BCG')));
+      await tapAt(tester, const ValueKey('apply_immunizationHistory:BCG'));
       await tester.pump();
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final form = sentForm()['form'] as Map<String, dynamic>;
@@ -325,7 +357,7 @@ void main() {
       await tester.pump();
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect((sentForm()['form'] as Map<String, dynamic>)['pastMedicalHistory'], isNull);
@@ -334,7 +366,7 @@ void main() {
     testWidgets('a transferee previous student number is sent under the key the system uses',
         (tester) async {
       await pump(tester);
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       await fillTheRequiredAnswers(tester);
       await type(tester, 'apply:previousCollege', 'Some University');
@@ -342,7 +374,7 @@ void main() {
       await type(tester, 'apply:previousStudentID', '2019-00123');
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final form = sentForm()['form'] as Map<String, dynamic>;
@@ -385,7 +417,7 @@ void main() {
       await type(tester, 'apply_c1:facebookAccount', 'pedro.cruz');
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final father = (sentForm()['contacts'] as List<dynamic>).single as Map<String, dynamic>;
@@ -400,11 +432,11 @@ void main() {
       await fillTheRequiredAnswers(tester);
 
       // Ticked with no guardian named: there is nobody for it to describe, so nothing is sent.
-      await tester.tap(find.byKey(const ValueKey('apply_lives_with_guardian')));
+      await tapAt(tester, const ValueKey('apply_lives_with_guardian'));
       await tester.pump();
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect(sentForm()['contacts'], isEmpty);
@@ -416,11 +448,11 @@ void main() {
       await type(tester, 'apply_c3:firstName', 'Tita');
       await type(tester, 'apply_c3:lastName', 'Reyes');
       await type(tester, 'apply_c3:guardianRelationshipDescription', 'Aunt');
-      await tester.tap(find.byKey(const ValueKey('apply_lives_with_guardian')));
+      await tapAt(tester, const ValueKey('apply_lives_with_guardian'));
       await tester.pump();
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final guardian = (sentForm()['contacts'] as List<dynamic>).single as Map<String, dynamic>;
@@ -433,7 +465,7 @@ void main() {
       await pump(tester);
       expect(find.byKey(const ValueKey('apply_year_level_picker')), findsNothing);
 
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('apply_year_level_picker')), findsOneWidget);
 
@@ -443,7 +475,7 @@ void main() {
       await choose(tester, 'apply_year_level_picker', '3rd year');
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect((sentForm()['form'] as Map<String, dynamic>)['yearLevel'], 3);
@@ -454,7 +486,7 @@ void main() {
       await fillTheRequiredAnswers(tester);
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect(find.byKey(const ValueKey('apply_submitted')), findsOneWidget);
@@ -473,7 +505,7 @@ void main() {
       await fillTheRequiredAnswers(tester);
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect(find.textContaining('closed right now'), findsOneWidget);
@@ -491,7 +523,7 @@ void main() {
       await fillTheRequiredAnswers(tester);
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       expect(find.textContaining('wait a minute'), findsOneWidget);
@@ -499,17 +531,17 @@ void main() {
 
     testWidgets('switching back to new student drops the transferee answers', (tester) async {
       await pump(tester);
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       await fillTheRequiredAnswers(tester);
       await type(tester, 'apply:previousCollege', 'Some University');
       await choose(tester, 'apply_year_level_picker', '3rd year');
 
-      await tester.tap(find.text('New student'));
+      await tapText(tester, 'New student');
       await tester.pumpAndSettle();
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       final form = sentForm()['form'] as Map<String, dynamic>;
@@ -523,7 +555,7 @@ void main() {
 
     testWidgets('the whole form fits a phone screen without overflowing', (tester) async {
       await pump(tester, width: 360);
-      await tester.tap(find.text('Transferring in'));
+      await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
 
       // Every section has to lay out, including the ones only a transferee sees.
@@ -551,7 +583,7 @@ void main() {
       final before = tester.getTopLeft(nationality).dy;
 
       await act(tester, () async {
-        await tester.tap(find.byKey(const ValueKey('apply_submit_button')));
+        await tapSubmit(tester);
       });
 
       // 'About you' holds the first missing answer, so the page came back up to it.

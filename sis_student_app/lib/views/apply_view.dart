@@ -331,7 +331,7 @@ class _ApplyViewState extends State<ApplyView> {
                 onChanged: (v) => _email = v,
               ),
             ]),
-            _section('About you', key: _aboutYouKey, [
+            _section('About you', key: _aboutYouKey, accent: true, [
               EnrollmentFieldGrid(
                 data: _form,
                 fields: enrollmentPersonalFields,
@@ -574,19 +574,19 @@ class _ApplyViewState extends State<ApplyView> {
         ),
       );
 
-  Widget _section(String title, List<Widget> children, {Key? key}) => Padding(
+  /// One subject of the form, as its own card. The applicant answers "About you", then "Where to
+  /// reach you" -- never a wall of forty questions. The first card carries the school's colour so
+  /// the eye starts at the top of the form.
+  Widget _section(String title, List<Widget> children, {Key? key, bool accent = false}) => Padding(
         key: key,
-        padding: const EdgeInsets.only(bottom: 20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(title,
-                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-            ),
-            ...children,
-          ],
+        padding: const EdgeInsets.only(bottom: 16),
+        child: EnrollmentFormCard(
+          title: title,
+          accent: accent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          ),
         ),
       );
 

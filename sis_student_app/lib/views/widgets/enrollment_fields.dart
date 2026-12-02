@@ -14,6 +14,76 @@ import '../../utils/phone_zip.dart';
 
 final _day = DateFormat('MMM d, yyyy');
 
+/// A section of the form as its own card: a white panel on the page's grey, holding a heading
+/// and the questions under it.
+///
+/// Dividing a long form into cards is what makes it answerable. The student is never looking at
+/// thirty questions -- they are looking at "Address", then "Family" -- and the gap between cards
+/// is the pause between one subject and the next. The first card on a step carries a coloured
+/// bar so the eye lands there before anything else.
+class EnrollmentFormCard extends StatelessWidget {
+  final String? title;
+  final String? description;
+
+  /// Marks the description where something else needs to point at it by name.
+  final Key? descriptionKey;
+  final Widget child;
+
+  /// Draws the school's colour across the top. Used once per step, on the first card.
+  final bool accent;
+
+  const EnrollmentFormCard({
+    super.key,
+    this.title,
+    this.description,
+    this.descriptionKey,
+    required this.child,
+    this.accent = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.cardBg,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (accent) Container(height: 8, color: AppColors.primary),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 22),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (title != null)
+                  Text(title!,
+                      style: const TextStyle(
+                          fontSize: 17, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                if (description != null) ...[
+                  const SizedBox(height: 4),
+                  Text(description!,
+                      key: descriptionKey,
+                      style: const TextStyle(fontSize: 13, height: 1.45, color: AppColors.textSecondary)),
+                ],
+                if (title != null || description != null) ...[
+                  const SizedBox(height: 14),
+                  const Divider(height: 1, color: AppColors.border),
+                  const SizedBox(height: 18),
+                ],
+                child,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// One field of the form: its key in the API's form, its label, and how to check it.
 class EnrollmentField {
   final String key;
@@ -240,33 +310,76 @@ class EnrollmentFieldGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
-      final columns = box.maxWidth < 520 ? 1 : (box.maxWidth < 760 ? 2 : 3);
-      const gap = 12.0;
-      final cell = (box.maxWidth - gap * (columns - 1)) / columns;
+      // One question under the last, the way a form you fill in reads: the eye goes straight down
+      // the page and the next thing asked is always directly below. Side-by-side columns save
+      // height but make a long form a puzzle about where to look next.
+      final narrow = box.maxWidth < 520;
       // On a phone, fields the student cannot change are one short card instead of a tall box each.
-      final compact = columns == 1 && fields.any((f) => locked.contains(f.key));
-      final shownAsBoxes = compact ? fields.where((f) => !locked.contains(f.key)) : fields;
+      final compact = narrow && fields.any((f) => locked.contains(f.key));
+      final shownAsQuestions = compact ? fields.where((f) => !locked.contains(f.key)) : fields;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (compact) ...[
             _LockedCard(data: data, fields: [for (final f in fields) if (locked.contains(f.key)) f]),
-            const SizedBox(height: gap),
+            const SizedBox(height: 20),
           ],
-          Wrap(
-            spacing: gap,
-            runSpacing: gap,
-            children: [
-              for (final f in shownAsBoxes)
-                SizedBox(
-                  width: f.wide && columns > 1 ? cell * 2 + gap : cell,
-                  child: _field(f, locked.contains(f.key), _changed(f.key)),
-                ),
-            ],
-          ),
+          for (final (i, f) in shownAsQuestions.indexed) ...[
+            if (i > 0) const SizedBox(height: 22),
+            _question(f, locked.contains(f.key), _changed(f.key)),
+          ],
         ],
       );
     });
+  }
+
+  /// One question: what is being asked, then the answer under it.
+  ///
+  /// The label sits above the field rather than floating inside it, because a floating label
+  /// disappears into the value once something is typed -- fine for a login box, poor on a form of
+  /// thirty questions somebody is checking over before sending.
+  Widget _question(EnrollmentField f, bool isLocked, bool isChanged) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Flexible(
+              child: RichText(
+                text: TextSpan(
+                  text: f.label,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w500, color: AppColors.textPrimary, height: 1.35),
+                  children: [
+                    if (f.required)
+                      const TextSpan(text: ' *', style: TextStyle(color: AppColors.error, fontWeight: FontWeight.w700)),
+                  ],
+                ),
+              ),
+            ),
+            if (isLocked) ...[
+              const SizedBox(width: 6),
+              const Icon(Icons.lock_outline_rounded, size: 14, color: AppColors.textMuted),
+            ],
+            if (isChanged) ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.accentAmberLight,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Text('changed',
+                    style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 6),
+        _field(f, isLocked, isChanged),
+      ],
+    );
   }
 
   Widget _field(EnrollmentField f, bool isLocked, bool isChanged) {
@@ -277,28 +390,28 @@ class EnrollmentFieldGrid extends StatelessWidget {
           : (value.isEmpty ? '—' : value);
       return InputDecorator(
         key: ValueKey('$prefix:${f.key}'),
-        decoration: InputDecoration(
-          labelText: f.label,
-          border: const OutlineInputBorder(),
-          filled: true,
-          fillColor: AppColors.borderSubtle,
-          suffixIcon: const Icon(Icons.lock_outline_rounded, size: 16, color: AppColors.textMuted),
+        decoration: const InputDecoration(
+          isDense: true,
+          contentPadding: EdgeInsets.only(bottom: 8),
+          enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
+          border: UnderlineInputBorder(borderSide: BorderSide(color: AppColors.border)),
         ),
-        child: Text(shown, style: const TextStyle(fontSize: 14, color: AppColors.textSecondary)),
+        child: Text(shown, style: const TextStyle(fontSize: 15, color: AppColors.textSecondary)),
       );
     }
 
+    // An underline, not a box. Thirty boxed fields read as thirty objects competing for
+    // attention; a rule under each answer leaves the question itself as the loudest thing on
+    // the line, which is the point of a form.
+    final line = isChanged ? const Color(0xFFF59E0B) : AppColors.border;
     final decoration = InputDecoration(
-      labelText: f.required ? '${f.label} *' : f.label,
-      border: const OutlineInputBorder(),
+      isDense: true,
+      contentPadding: const EdgeInsets.only(bottom: 8),
       errorMaxLines: 2,
-      helperText: isChanged ? 'changed' : null,
-      helperStyle: const TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w700),
-      enabledBorder: isChanged
-          ? const OutlineInputBorder(borderSide: BorderSide(color: Color(0xFFF59E0B), width: 1.5))
-          : null,
-      filled: isChanged,
-      fillColor: isChanged ? AppColors.accentAmberLight : null,
+      enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: line, width: isChanged ? 1.5 : 1)),
+      border: UnderlineInputBorder(borderSide: BorderSide(color: line)),
+      focusedBorder: const UnderlineInputBorder(
+          borderSide: BorderSide(color: AppColors.primary, width: 2)),
     );
     String? validate(String? v) => fieldProblem(f, v);
 

@@ -499,40 +499,51 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     );
   }
 
+  /// The gap between one card and the next. It is the pause between subjects, so it is wider
+  /// than any gap inside a card.
+  static const _cardGap = SizedBox(height: 16);
+
   Widget _stepBody(ReenrollmentStatus s) => switch (_step) {
         0 => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (s.filledFromTerm != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Text(
-                    'Filled in from your ${s.filledFromTerm} enrollment. Change only what is different.',
-                    key: const ValueKey('filled_in_note'),
-                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-                  ),
-                ),
-              _fields(_form, _personal, s.lockedFields, _changed),
+              EnrollmentFormCard(
+                accent: true,
+                title: _steps[0],
+                description: s.filledFromTerm != null
+                    ? 'Filled in from your ${s.filledFromTerm} enrollment. Change only what is different.'
+                    : 'Tell us about yourself.',
+                descriptionKey: s.filledFromTerm != null ? const ValueKey('filled_in_note') : null,
+                child: _fields(_form, _personal, s.lockedFields, _changed),
+              ),
             ],
           ),
         1 => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _fields(_form, _mainAddress, s.lockedFields, _changed),
-              const SizedBox(height: 16),
-              if (_showProvincial) ...[
-                const Text('Provincial address',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
-                const SizedBox(height: 10),
-                _fields(_form, _provincial, s.lockedFields, _changed),
-              ] else
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    key: const ValueKey('add_provincial_address'),
-                    icon: const Icon(Icons.add_rounded, size: 18),
-                    label: const Text('Add a provincial address'),
-                    onPressed: () => setState(() => _showProvincial = true),
+              EnrollmentFormCard(
+                accent: true,
+                title: _steps[1],
+                description: 'Where you live now and how we can reach you.',
+                child: _fields(_form, _mainAddress, s.lockedFields, _changed),
+              ),
+              _cardGap,
+              if (_showProvincial)
+                EnrollmentFormCard(
+                  title: 'Provincial address',
+                  description: 'Only if your home province address is different.',
+                  child: _fields(_form, _provincial, s.lockedFields, _changed),
+                )
+              else
+                EnrollmentFormCard(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton.icon(
+                      key: const ValueKey('add_provincial_address'),
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: const Text('Add a provincial address'),
+                      onPressed: () => setState(() => _showProvincial = true),
+                    ),
                   ),
                 ),
             ],
@@ -540,26 +551,36 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         2 => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (_contacts.isEmpty)
-                const Text('No parent or guardian on file. Please tell the Registrar.',
-                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-              for (final type in _relations.keys)
-                if (_contacts.containsKey(type)) _contactCard(type),
+              EnrollmentFormCard(
+                accent: true,
+                title: _steps[2],
+                description: _contacts.isEmpty
+                    ? 'No parent or guardian on file. Please tell the Registrar.'
+                    : 'Who we contact about you. Open each one to check their details.',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final type in _relations.keys)
+                      if (_contacts.containsKey(type)) _contactCard(type),
+                  ],
+                ),
+              ),
             ],
           ),
         3 => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Family', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              _fields(_form, _family, s.lockedFields, _changed),
-              const SizedBox(height: 20),
-              const Text('Health', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              const Text('Leave empty what does not apply to you.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              const SizedBox(height: 10),
-              _fields(_form, _health, s.lockedFields, _changed),
+              EnrollmentFormCard(
+                accent: true,
+                title: 'Family',
+                child: _fields(_form, _family, s.lockedFields, _changed),
+              ),
+              _cardGap,
+              EnrollmentFormCard(
+                title: 'Health',
+                description: 'Leave empty what does not apply to you.',
+                child: _fields(_form, _health, s.lockedFields, _changed),
+              ),
             ],
           ),
         _ => _review(s),
