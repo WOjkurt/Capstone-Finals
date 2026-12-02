@@ -593,10 +593,44 @@ public class EnrollmentService : IEnrollmentService
             ? await _applicationRepository.GetByStatusAsync(status.Value)
             : await _applicationRepository.GetAllAsync();
 
+        return await MapListAsync(applications);
+    }
+
+    public async Task<List<EnrollmentApplicationResponseDto>> GetApplicationsAsync(EnrollmentListFilterDto filter)
+    {
+        return await MapListAsync(await _applicationRepository.GetFilteredAsync(filter));
+    }
+
+    /// <summary>
+    /// Maps a page of applications, and marks which students Accounting is holding.
+    ///
+    /// <para>
+    /// The hold lookup is ONE query for the whole page rather than one per row. Mapping a row
+    /// already costs three queries, so a per-row hold check would add a fourth to every line of
+    /// a 45-row screen to answer a question that one <c>IN</c> can answer for all of them.
+    /// </para>
+    /// </summary>
+    private async Task<List<EnrollmentApplicationResponseDto>> MapListAsync(List<EnrollmentApplication> applications)
+    {
         var result = new List<EnrollmentApplicationResponseDto>();
         foreach (var app in applications)
         {
             result.Add(await MapToDtoAsync(app));
+        }
+
+        var studentIds = result
+            .Where(r => r.StudentUserID.HasValue && r.StudentUserID.Value != Guid.Empty)
+            .Select(r => r.StudentUserID!.Value)
+            .Distinct()
+            .ToList();
+
+        if (studentIds.Count > 0)
+        {
+            var held = await _applicationRepository.GetStudentsWithUnpaidBalanceAsync(studentIds);
+            foreach (var row in result)
+            {
+                row.HasUnpaidBalance = row.StudentUserID.HasValue && held.Contains(row.StudentUserID.Value);
+            }
         }
 
         return result;

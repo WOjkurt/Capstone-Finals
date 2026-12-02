@@ -234,8 +234,12 @@ public class EnrollmentApplicationsController : ControllerBase
         return Ok(applications);
     }
 
+    /// <summary>
+    /// The Enrollment list. <c>status</c> is kept as its own parameter because callers already
+    /// send it by name ("pending", "approved"); everything else arrives as the filter object.
+    /// </summary>
     [HttpGet]
-    public async Task<IActionResult> GetAll([FromQuery] string? status)
+    public async Task<IActionResult> GetAll([FromQuery] string? status, [FromQuery] EnrollmentListFilterDto filter)
     {
         if (!string.IsNullOrWhiteSpace(status))
         {
@@ -243,16 +247,21 @@ public class EnrollmentApplicationsController : ControllerBase
             {
                 return BadRequest(new
                 {
-                    message = "Invalid status filter. Allowed values: pending (1), approved (2), rejected (3), active (4)."
+                    message = "Invalid status filter. Allowed values: pending (1), approved (2), " +
+                              "rejected (3), active (4), confirmed (5), withdrawn (6)."
                 });
             }
 
-            var filtered = await _enrollmentService.GetApplicationsAsync(parsedStatus);
-            return Ok(filtered);
+            filter.Status = parsedStatus;
         }
 
-        var all = await _enrollmentService.GetApplicationsAsync(null);
-        return Ok(all);
+        if (filter.ConfirmedFrom.HasValue && filter.ConfirmedTo.HasValue &&
+            filter.ConfirmedTo.Value.Date < filter.ConfirmedFrom.Value.Date)
+        {
+            return BadRequest(new { message = "The 'confirmed to' date cannot be before the 'confirmed from' date." });
+        }
+
+        return Ok(await _enrollmentService.GetApplicationsAsync(filter));
     }
 
     [HttpGet("{id:guid}")]

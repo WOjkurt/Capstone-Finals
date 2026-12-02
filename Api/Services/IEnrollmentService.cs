@@ -16,6 +16,9 @@ public interface IEnrollmentService
     Task<EnrollmentApplicationResponseDto?> GetLatestFormForStudentAsync(Guid studentUserId);
     Task<List<EnrollmentApplicationResponseDto>> GetApprovedApplicationsAsync();
     Task<List<EnrollmentApplicationResponseDto>> GetApplicationsAsync(int? status = null);
+
+    /// <summary>The Enrollment list as the Registrar narrowed it, with each row's paid state.</summary>
+    Task<List<EnrollmentApplicationResponseDto>> GetApplicationsAsync(EnrollmentListFilterDto filter);
     /// <summary>Confirms this term's enrollment: the step that produces the Enrollment Sheet.</summary>
     Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId);
 

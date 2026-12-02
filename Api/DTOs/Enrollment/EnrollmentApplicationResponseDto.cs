@@ -20,6 +20,13 @@ public class EnrollmentApplicationResponseDto
     /// <summary>What a returning student changed since their last enrollment.</summary>
     public List<string> ChangedFields { get; set; } = new();
 
+    /// <summary>
+    /// True when Accounting is holding this student for an unpaid balance. It is their hold,
+    /// not an amount: no money is stored in this system, so this says "Accounting says not yet"
+    /// and nothing more. False for an applicant with no account, who has no hold to have.
+    /// </summary>
+    public bool HasUnpaidBalance { get; set; }
+
     /// <summary>The office's "Date Confirmed": when the Registrar confirmed this term's
     /// enrollment, which is a different day from <see cref="CreatedAt"/>.</summary>
     public DateTime? ConfirmedAt { get; set; }
