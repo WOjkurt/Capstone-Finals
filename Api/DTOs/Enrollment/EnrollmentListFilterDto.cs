@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Mvc.ModelBinding;
+
 namespace Api.DTOs.Enrollment;
 
 /// <summary>
@@ -12,7 +14,17 @@ namespace Api.DTOs.Enrollment;
 /// </summary>
 public class EnrollmentListFilterDto
 {
-    /// <summary>1 Pending, 2 Approved, 3 Rejected, 4 Active, 5 Confirmed, 6 Withdrawn.</summary>
+    /// <summary>
+    /// 1 Pending, 2 Approved, 3 Rejected, 4 Active, 5 Confirmed, 6 Withdrawn.
+    ///
+    /// <para>
+    /// NEVER bound from the query string. Callers send <c>?status=approved</c> by name, and this
+    /// object is bound from the same query: without this attribute ASP.NET also binds "approved"
+    /// into this int and fails, which [ApiController] turns into a 400 before the action runs.
+    /// The controller parses the name and sets this itself.
+    /// </para>
+    /// </summary>
+    [BindNever]
     public int? Status { get; set; }
 
     /// <summary>A single term, when she picked one outright.</summary>
