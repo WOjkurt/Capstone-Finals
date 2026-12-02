@@ -61,4 +61,61 @@ public class EnrollmentFormDatesTests
         Assert.Contains("last year", ex.Message);
         Assert.Contains("yearGraduated", ex.Path);
     }
+
+    /// <summary>
+    /// What the API writes for an unset date, it must be able to read back.
+    ///
+    /// <para>
+    /// A student with no enrollment form on file is handed a seeded form, and every date nobody
+    /// ever collected is the default <see cref="DateOnly"/>. The converter wrote that out as
+    /// "0001-01-01" while its own reader rejected any year before 1900, so the form came back
+    /// refused with *"0001-01-01" is not a date we can read* -- about a box the student had never
+    /// touched. There was nothing they could type to get past it. Found in the live system on
+    /// 2026-12-03, on Year Graduated.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnUnsetDate_SurvivesTheRoundTrip()
+    {
+        // A form with no year graduated, exactly as a seeded first form arrives.
+        var form = JsonSerializer.Deserialize<CreateEnrollmentApplicationDto>(
+            Payload("2007-05-01", ""), Web)!.Form;
+        Assert.Equal(default, form.YearGraduated);
+
+        // What the API hands the student.
+        var json = JsonSerializer.Serialize(form, Web);
+
+        // Not the bare default date: Read refuses anything before 1900.
+        Assert.DoesNotContain("0001-01-01", json);
+
+        // And what comes back when the student submits it unchanged.
+        var back = JsonSerializer.Deserialize<EnrollmentFormDto>(json, Web)!;
+        Assert.Equal(default, back.YearGraduated);
+        Assert.Equal(new DateOnly(2007, 5, 1), back.DateOfBirth);
+    }
+
+    /// <summary>
+    /// Accepted on the way in too, because older builds wrote it and a client handed one sends it
+    /// straight back.
+    /// </summary>
+    [Theory]
+    [InlineData("0001-01-01")]
+    [InlineData("")]
+    public void TheDefaultDateIsReadAsNotGiven(string text)
+    {
+        var dto = JsonSerializer.Deserialize<CreateEnrollmentApplicationDto>(
+            Payload("2007-05-01", text), Web)!;
+
+        Assert.Equal(default, dto.Form.YearGraduated);
+        Assert.Equal(new DateOnly(2007, 5, 1), dto.Form.DateOfBirth);
+    }
+
+    /// <summary>A year the office could not have meant is still refused.</summary>
+    [Theory]
+    [InlineData("0002-01-01")]
+    [InlineData("1899-12-31")]
+    [InlineData("last year")]
+    public void AnImpossibleDateIsStillRefused(string text) =>
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<CreateEnrollmentApplicationDto>(
+            Payload("2007-05-01", text), Web));
 }

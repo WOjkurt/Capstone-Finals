@@ -22,6 +22,10 @@ public static class FlexibleDate
         var value = text?.Trim();
         if (string.IsNullOrEmpty(value)) return true;
 
+        // The default DateOnly, which this file uses to mean "not given". Accepted because it is
+        // what older builds wrote for an empty date and what any client handed one will send back.
+        if (value == "0001-01-01") return true;
+
         if (Regex.IsMatch(value, @"^\d{4}$")) value += "-1-1";
         else if (Regex.IsMatch(value, @"^\d{4}-\d{1,2}$")) value += "-1";
 
@@ -44,8 +48,21 @@ public class FlexibleDateConverter : JsonConverter<DateOnly>
         return FlexibleDate.TryParse(text, out var date) ? date ?? default : throw new JsonException(FlexibleDate.Message(text));
     }
 
+    /// <summary>
+    /// An unset date goes out as empty text, not as "0001-01-01".
+    ///
+    /// <para>
+    /// Read treats empty as "not given" and rejects any year before 1900, so writing the raw
+    /// default meant the API could not read back its own output: a student with no year graduated
+    /// on file was sent "0001-01-01", the form handed it straight back, and the submission was
+    /// refused with *"0001-01-01" is not a date we can read*. Nobody could get past it, because
+    /// there was nothing they had typed wrong.
+    /// </para>
+    /// </summary>
     public override void Write(Utf8JsonWriter writer, DateOnly value, JsonSerializerOptions options) =>
-        writer.WriteStringValue(value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
+        writer.WriteStringValue(value == default
+            ? string.Empty
+            : value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture));
 }
 
 public class FlexibleNullableDateConverter : JsonConverter<DateOnly?>

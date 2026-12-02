@@ -546,10 +546,15 @@ class _LockedCard extends StatelessWidget {
 }
 
 
-/// A date the applicant picks from a calendar. Holds no text of its own, so there is nothing to
-/// mistype: it reads yyyy-MM-dd and writes yyyy-MM-dd, which is what the API stores. It is a
-/// FormField so that a required date left empty is marked here, beside the question, rather than
-/// only coming back from the server as a refusal.
+/// A date the applicant picks from a calendar, or types. It reads yyyy-MM-dd and writes
+/// yyyy-MM-dd, which is what the API stores. It is a FormField so that a required date left empty
+/// is marked here, beside the question, rather than only coming back from the server as a refusal.
+///
+/// The picker's own keyboard mode parses with [MaterialLocalizations.parseCompactDate], which
+/// accepts only mm/dd/yyyy with slashes -- so "10-27-2004" was refused with a bare
+/// "Invalid format." that never said what the format was. The hint and the two error strings
+/// below say it. A birthday opens straight in typing mode: nobody wants to page a calendar back
+/// twenty years.
 class _DateField extends StatelessWidget {
   final EnrollmentField field;
   final String value;
@@ -575,14 +580,23 @@ class _DateField extends StatelessWidget {
           return InkWell(
             onTap: () async {
               final now = DateTime.now();
+              final birthday = field.key == 'dateOfBirth';
               final picked = await showDatePicker(
                 context: context,
                 // A birthday opens around school age; anything else opens at this year.
                 initialDate: chosen ??
-                    (field.key == 'dateOfBirth' ? DateTime(now.year - 18) : DateTime(now.year)),
+                    (birthday ? DateTime(now.year - 18) : DateTime(now.year)),
                 firstDate: DateTime(now.year - 100),
                 lastDate: now,
                 helpText: field.label,
+                // Typing beats paging a calendar back twenty years.
+                initialEntryMode: birthday && chosen == null
+                    ? DatePickerEntryMode.input
+                    : DatePickerEntryMode.calendar,
+                fieldHintText: 'mm/dd/yyyy',
+                fieldLabelText: field.label,
+                errorFormatText: 'Type it like 10/27/2004, with slashes.',
+                errorInvalidText: 'That date is outside the years we accept.',
               );
               if (picked == null) return;
               final iso = _iso.format(picked);
