@@ -45,6 +45,70 @@ public partial class ReenrollmentService : IReenrollmentService
         nameof(EnrollmentFormDto.PreviousStudentID),
     };
 
+    /// <summary>
+    /// The form for a student the office has no form for.
+    ///
+    /// <para>
+    /// Every one of the 279 students on this server was imported from the Registrar's
+    /// spreadsheets, never enrolled through this system, so not one of them has an enrollment
+    /// form on file. Re-enrollment used to refuse all of them -- "we don't have your enrollment
+    /// form" -- which made the feature unusable for the entire student body. They fill it in
+    /// themselves instead, starting from the little the record does hold.
+    /// </para>
+    /// </summary>
+    private static EnrollmentFormDto SeedFrom(Domain.IdentityAccess.UserDetails details) => new()
+    {
+        // What the record holds.
+        FirstName = details.Firstname,
+        LastName = details.Lastname,
+        LRN = details.LRN,
+        YearLevel = details.YearLevel ?? 1,
+
+        // What nobody has ever collected. Empty, not absent: these columns are NOT NULL, and ''
+        // is how this system already stores "no middle name" and "never went to college".
+        MiddleName = string.Empty,
+        Suffix = string.Empty,
+        PlaceOfBirth = string.Empty,
+        Sex = string.Empty,
+        CivilStatus = string.Empty,
+        Nationality = string.Empty,
+        MobileNumber = string.Empty,
+        Barangay = string.Empty,
+        Province = string.Empty,
+        ZipCode = string.Empty,
+        LastSchoolAttended = string.Empty,
+        SchoolAddress = string.Empty,
+        PreviousCollege = string.Empty,
+        PreviousCourse = string.Empty,
+    };
+
+    /// <summary>
+    /// Which of the <see cref="LockedFields"/> are actually the office's to keep.
+    ///
+    /// <para>
+    /// A field is the Registrar's where the record already holds it, and the student's where
+    /// nobody has ever collected it. Locking all fifteen on a first form would hand somebody a
+    /// page of empty boxes they are not allowed to type in; locking none would let their typing
+    /// disagree with the name the office already has on file.
+    /// </para>
+    /// </summary>
+    private static List<string> LockedFor(EnrollmentFormDto seed) =>
+        LockedFields.Where(name =>
+        {
+            var value = typeof(EnrollmentFormDto).GetProperty(name)!.GetValue(seed);
+            return value switch
+            {
+                null => false,
+                string text => !string.IsNullOrWhiteSpace(text),
+                // A date that was never set reads as 0001-01-01 rather than null, so "has a
+                // value" has to mean more than "is not null" -- otherwise an unknown birthday
+                // locks itself and then overwrites whatever the student typed with the year 1.
+                DateOnly date => date != default,
+                DateTime moment => moment != default,
+                _ => true,
+            };
+        }).ToList();
+
     // Set by the server, so never counted as a change.
     private static readonly string[] SetByServer =
     {
@@ -159,10 +223,9 @@ public partial class ReenrollmentService : IReenrollmentService
         }
 
         var (source, contacts) = await LatestFormAsync(studentId);
-        if (source == null)
-        {
-            return NotEligible("We don't have your enrollment form on file. Please see the Registrar.");
-        }
+        // No form on file is the normal case for a student the office imported rather than
+        // enrolled, so it is a form to fill in, not a reason to turn them away.
+        var firstForm = source == null;
 
         var lastLabel = TermLabel.Format(lastTerm.SchoolYear, lastTerm.Semester);
         bool cleared = await _context.GradeClearances.AsNoTracking()
@@ -185,16 +248,24 @@ public partial class ReenrollmentService : IReenrollmentService
             return Done(term, source, contacts, details);
         }
 
-        int current = details.YearLevel ?? source.YearLevel;
+        int current = details.YearLevel ?? source?.YearLevel ?? 1;
         status.YearLevelChoices = new[] { current, current + 1 }.Where(y => y is >= 1 and <= 5).Distinct().ToList();
         status.State = ReenrollmentStates.Ready;
-        status.Form = EnrollmentFormMapping.ToDto(source);
+        status.IsFirstForm = firstForm;
+        status.Form = firstForm ? SeedFrom(details) : EnrollmentFormMapping.ToDto(source!);
         status.Form.YearLevel = current;
+        if (firstForm)
+        {
+            // Only what the record actually holds stays the Registrar's.
+            status.LockedFields = LockedFor(status.Form);
+        }
         status.Contacts = contacts.OrderBy(c => c.RelationType).Select(EnrollmentFormMapping.ToDto).ToList();
-        status.FilledFromTerm = await _context.EnrollmentApplications.AsNoTracking()
-            .Where(a => a.ApplicationID == source.ApplicationID && a.Term != null)
-            .Select(a => TermLabel.Format(a.Term!.SchoolYear, a.Term.Semester))
-            .FirstOrDefaultAsync();
+        status.FilledFromTerm = firstForm
+            ? null
+            : await _context.EnrollmentApplications.AsNoTracking()
+                .Where(a => a.ApplicationID == source!.ApplicationID && a.Term != null)
+                .Select(a => TermLabel.Format(a.Term!.SchoolYear, a.Term.Semester))
+                .FirstOrDefaultAsync();
         return Done(term, source, contacts, details);
     }
 
@@ -256,14 +327,20 @@ public partial class ReenrollmentService : IReenrollmentService
             throw new InvalidOperationException("Contacts must be one father, one mother and one guardian at most.");
         }
 
-        var source = look.Source!;
+        var source = look.Source;
         var details = look.Details!;
         var program = await _context.AcademicPrograms.AsNoTracking().FirstAsync(p => p.ProgramID == details.ProgramID);
 
+        // A student with no form on file is filling one in for the first time, so what the
+        // office "already has" is only what the record holds -- their name, and their LRN if it
+        // was imported. The rest is theirs to supply, and must not be overwritten with blanks.
+        var firstForm = source == null;
+        var kept = firstForm ? SeedFrom(details) : EnrollmentFormMapping.ToDto(source!);
+        var lockedNow = firstForm ? LockedFor(kept) : LockedFields.ToList();
+
         // Start from what the student sent, then put back everything they may not change.
         var form = dto.Form;
-        var kept = EnrollmentFormMapping.ToDto(source);
-        foreach (var name in LockedFields)
+        foreach (var name in lockedNow)
         {
             var prop = typeof(EnrollmentFormDto).GetProperty(name)!;
             prop.SetValue(form, prop.GetValue(kept));
@@ -274,7 +351,11 @@ public partial class ReenrollmentService : IReenrollmentService
         form.IncomingCourse = program.ProgramCode;
         form.Age = AgeOn(form.DateOfBirth, today) ?? kept.Age;
 
-        var changed = ChangedFields(kept, form, look.SourceContacts, dto.Contacts);
+        // Nothing to have changed from: a first form is not an edit of anything, and comparing
+        // it against an empty seed would report every answer as "changed" to the Registrar.
+        var changed = firstForm
+            ? new List<string>()
+            : ChangedFields(kept, form, look.SourceContacts, dto.Contacts);
 
         await using var transaction = await _context.Database.BeginTransactionAsync();
         try

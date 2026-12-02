@@ -512,8 +512,9 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                 title: _steps[0],
                 description: s.filledFromTerm != null
                     ? 'Filled in from your ${s.filledFromTerm} enrollment. Change only what is different.'
-                    : 'Tell us about yourself.',
-                descriptionKey: s.filledFromTerm != null ? const ValueKey('filled_in_note') : null,
+                    : 'We do not have your details on file yet, so please fill them in. '
+                        'Your name and student number come from the Registrar and cannot be changed here.',
+                descriptionKey: const ValueKey('filled_in_note'),
                 child: _fields(_form, _personal, s.lockedFields, _changed),
               ),
             ],

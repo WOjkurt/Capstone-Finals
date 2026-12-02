@@ -22,6 +22,10 @@ class ReenrollmentStatus {
   final Map<String, dynamic>? form;
   final List<Map<String, dynamic>> contacts;
   final String? filledFromTerm;
+
+  /// The office has no enrollment form for this student, so they are filling one in for the
+  /// first time rather than checking over last term's answers.
+  final bool isFirstForm;
   final DateTime? submittedAt;
   final String? applicationStatus;
 
@@ -40,6 +44,7 @@ class ReenrollmentStatus {
     this.form,
     this.contacts = const [],
     this.filledFromTerm,
+    this.isFirstForm = false,
     this.submittedAt,
     this.applicationStatus,
   });
@@ -59,6 +64,7 @@ class ReenrollmentStatus {
         form: (j['form'] as Map?)?.cast<String, dynamic>(),
         contacts: [for (final c in j['contacts'] as List? ?? const []) (c as Map).cast<String, dynamic>()],
         filledFromTerm: j['filledFromTerm'] as String?,
+        isFirstForm: j['isFirstForm'] as bool? ?? false,
         submittedAt: DateTime.tryParse(j['submittedAt'] as String? ?? ''),
         applicationStatus: j['applicationStatus'] as String?,
       );

@@ -27,6 +27,13 @@ public class ReenrollmentStatusDto
     /// <summary>Form fields the student cannot change here (name, birth, sex, LRN, schooling before DBTC).</summary>
     public List<string> LockedFields { get; set; } = new();
 
+    /// <summary>
+    /// True when the office has no enrollment form for this student and they are filling one in
+    /// for the first time. The form arrives nearly empty rather than filled from last time, and
+    /// fewer fields are locked -- only the ones the record actually holds.
+    /// </summary>
+    public bool IsFirstForm { get; set; }
+
     /// <summary>Filled only when State is Ready.</summary>
     public EnrollmentFormDto? Form { get; set; }
     public List<ContactDto> Contacts { get; set; } = new();
@@ -43,7 +50,8 @@ public static class ReenrollmentStates
 {
     /// <summary>No term is open for online enrollment today.</summary>
     public const string Closed = "Closed";
-    /// <summary>The student has to see the Registrar (no form on file, no earlier term, already has a load...).</summary>
+    /// <summary>The student has to see the Registrar (no earlier term, already has a load...).
+    /// No form on file is NOT one of these any more -- they fill one in.</summary>
     public const string NotEligible = "NotEligible";
     /// <summary>Not cleared for the last term, or an open hold.</summary>
     public const string OnHold = "OnHold";
