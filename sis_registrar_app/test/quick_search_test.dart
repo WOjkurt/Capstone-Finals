@@ -166,7 +166,9 @@ void main() {
         'Grades',
         'Grading System', 'Grade Sheets', 'Grade Sheets Final Report', 'Grade Releasing',
         'Grade Certification', 'Grade Sheets Verification', 'Grade Modification',
-        'Reports', 'Setup',
+        // The Registrar reads what Accounting entered on the same screen Accounting uses,
+        // so there is one record rather than a copy that drifts.
+        'Reports', 'Student accounts', 'Setup',
       ]);
       expect(items.firstWhere((i) => i['title'] == 'Grades')['group'], isTrue);
       expect(items.where((i) => i['child'] == true).length, 7);

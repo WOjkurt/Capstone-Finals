@@ -91,6 +91,14 @@ class MainLayoutView extends StatefulWidget {
         'activeIcon': Icons.bar_chart_rounded,
         'gapBefore': true,
       },
+      // The Registrar reads what Accounting entered, on the same screen Accounting uses -- one
+      // record, not a copy that drifts. The API lets the Registrar correct it too, which is the
+      // existing rule for holds and is what makes the office workable when Accounting is out.
+      {
+        'title': 'Student accounts',
+        'icon': Icons.account_balance_wallet_outlined,
+        'activeIcon': Icons.account_balance_wallet_rounded,
+      },
       {
         'title': 'Setup',
         'icon': Icons.settings_outlined,
