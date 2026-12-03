@@ -68,7 +68,9 @@ class MockStaffRepository implements StaffRepository {
               ? 'Teacher'
               : request.role == 6
                   ? 'College Head'
-                  : 'Program Head',
+                  : request.role == 7
+                      ? 'Accounting'
+                      : 'Program Head',
       firstname: request.firstname,
       lastname: request.lastname,
       employeeId: request.employeeId,
@@ -151,13 +153,15 @@ class MockStaffRepository implements StaffRepository {
               ? 'Teacher'
               : (request.role ?? current.role) == 6
                   ? 'College Head'
-                  : 'Program Head',
+                  : (request.role ?? current.role) == 7
+                      ? 'Accounting'
+                      : 'Program Head',
       firstname: request.firstname ?? current.firstname,
       lastname: request.lastname ?? current.lastname,
       employeeId: request.employeeId ?? current.employeeId,
       positionId: request.positionId ?? current.positionId,
       positionName: current.positionName,
-      programId: (request.role ?? current.role) == 6
+      programId: ((request.role ?? current.role) == 6 || (request.role ?? current.role) == 7)
           ? null
           : (request.programId ?? current.programId),
       programCode: current.programCode,
@@ -309,6 +313,22 @@ void main() {
       final json = req.toJson();
       expect(json.containsKey('programID'), false);
       expect(json['role'], 2);
+    });
+
+    test('CreateStaffRequest strips programId for Accounting (role 7) and omits programID in toJson', () {
+      final req = CreateStaffRequest(
+        email: 'acct@dbtc-cebu.edu.ph',
+        firstname: 'Acct',
+        lastname: 'Office',
+        role: 7,
+        programId: 1, // should be stripped -- Accounting is not scoped to a program
+      );
+
+      expect(req.role, 7);
+      expect(req.programId, isNull);
+      final json = req.toJson();
+      expect(json.containsKey('programID'), false);
+      expect(json['role'], 7);
     });
 
     test('UpdateStaffRequest strips programId for College Head (role 6) and omits programID in toJson', () {
@@ -547,6 +567,28 @@ void main() {
       expect(created.programId, isNull);
     });
 
+    test('CreateStaffEvent with Accounting (role 7) creates staff with roleName Accounting', () async {
+      mockRepo.staff = [];
+      mockRepo.shouldThrow = false;
+
+      final req = CreateStaffRequest(
+        email: 'acct@dbtc-cebu.edu.ph',
+        firstname: 'Acct',
+        lastname: 'Office',
+        role: 7,
+        programId: null,
+      );
+
+      staffBloc.add(CreateStaffEvent(req));
+      await Future.delayed(const Duration(milliseconds: 50));
+
+      expect(staffBloc.state.staffList.length, 1);
+      final created = staffBloc.state.staffList.first;
+      expect(created.role, 7);
+      expect(created.roleName, 'Accounting');
+      expect(created.programId, isNull);
+    });
+
     test('UpdateStaffEvent to College Head (role 6) updates role and roleName', () async {
       final initialStaff = StaffModel(
         userId: 'u1',
@@ -703,6 +745,44 @@ void main() {
 
       // Print payload for output requirement
       debugPrint('Create College Head Request Payload: $payload');
+    });
+
+    testWidgets('Create Dialog: Accounting (role 7) is offered, hides the program picker, and submits without a program', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Add Staff'));
+      await tester.pumpAndSettle();
+
+      // The role must actually be on offer -- it existed in the API long before the dropdown
+      // listed it, which is the whole reason an Accounting account could not be created.
+      await tester.tap(find.byKey(const ValueKey('add_staff_role_dropdown')));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(DropdownMenuItem<int>, 'Accounting'), findsWidgets);
+      await tester.tap(find.widgetWithText(DropdownMenuItem<int>, 'Accounting').last, warnIfMissed: false);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Academic Program *'), findsNothing);
+      expect(find.text('Academic Program (Optional)'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('staff_email_field')), 'accounting@dbtc-cebu.edu.ph');
+      await tester.enterText(find.byKey(const ValueKey('staff_first_name_field')), 'Ana');
+      await tester.enterText(find.byKey(const ValueKey('staff_last_name_field')), 'Cruz');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Create Account'));
+      await tester.pumpAndSettle();
+
+      expect(mockRepo.lastCreateRequest, isNotNull);
+      expect(mockRepo.lastCreateRequest!.role, 7);
+      expect(mockRepo.lastCreateRequest!.programId, isNull);
+
+      final acctPayload = mockRepo.lastCreateRequest!.toJson();
+      expect(acctPayload.containsKey('programID'), false);
+      expect(acctPayload['role'], 7);
     });
 
     testWidgets('Create Dialog: switching from Program Head to College Head clears program, and switching back requires it', (tester) async {

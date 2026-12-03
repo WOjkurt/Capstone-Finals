@@ -285,6 +285,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                 DropdownMenuItem(value: 3, child: Text('Teacher')),
                                 DropdownMenuItem(value: 4, child: Text('Program Head')),
                                 DropdownMenuItem(value: 6, child: Text('College Head')),
+                                DropdownMenuItem(value: 7, child: Text('Accounting')),
                               ],
                               onChanged: (val) {
                                 if (val != null) {
@@ -524,6 +525,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                 DropdownMenuItem(value: 3, child: Text('Teacher')),
                                 DropdownMenuItem(value: 4, child: Text('Program Head')),
                                 DropdownMenuItem(value: 6, child: Text('College Head')),
+                                DropdownMenuItem(value: 7, child: Text('Accounting')),
                               ],
                               onChanged: (val) {
                                 if (val != null) {
@@ -803,6 +805,10 @@ class _StaffManagementViewState extends State<StaffManagementView> {
         bg = const Color(0xFFFEF3C7);
         fg = const Color(0xFFB45309);
         break;
+      case 'accounting':
+        bg = const Color(0xFFFFE4E6);
+        fg = const Color(0xFF9F1239);
+        break;
       default:
         bg = const Color(0xFFF1F5F9);
         fg = const Color(0xFF475569);
@@ -897,7 +903,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
               PageHeader(
                 title: 'Staff Management',
                 subtitle:
-                    'Create and manage accounts for Registrars, Teachers, Program Heads, and College Heads.',
+                    'Create and manage accounts for Registrars, Teachers, Program Heads, College Heads, and Accounting.',
                 action: ElevatedButton.icon(
                   onPressed: () => _openAddStaffDialog(context),
                   style: ElevatedButton.styleFrom(

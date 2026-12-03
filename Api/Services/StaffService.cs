@@ -40,7 +40,7 @@ public class StaffService : IStaffService
     {
         if (dto.Role is RoleUtils.Admin or RoleUtils.Student || !RoleUtils.IsValidRole(dto.Role))
         {
-            throw new InvalidOperationException("Invalid role. Only Registrar (2), Teacher (3), Program Head (4), or College Head (6) accounts can be created through staff management.");
+            throw new InvalidOperationException("Invalid role. Only Registrar (2), Teacher (3), Program Head (4), College Head (6), or Accounting (7) accounts can be created through staff management.");
         }
 
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -65,7 +65,7 @@ public class StaffService : IStaffService
             }
         }
 
-        int? effectiveProgramId = dto.Role == RoleUtils.CollegeHead ? null : dto.ProgramID;
+        int? effectiveProgramId = dto.Role is RoleUtils.CollegeHead or RoleUtils.Accounting ? null : dto.ProgramID;
         if (effectiveProgramId.HasValue)
         {
             var prog = await _academicProgramRepository.GetByIdAsync(effectiveProgramId.Value);
@@ -294,7 +294,7 @@ public class StaffService : IStaffService
         {
             if (dto.Role.Value is RoleUtils.Admin or RoleUtils.Student || !RoleUtils.IsValidRole(dto.Role.Value))
             {
-                throw new InvalidOperationException("Invalid role. Only Registrar (2), Teacher (3), Program Head (4), or College Head (6) roles can be assigned.");
+                throw new InvalidOperationException("Invalid role. Only Registrar (2), Teacher (3), Program Head (4), College Head (6), or Accounting (7) roles can be assigned.");
             }
             effectiveRole = dto.Role.Value;
         }
@@ -339,9 +339,11 @@ public class StaffService : IStaffService
             }
             userDetails.ProgramID = targetProgramId.Value;
         }
-        else if (effectiveRole == RoleUtils.Registrar || effectiveRole == RoleUtils.CollegeHead)
+        else if (effectiveRole == RoleUtils.Registrar || effectiveRole == RoleUtils.CollegeHead
+                 || effectiveRole == RoleUtils.Accounting)
         {
-            // Registrar and College Head force ProgramID to null
+            // Registrar, College Head and Accounting force ProgramID to null: none of them is
+            // scoped to one program, and Accounting never touches a curriculum at all.
             userDetails.ProgramID = null;
         }
         else if (effectiveRole == RoleUtils.Teacher)
@@ -403,7 +405,8 @@ public class StaffService : IStaffService
 
         // Active-classes advisory warning (not a block) when moving away from a teaching role
         bool wasTeachingRole = user.Role is RoleUtils.Teacher or RoleUtils.ProgramHead;
-        bool isMovingAwayFromTeaching = wasTeachingRole && (effectiveRole == RoleUtils.Registrar || effectiveRole == RoleUtils.CollegeHead);
+        bool isMovingAwayFromTeaching = wasTeachingRole && (effectiveRole == RoleUtils.Registrar
+            || effectiveRole == RoleUtils.CollegeHead || effectiveRole == RoleUtils.Accounting);
         if (isMovingAwayFromTeaching)
         {
             var assignedClassCount = await _context.Classes.CountAsync(c => c.UserID == user.UserID);

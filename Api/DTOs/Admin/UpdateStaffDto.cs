@@ -14,7 +14,7 @@ public class UpdateStaffDto
     [System.Text.Json.Serialization.JsonConverter(typeof(Api.Common.PlainNameConverter))]
     public string? Lastname { get; set; }
 
-    [Range(1, 6)]
+    [Range(1, 7)]
     public int? Role { get; set; }
 
     [Range(1, int.MaxValue)]

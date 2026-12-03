@@ -23,7 +23,7 @@ public class CreateStaffDto
     public required string Lastname { get; set; }
 
     [Required]
-    [Range(1, 6)]
+    [Range(1, 7)]
     public int Role { get; set; }
 
     [Range(1, int.MaxValue)]
