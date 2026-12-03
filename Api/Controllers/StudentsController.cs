@@ -1,6 +1,7 @@
 using Api.Auth;
 using Api.Common;
 using Api.Data;
+using Api.Domain.IdentityAccess;
 using Api.DTOs.Enrollment;
 using Api.Repositories;
 using Api.Services;
@@ -26,7 +27,12 @@ public class StudentsController : ControllerBase
 
     [HttpGet("search")]
     [EnableRateLimiting("search")]
-    public async Task<IActionResult> Search([FromQuery] string? q, [FromQuery] bool? missingLrn, [FromQuery] int? programId)
+    public async Task<IActionResult> Search(
+        [FromQuery] string? q,
+        [FromQuery] bool? missingLrn,
+        [FromQuery] int? programId,
+        [FromQuery] int? yearLevel = null,
+        [FromQuery] string? standing = null)
     {
         // Must be Student role only
         var query = _context.UserDetails
@@ -44,6 +50,38 @@ public class StudentsController : ControllerBase
         if (missingLrn == true)
         {
             query = query.Where(ud => ud.LRN == null || ud.LRN == "");
+        }
+
+        if (yearLevel.HasValue)
+        {
+            query = query.Where(ud => ud.YearLevel == yearLevel.Value);
+        }
+
+        // Standing comes from the two dates, not from StudentStatus -- see StudentStandings.
+        // An unknown value is refused rather than ignored: silently returning the unfiltered list
+        // is how a narrowed list gets mistaken for the whole one.
+        if (!string.IsNullOrWhiteSpace(standing))
+        {
+            if (!StudentStandings.IsValid(standing))
+            {
+                return BadRequest(new
+                {
+                    message = $"Unknown standing '{standing}'. Expected one of: {string.Join(", ", StudentStandings.All)}."
+                });
+            }
+
+            if (string.Equals(standing, StudentStandings.Graduated, StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(ud => ud.GraduatedOn != null);
+            }
+            else if (string.Equals(standing, StudentStandings.Left, StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(ud => ud.GraduatedOn == null && ud.LeftOn != null);
+            }
+            else
+            {
+                query = query.Where(ud => ud.GraduatedOn == null && ud.LeftOn == null);
+            }
         }
 
         // A whole student ID (e.g. 25060208) finds that student directly. 12 digits is an LRN instead.
@@ -129,7 +167,8 @@ public class StudentsController : ControllerBase
             CurriculumName = ud.Curriculum?.Name,
             StudentType = ud.StudentType,
             StudentStatus = ud.StudentStatus,
-            Status = ud.StudentStatus.HasValue ? ud.StudentStatus.Value.ToString() : null
+            Status = ud.StudentStatus.HasValue ? ud.StudentStatus.Value.ToString() : null,
+            Standing = StudentStandings.For(ud.GraduatedOn, ud.LeftOn)
         }).ToList();
 
         return Ok(results);

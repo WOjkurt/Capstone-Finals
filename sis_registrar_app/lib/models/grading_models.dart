@@ -58,6 +58,10 @@ class UserSearchResultModel {
   /// False for a student imported from Excel who hasn't signed in yet (their school email can still be set).
   final bool hasSignedIn;
 
+  /// "Studying", "Graduated" or "Left", as the API derives it from the graduated/left dates.
+  /// Shown on the row so a list narrowed to one standing cannot be mistaken for the whole list.
+  final String standing;
+
   const UserSearchResultModel({
     required this.userId,
     required this.firstname,
@@ -74,6 +78,7 @@ class UserSearchResultModel {
     this.hasLrn,
     this.studentId,
     this.hasSignedIn = true,
+    this.standing = 'Studying',
   });
 
   factory UserSearchResultModel.fromJson(Map<String, dynamic> json) {
@@ -107,6 +112,9 @@ class UserSearchResultModel {
       hasLrn: rawHasLrn ?? (rawLrn != null && rawLrn.isNotEmpty),
       studentId: json['studentID'] as String? ?? json['studentId'] as String?,
       hasSignedIn: json['hasSignedIn'] as bool? ?? true,
+      standing: json['standing'] as String? ??
+          // Older API builds do not send it; fall back to the one date the row already carries.
+          (DateTime.tryParse(json['graduatedOn'] as String? ?? '') != null ? 'Graduated' : 'Studying'),
     );
   }
 
@@ -129,6 +137,7 @@ class UserSearchResultModel {
     bool clearLrn = false,
     bool? hasLrn,
     String? studentId,
+    String? standing,
   }) {
     return UserSearchResultModel(
       userId: userId ?? this.userId,
@@ -146,6 +155,7 @@ class UserSearchResultModel {
       hasLrn: hasLrn ?? this.hasLrn,
       studentId: studentId ?? this.studentId,
       hasSignedIn: hasSignedIn,
+      standing: standing ?? this.standing,
     );
   }
 }

@@ -34,6 +34,27 @@ class ToggleMissingLrnFilterEvent extends ClearanceEvent {
   ToggleMissingLrnFilterEvent(this.missingLrnOnly);
 }
 
+/// Program, year level and standing, set from the Students page's filter bar. All three are
+/// server-side: the search returns at most 20 rows, so narrowing the page already in the
+/// browser would answer "none" while matches sat beyond the cap.
+class SetStudentFiltersEvent extends ClearanceEvent {
+  final int? programId;
+  final int? yearLevel;
+  final String? standing;
+  final bool clearProgramId;
+  final bool clearYearLevel;
+  final bool clearStanding;
+
+  SetStudentFiltersEvent({
+    this.programId,
+    this.yearLevel,
+    this.standing,
+    this.clearProgramId = false,
+    this.clearYearLevel = false,
+    this.clearStanding = false,
+  });
+}
+
 class StudentLrnUpdatedEvent extends ClearanceEvent {
   final String userId;
   final String? cleanLrn;
@@ -64,6 +85,11 @@ class ClearanceStateData extends ClearanceState {
   final String? successMessage;
   final bool missingLrnOnly;
 
+  /// Null means "Any" for each of these. Nothing is narrowed until the office asks.
+  final int? filterProgramId;
+  final int? filterYearLevel;
+  final String? filterStanding;
+
   ClearanceStateData({
     this.searchQuery = '',
     this.isSearching = false,
@@ -75,7 +101,18 @@ class ClearanceStateData extends ClearanceState {
     this.errorMessage,
     this.successMessage,
     this.missingLrnOnly = false,
+    this.filterProgramId,
+    this.filterYearLevel,
+    this.filterStanding,
   });
+
+  /// How many filters are on, for the badge that stops a narrowed list looking like the whole one.
+  int get activeFilterCount => [
+        filterProgramId,
+        filterYearLevel,
+        filterStanding,
+        missingLrnOnly ? true : null,
+      ].where((f) => f != null).length;
 
   ClearanceStateData copyWith({
     String? searchQuery,
@@ -90,6 +127,12 @@ class ClearanceStateData extends ClearanceState {
     String? successMessage,
     bool clearMessages = false,
     bool? missingLrnOnly,
+    int? filterProgramId,
+    int? filterYearLevel,
+    String? filterStanding,
+    bool clearFilterProgramId = false,
+    bool clearFilterYearLevel = false,
+    bool clearFilterStanding = false,
   }) {
     return ClearanceStateData(
       searchQuery: searchQuery ?? this.searchQuery,
@@ -102,6 +145,9 @@ class ClearanceStateData extends ClearanceState {
       errorMessage: clearMessages ? null : (errorMessage ?? this.errorMessage),
       successMessage: clearMessages ? null : (successMessage ?? this.successMessage),
       missingLrnOnly: missingLrnOnly ?? this.missingLrnOnly,
+      filterProgramId: clearFilterProgramId ? null : (filterProgramId ?? this.filterProgramId),
+      filterYearLevel: clearFilterYearLevel ? null : (filterYearLevel ?? this.filterYearLevel),
+      filterStanding: clearFilterStanding ? null : (filterStanding ?? this.filterStanding),
     );
   }
 }
@@ -122,6 +168,7 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     on<ToggleClearanceEvent>(_onToggleClearance);
     on<InitializeClearanceEvent>(_onInitializeClearance);
     on<ToggleMissingLrnFilterEvent>(_onToggleMissingLrnFilter);
+    on<SetStudentFiltersEvent>(_onSetStudentFilters);
     on<StudentLrnUpdatedEvent>(_onStudentLrnUpdated);
     on<StudentProgramShiftedEvent>(_onStudentProgramShifted);
   }
@@ -150,6 +197,9 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
         query: event.query,
         role: 5,
         missingLrn: current.missingLrnOnly ? true : null,
+        programId: current.filterProgramId,
+        yearLevel: current.filterYearLevel,
+        standing: current.filterStanding,
       );
       if (mine != _searchSeq || emit.isDone) return;
       current = state is ClearanceStateData
@@ -173,6 +223,49 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     }
   }
 
+  /// Setting a filter re-runs the search immediately, with no debounce: this is a deliberate
+  /// click, not typing. It shares the keystroke counter so a filter change still cannot be
+  /// overwritten by a slower search that was already in flight.
+  Future<void> _onSetStudentFilters(
+      SetStudentFiltersEvent event, Emitter<ClearanceState> emit) async {
+    final mine = ++_searchSeq;
+
+    final current = state is ClearanceStateData
+        ? state as ClearanceStateData
+        : ClearanceStateData();
+
+    final updated = current.copyWith(
+      filterProgramId: event.programId,
+      filterYearLevel: event.yearLevel,
+      filterStanding: event.standing,
+      clearFilterProgramId: event.clearProgramId,
+      clearFilterYearLevel: event.clearYearLevel,
+      clearFilterStanding: event.clearStanding,
+      isSearching: true,
+      clearMessages: true,
+    );
+    emit(updated);
+
+    try {
+      final results = await _userRepo.search(
+        query: updated.searchQuery,
+        role: 5,
+        missingLrn: updated.missingLrnOnly ? true : null,
+        programId: updated.filterProgramId,
+        yearLevel: updated.filterYearLevel,
+        standing: updated.filterStanding,
+      );
+      if (mine != _searchSeq || emit.isDone) return;
+      emit(updated.copyWith(isSearching: false, searchResults: results));
+    } catch (e, st) {
+      if (mine != _searchSeq || emit.isDone) return;
+      emit(updated.copyWith(
+        isSearching: false,
+        errorMessage: getFriendlyErrorMessage(e, st),
+      ));
+    }
+  }
+
   Future<void> _onToggleMissingLrnFilter(
       ToggleMissingLrnFilterEvent event, Emitter<ClearanceState> emit) async {
     final current = state is ClearanceStateData
@@ -190,6 +283,9 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
         query: current.searchQuery,
         role: 5,
         missingLrn: event.missingLrnOnly ? true : null,
+        programId: current.filterProgramId,
+        yearLevel: current.filterYearLevel,
+        standing: current.filterStanding,
       );
       emit(current.copyWith(
         missingLrnOnly: event.missingLrnOnly,

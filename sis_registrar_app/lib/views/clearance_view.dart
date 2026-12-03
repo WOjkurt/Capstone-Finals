@@ -8,9 +8,13 @@ import 'records_check_view.dart';
 import 'widgets/emails_import_dialog.dart';
 import 'widgets/forms_import_dialog.dart';
 import 'widgets/records_import_dialog.dart';
+import 'widgets/student_filter_bar.dart';
 import 'widgets/student_profile_panel.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/edit_lrn_dialog.dart';
+import '../injection.dart';
+import '../models/setup_models.dart';
+import '../repositories/enrollment_repository.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 
@@ -27,12 +31,26 @@ class ClearanceView extends StatefulWidget {
 class _ClearanceViewState extends State<ClearanceView> {
   final _searchController = TextEditingController();
 
+  /// For the program filter. Empty until it loads, which just means that one dropdown offers
+  /// nothing but "Any" -- the other filters still work.
+  List<AcademicProgramModel> _programs = [];
+
   @override
   void initState() {
     super.initState();
     final bloc = context.read<ClearanceBloc>();
     if (bloc.state is ClearanceInitial) {
       bloc.add(SearchStudentsEvent(''));
+    }
+    _loadPrograms();
+  }
+
+  Future<void> _loadPrograms() async {
+    try {
+      final list = await getIt<AcademicSetupRepository>().getPrograms();
+      if (mounted) setState(() => _programs = list);
+    } catch (_) {
+      // A filter that cannot offer programs is a smaller problem than a page that will not open.
     }
   }
 
@@ -264,7 +282,25 @@ class _ClearanceViewState extends State<ClearanceView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
+                StudentFilterBar(
+                  programId: data.filterProgramId,
+                  yearLevel: data.filterYearLevel,
+                  standing: data.filterStanding,
+                  programs: _programs,
+                  onProgramChanged: (v) => context.read<ClearanceBloc>().add(
+                      SetStudentFiltersEvent(programId: v, clearProgramId: v == null)),
+                  onYearLevelChanged: (v) => context.read<ClearanceBloc>().add(
+                      SetStudentFiltersEvent(yearLevel: v, clearYearLevel: v == null)),
+                  onStandingChanged: (v) => context.read<ClearanceBloc>().add(
+                      SetStudentFiltersEvent(standing: v, clearStanding: v == null)),
+                  onClearAll: () => context.read<ClearanceBloc>().add(SetStudentFiltersEvent(
+                        clearProgramId: true,
+                        clearYearLevel: true,
+                        clearStanding: true,
+                      )),
+                ),
+                const SizedBox(height: 4),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: FilterChip(
@@ -308,8 +344,11 @@ class _ClearanceViewState extends State<ClearanceView> {
                         data.isSearching
                             ? 'Searching students...'
                             : data.searchQuery.trim().isEmpty
-                                ? 'Type a name, email, LRN or student ID to find a student.'
-                                : 'No students found matching "${data.searchQuery}".',
+                                ? (data.activeFilterCount == 0
+                                    ? 'Type a name, email, LRN or student ID to find a student.'
+                                    : 'No students match these filters.')
+                                : 'No students found matching "${data.searchQuery}"'
+                                    '${data.activeFilterCount == 0 ? '.' : ' with these filters.'}',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Color(0xFF64748B)),
                       ),
@@ -401,6 +440,32 @@ class _ClearanceViewState extends State<ClearanceView> {
                                     style: const TextStyle(
                                       fontSize: 11,
                                       color: Color(0xFF64748B),
+                                    ),
+                                  ),
+                                ],
+                                // Only when they are NOT still studying: every row saying
+                                // "Studying" would be noise, while a graduate or a student who
+                                // left needs to be obvious whether or not a filter is on.
+                                if (s.standing != 'Studying') ...[
+                                  const SizedBox(width: 6),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 6, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: s.standing == 'Graduated'
+                                          ? const Color(0xFFDCFCE7)
+                                          : const Color(0xFFFEE2E2),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      s.standing,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: s.standing == 'Graduated'
+                                            ? const Color(0xFF15803D)
+                                            : const Color(0xFFB91C1C),
+                                      ),
                                     ),
                                   ),
                                 ],

@@ -1,3 +1,5 @@
+using Api.Domain.IdentityAccess;
+
 namespace Api.DTOs.Enrollment;
 
 public class StudentSearchResultDto
@@ -19,4 +21,12 @@ public class StudentSearchResultDto
     public int? StudentType { get; set; }
     public int? StudentStatus { get; set; }
     public string? Status { get; set; }
+
+    /// <summary>
+    /// "Studying", "Graduated" or "Left", derived from <c>GraduatedOn</c> and <c>LeftOn</c> --
+    /// NOT from <c>StudentStatus</c>, which is an untyped int with no written vocabulary.
+    /// Sent because a list narrowed to graduates is otherwise indistinguishable from one that
+    /// is not, and a filtered list that looks like the whole list is the mistake worth avoiding.
+    /// </summary>
+    public string Standing { get; set; } = StudentStandings.Studying;
 }

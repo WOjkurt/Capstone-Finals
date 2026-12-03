@@ -93,6 +93,8 @@ class UserSearchRepository {
     int? role,
     bool? missingLrn,
     int? programId,
+    int? yearLevel,
+    String? standing,
   }) async {
     final headers = await _auth.getAuthHeaders();
     if (role == null || role == 5 || missingLrn == true) {
@@ -100,6 +102,8 @@ class UserSearchRepository {
       if (query != null && query.trim().isNotEmpty) params['q'] = query.trim();
       if (missingLrn != null) params['missingLrn'] = missingLrn.toString();
       if (programId != null) params['programId'] = programId.toString();
+      if (yearLevel != null) params['yearLevel'] = yearLevel.toString();
+      if (standing != null) params['standing'] = standing;
       final uri = Uri.parse('$baseUrl/api/students/search')
           .replace(queryParameters: params.isNotEmpty ? params : null);
       final res = await http.get(uri, headers: headers);
