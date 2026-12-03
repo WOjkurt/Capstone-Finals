@@ -11,20 +11,28 @@ import 'package:sis_registrar_app/views/accounting_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 
 class FakeAccountingRepository implements AccountingRepository {
+  /// Every query the screen actually sent, so a test can tell one debounced search from four.
+  final queries = <String>[];
+  bool returnEmpty = false;
+
   @override
-  Future<List<UserSearchResultModel>> searchStudents(String query) async => const [
-        UserSearchResultModel(
-          userId: 's1',
-          firstname: 'Juan',
-          lastname: 'Dela Cruz',
-          email: 'juan@dbtc-cebu.edu.ph',
-          role: 5,
-          programCode: 'BSIT',
-          yearLevel: 2,
-          studentId: '25060208',
-          hasSignedIn: true,
-        ),
-      ];
+  Future<List<UserSearchResultModel>> searchStudents(String query) async {
+    queries.add(query);
+    if (returnEmpty) return const [];
+    return const [
+      UserSearchResultModel(
+        userId: 's1',
+        firstname: 'Juan',
+        lastname: 'Dela Cruz',
+        email: 'juan@dbtc-cebu.edu.ph',
+        role: 5,
+        programCode: 'BSIT',
+        yearLevel: 2,
+        studentId: '25060208',
+        hasSignedIn: true,
+      ),
+    ];
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -92,11 +100,12 @@ class FakePaymentRepository implements PaymentRepository {
 
 late FakePaymentRepository payments;
 late FakeHoldRepository holds;
+late FakeAccountingRepository accounting;
 
-Future<void> pumpAccounting(WidgetTester tester) async {
+Future<void> _mount(WidgetTester tester, int role) async {
   await getIt.reset();
   getIt.allowReassignment = true;
-  getIt.registerSingleton<AccountingRepository>(FakeAccountingRepository());
+  getIt.registerSingleton<AccountingRepository>(accounting);
   getIt.registerSingleton<HoldRepository>(holds);
   getIt.registerSingleton<PaymentRepository>(payments);
 
@@ -104,10 +113,20 @@ Future<void> pumpAccounting(WidgetTester tester) async {
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
 
-  await tester.pumpWidget(const MaterialApp(home: Scaffold(body: AccountingView())));
+  await tester.pumpWidget(MaterialApp(home: Scaffold(body: AccountingView(role: role))));
   await tester.pumpAndSettle();
+}
+
+Future<void> pumpAccounting(WidgetTester tester, {int role = 7}) async {
+  await _mount(tester, role);
   await tester.tap(find.text('Dela Cruz, Juan'));
   await tester.pumpAndSettle();
+}
+
+/// The screen as it opens, with nothing found and nobody selected -- both empty states at once.
+Future<void> pumpAccountingEmpty(WidgetTester tester, {int role = 7}) async {
+  accounting.returnEmpty = true;
+  await _mount(tester, role);
 }
 
 Future<void> choose(WidgetTester tester, String key, String label) async {
@@ -122,6 +141,7 @@ void main() {
   setUp(() {
     payments = FakePaymentRepository();
     holds = FakeHoldRepository();
+    accounting = FakeAccountingRepository();
   });
 
   testWidgets('the form asks what was settled and never an amount', (tester) async {
@@ -270,6 +290,110 @@ void main() {
           .toList();
       expect(titles, contains('Student accounts'));
       expect(titles, contains('Enrollment'));
+    });
+  });
+
+  group('the screen matches the rest of the system', () {
+    testWidgets('before searching, the panel says what to do instead of sitting empty', (tester) async {
+      await pumpAccountingEmpty(tester);
+
+      expect(find.textContaining('Search for a student'), findsOneWidget);
+      expect(find.textContaining('Choose a student'), findsOneWidget);
+    });
+
+    testWidgets('typing searches on its own, after the house 300ms wait', (tester) async {
+      await pumpAccountingEmpty(tester);
+
+      await tester.enterText(find.byType(TextField).first, 'dela');
+      await tester.pump(const Duration(milliseconds: 100));
+      // Still inside the debounce: nothing has been asked for beyond the initial empty search.
+      expect(accounting.queries.length, 1);
+
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(accounting.queries.last, 'dela');
+    });
+
+    testWidgets('a burst of typing sends one search, for the final text', (tester) async {
+      await pumpAccountingEmpty(tester);
+
+      for (final q in ['d', 'de', 'del', 'dela']) {
+        await tester.enterText(find.byType(TextField).first, q);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+
+      expect(accounting.queries.length, 2, reason: 'the initial load, then one for the burst');
+      expect(accounting.queries.last, 'dela');
+    });
+
+    testWidgets('the export menu offers the spreadsheet and the printable list', (tester) async {
+      await pumpAccounting(tester);
+
+      await tester.tap(find.byKey(const ValueKey('open_export_menu')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('export_term_csv')), findsOneWidget);
+      expect(find.byKey(const ValueKey('print_term_report')), findsOneWidget);
+    });
+  });
+
+  group('the Registrar reads and records nothing', () {
+    testWidgets('no save button, and the form cannot be typed into', (tester) async {
+      await pumpAccounting(tester, role: 2);
+
+      expect(find.byKey(const ValueKey('save_payment')), findsNothing);
+      expect(find.byKey(const ValueKey('read_only_notice')), findsOneWidget);
+
+      // A disabled dropdown is one whose onChanged is null -- that is what stops a reader
+      // filling in a form the API would then refuse.
+      final form = tester.widget<DropdownButtonFormField<String>>(
+          find.byKey(const ValueKey('payment_form')));
+      expect(form.onChanged, isNull);
+      final plan = tester.widget<DropdownButtonFormField<String>>(
+          find.byKey(const ValueKey('payment_plan')));
+      expect(plan.onChanged, isNull);
+      final fee = tester.widget<CheckboxListTile>(
+          find.byKey(const ValueKey('enrollment_fee_paid')));
+      expect(fee.onChanged, isNull);
+    });
+
+    testWidgets('but still sees what Accounting entered, and who entered it', (tester) async {
+      payments.stored = const [
+        PaymentStatus(
+          paymentStatusId: 'p1',
+          userId: 's1',
+          termId: 't1',
+          termLabel: '2026-2027 (1st Sem)',
+          paymentForm: PaymentForms.cash,
+          paymentFormLabel: 'Cash',
+          plan: PaymentPlans.fullSemester,
+          planLabel: 'Full semester',
+          enrollmentFeePaid: true,
+          recordedByName: 'Ana Cashier',
+        ),
+      ];
+      await pumpAccounting(tester, role: 2);
+
+      // The record itself is the whole reason the Registrar opens this screen.
+      expect(find.textContaining('Recorded by Ana Cashier'), findsOneWidget);
+      expect(find.byKey(const ValueKey('print_payment_slip')), findsOneWidget);
+      expect(find.byKey(const ValueKey('save_payment')), findsNothing);
+    });
+
+    testWidgets('Accounting keeps the save button', (tester) async {
+      await pumpAccounting(tester, role: 7);
+
+      expect(find.byKey(const ValueKey('save_payment')), findsOneWidget);
+      expect(find.byKey(const ValueKey('read_only_notice')), findsNothing);
+    });
+
+    testWidgets('an Admin reads only as well, having no fallback here', (tester) async {
+      await pumpAccounting(tester, role: 1);
+
+      expect(find.byKey(const ValueKey('save_payment')), findsNothing);
+      expect(find.byKey(const ValueKey('read_only_notice')), findsOneWidget);
     });
   });
 }

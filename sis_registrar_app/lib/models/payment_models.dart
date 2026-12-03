@@ -126,3 +126,41 @@ class PaymentTerm {
         isActive: j['isActive'] as bool? ?? false,
       );
 }
+
+/// One line of the office's term report: a student, and what Accounting has settled for them.
+///
+/// [status] is null when nothing has been recorded for that student in that term, which is the
+/// half of the report the office actually acts on.
+class TermPaymentRow {
+  final String userId;
+  final String studentName;
+  final String? studentId;
+  final String? lrn;
+  final String? programCode;
+  final int? yearLevel;
+  final PaymentStatus? status;
+
+  const TermPaymentRow({
+    required this.userId,
+    required this.studentName,
+    this.studentId,
+    this.lrn,
+    this.programCode,
+    this.yearLevel,
+    this.status,
+  });
+
+  bool get hasRecord => status != null;
+
+  factory TermPaymentRow.fromJson(Map<String, dynamic> json) => TermPaymentRow(
+        userId: json['userID'] as String? ?? json['userId'] as String? ?? '',
+        studentName: json['studentName'] as String? ?? '',
+        studentId: json['studentID'] as String? ?? json['studentId'] as String?,
+        lrn: json['lrn'] as String?,
+        programCode: json['programCode'] as String?,
+        yearLevel: (json['yearLevel'] as num?)?.toInt(),
+        status: json['status'] == null
+            ? null
+            : PaymentStatus.fromJson(json['status'] as Map<String, dynamic>),
+      );
+}

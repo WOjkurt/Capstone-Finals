@@ -191,3 +191,128 @@ Future<void> printPaymentSlip(PaymentSlipData d) async {
   final bytes = await buildPaymentSlipPdf(d, logo: await loadSchoolLogo());
   await printPdf(bytes, 'payment-status-${pdfSafe(d.studentName).replaceAll(' ', '-')}');
 }
+
+/// The office's term list: every student and what they have settled, for printing.
+///
+/// Like the slip, it carries no figures. Unlike the slip, it is landscape and tabular, because
+/// its job is to be read down a column -- the office looks for the blanks.
+///
+/// Students with nothing recorded are printed too, with a dash in every column and the word
+/// "None" under Settled. A report of only the students who paid cannot answer the question the
+/// office opens it to ask.
+Future<Uint8List> buildTermPaymentReportPdf({
+  required String termLabel,
+  required List<TermPaymentRow> rows,
+  String? scopeNote,
+  Uint8List? logo,
+  bool compress = true,
+}) async {
+  final doc = pw.Document(compress: compress, title: 'Payment status - ${pdfSafe(termLabel)}');
+
+  final recorded = rows.where((r) => r.hasRecord).length;
+
+  pw.Widget cell(String text, {bool bold = false, int flex = 2}) => pw.Expanded(
+        flex: flex,
+        child: pw.Padding(
+          padding: const pw.EdgeInsets.symmetric(vertical: 3, horizontal: 2),
+          child: pw.Text(pdfSafe(text),
+              style: pw.TextStyle(
+                  fontSize: 8,
+                  fontWeight: bold ? pw.FontWeight.bold : pw.FontWeight.normal)),
+        ),
+      );
+
+  pw.Widget row(List<pw.Widget> cells, {bool header = false}) => pw.Container(
+        decoration: pw.BoxDecoration(
+          color: header ? PdfColors.grey300 : null,
+          border: const pw.Border(bottom: pw.BorderSide(width: 0.3, color: PdfColors.grey500)),
+        ),
+        child: pw.Row(children: cells),
+      );
+
+  doc.addPage(pw.MultiPage(
+    pageFormat: PdfPageFormat.letter.landscape,
+    margin: const pw.EdgeInsets.all(24),
+    header: (ctx) => ctx.pageNumber != 1
+        ? pw.SizedBox()
+        : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
+            pw.Row(children: [
+              if (logo != null)
+                pw.Container(
+                  width: 36,
+                  height: 36,
+                  margin: const pw.EdgeInsets.only(right: 8),
+                  child: pw.Image(pw.MemoryImage(logo)),
+                ),
+              pw.Expanded(
+                child: pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+                  pw.Text('DON BOSCO TECHNICAL COLLEGE - CEBU',
+                      style: pw.TextStyle(fontSize: 11, fontWeight: pw.FontWeight.bold)),
+                  pw.Text('Accounting Office', style: _label),
+                ]),
+              ),
+            ]),
+            pw.SizedBox(height: 5),
+            pw.Center(
+              child: pw.Text('PAYMENT STATUS - ${pdfSafe(termLabel).toUpperCase()}',
+                  style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            ),
+            pw.SizedBox(height: 3),
+            pw.Center(
+              child: pw.Text(
+                  '${rows.length} student${rows.length == 1 ? '' : 's'}'
+                  ' - $recorded recorded, ${rows.length - recorded} with nothing recorded'
+                  '${scopeNote != null && scopeNote.isNotEmpty ? ' - ${pdfSafe(scopeNote)}' : ''}',
+                  style: _label),
+            ),
+            pw.SizedBox(height: 8),
+          ]),
+    footer: (ctx) => pw.Align(
+      alignment: pw.Alignment.centerRight,
+      child: pw.Text('Page ${ctx.pageNumber} of ${ctx.pagesCount}',
+          style: const pw.TextStyle(fontSize: 7, color: PdfColors.grey700)),
+    ),
+    build: (ctx) => [
+      row(header: true, [
+        cell('Student', bold: true, flex: 4),
+        cell('Student no.', bold: true),
+        cell('Program', bold: true, flex: 1),
+        cell('Yr', bold: true, flex: 1),
+        cell('Settled', bold: true, flex: 3),
+        cell('Form', bold: true, flex: 2),
+        cell('Fee', bold: true, flex: 1),
+        cell('Recorded by', bold: true, flex: 3),
+        cell('Note', bold: true, flex: 4),
+      ]),
+      for (final r in rows)
+        row([
+          cell(r.studentName, flex: 4),
+          cell(r.studentId?.isNotEmpty == true ? r.studentId! : '-'),
+          cell(r.programCode?.isNotEmpty == true ? r.programCode! : '-', flex: 1),
+          cell(r.yearLevel?.toString() ?? '-', flex: 1),
+          cell(r.hasRecord ? r.status!.planLabel : 'None', bold: !r.hasRecord, flex: 3),
+          cell(r.hasRecord ? r.status!.paymentFormLabel : '-', flex: 2),
+          cell(r.hasRecord ? (r.status!.enrollmentFeePaid ? 'Yes' : 'No') : '-', flex: 1),
+          cell(r.hasRecord ? (r.status!.recordedByName ?? '-') : '-', flex: 3),
+          cell(r.hasRecord ? (r.status!.note ?? '') : '', flex: 4),
+        ]),
+    ],
+  ));
+
+  return doc.save();
+}
+
+/// Builds the term report and sends it to the printer.
+Future<void> printTermPaymentReport({
+  required String termLabel,
+  required List<TermPaymentRow> rows,
+  String? scopeNote,
+}) async {
+  final bytes = await buildTermPaymentReportPdf(
+    termLabel: termLabel,
+    rows: rows,
+    scopeNote: scopeNote,
+    logo: await loadSchoolLogo(),
+  );
+  await printPdf(bytes, 'payment-status-${pdfSafe(termLabel).replaceAll(' ', '-')}');
+}

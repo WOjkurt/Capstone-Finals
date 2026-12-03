@@ -8,7 +8,9 @@ import '../utils/error_handler.dart';
 /// What Accounting has settled for a student, per term.
 ///
 /// Reading is open to the offices that need to know -- Admin, Registrar, College Head and
-/// Accounting. Writing is Accounting and the Registrar only. Saving here never touches an
+/// Accounting. Writing is the Accounting Office ALONE: the office that collects the money is the
+/// office that says what was settled, so neither the Registrar nor an Admin may record a payment
+/// (the API and the row-level security policy both refuse it). Saving here never touches an
 /// enrollment hold: marking a student paid in full and lifting their hold are two deliberate
 /// actions, and holds go through [HoldRepository].
 class PaymentRepository {
@@ -43,6 +45,27 @@ class PaymentRepository {
     _throwIfFailed(res, 'Could not load payment status');
     return (jsonDecode(res.body) as List)
         .map((e) => PaymentStatus.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Every student and what they have settled for one term -- what the CSV and the printed
+  /// list are built from. Students with nothing recorded come back with a null status.
+  Future<List<TermPaymentRow>> termReport(
+    String termId, {
+    int? programId,
+    int? yearLevel,
+  }) async {
+    final headers = await _auth.getAuthHeaders();
+    final params = <String, String>{
+      if (programId != null) 'programId': programId.toString(),
+      if (yearLevel != null) 'yearLevel': yearLevel.toString(),
+    };
+    final uri = Uri.parse('$baseUrl/api/payment-status/term/$termId')
+        .replace(queryParameters: params.isNotEmpty ? params : null);
+    final res = await _client.get(uri, headers: headers);
+    _throwIfFailed(res, 'Could not load the term report');
+    return (jsonDecode(res.body) as List)
+        .map((e) => TermPaymentRow.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 

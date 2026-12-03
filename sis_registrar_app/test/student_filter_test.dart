@@ -17,6 +17,7 @@ class RecordingUserSearchRepository implements UserSearchRepository {
   int? lastProgramId;
   int? lastYearLevel;
   String? lastStanding;
+  int? lastLimit;
   List<UserSearchResultModel> resultsToReturn = [];
   Object? throwThis;
 
@@ -28,6 +29,7 @@ class RecordingUserSearchRepository implements UserSearchRepository {
     int? programId,
     int? yearLevel,
     String? standing,
+    int? limit,
   }) async {
     calls++;
     lastQuery = query;
@@ -36,6 +38,7 @@ class RecordingUserSearchRepository implements UserSearchRepository {
     lastProgramId = programId;
     lastYearLevel = yearLevel;
     lastStanding = standing;
+    lastLimit = limit;
     if (throwThis != null) throw throwThis!;
     return resultsToReturn;
   }

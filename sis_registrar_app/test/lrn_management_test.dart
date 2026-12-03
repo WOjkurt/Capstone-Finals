@@ -17,6 +17,7 @@ class MockUserSearchRepository implements UserSearchRepository {
   int? lastProgramId;
   int? lastYearLevel;
   String? lastStanding;
+  int? lastLimit;
   List<UserSearchResultModel> resultsToReturn = [];
   String? updatedUserId;
   String? updatedLrn;
@@ -29,6 +30,7 @@ class MockUserSearchRepository implements UserSearchRepository {
     int? programId,
     int? yearLevel,
     String? standing,
+    int? limit,
   }) async {
     lastQuery = query;
     lastRole = role;
@@ -36,6 +38,7 @@ class MockUserSearchRepository implements UserSearchRepository {
     lastProgramId = programId;
     lastYearLevel = yearLevel;
     lastStanding = standing;
+    lastLimit = limit;
     return resultsToReturn;
   }
 

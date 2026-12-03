@@ -264,7 +264,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Staff Management':
         return const StaffManagementView();
       case 'Student accounts':
-        return const AccountingView();
+        return AccountingView(role: widget.auth.role);
     }
     return const SizedBox.shrink();
   }

@@ -13,8 +13,15 @@ import 'widgets/student_profile_panel.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/edit_lrn_dialog.dart';
 import '../injection.dart';
+import '../models/grading_models.dart';
 import '../models/setup_models.dart';
 import '../repositories/enrollment_repository.dart';
+import '../repositories/grading_repository.dart';
+import '../utils/csv.dart';
+import '../utils/error_handler.dart';
+import '../utils/file_download.dart';
+import '../utils/student_export.dart';
+import '../utils/students_pdf.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 
@@ -51,6 +58,86 @@ class _ClearanceViewState extends State<ClearanceView> {
       if (mounted) setState(() => _programs = list);
     } catch (_) {
       // A filter that cannot offer programs is a smaller problem than a page that will not open.
+    }
+  }
+
+  bool _exporting = false;
+
+  /// What the list was narrowed to, in words, for the heading of the CSV's sibling PDF and for
+  /// the office to read later. "Everyone" when nothing is set, so the page never prints a list
+  /// whose scope is left to the reader to guess.
+  String _scopeNote(ClearanceStateData data) {
+    final parts = <String>[];
+    if (data.searchQuery.trim().isNotEmpty) parts.add('matching "${data.searchQuery.trim()}"');
+    if (data.filterProgramId != null) {
+      final p = _programs.where((p) => p.programId == data.filterProgramId);
+      parts.add(p.isEmpty ? 'one program' : p.first.programCode);
+    }
+    if (data.filterYearLevel != null) parts.add('year ${data.filterYearLevel}');
+    if (data.filterStanding != null) parts.add(data.filterStanding!.toLowerCase());
+    if (data.missingLrnOnly) parts.add('missing LRN');
+    return parts.isEmpty ? 'everyone' : parts.join(', ');
+  }
+
+  /// Re-asks the API for the same filters without the search panel's 20-row cap. The rows on
+  /// screen are a page, not the answer -- exporting what is displayed would quietly cut the list
+  /// off at 20 and look complete.
+  Future<List<UserSearchResultModel>?> _loadForExport(ClearanceStateData data) async {
+    try {
+      final rows = await getIt<UserSearchRepository>().search(
+        query: data.searchQuery,
+        role: 5,
+        missingLrn: data.missingLrnOnly ? true : null,
+        programId: data.filterProgramId,
+        yearLevel: data.filterYearLevel,
+        standing: data.filterStanding,
+        limit: 2000,
+      );
+      if (rows.isEmpty) {
+        _toast('No students to export.');
+        return null;
+      }
+      return rows;
+    } catch (e, st) {
+      _toast('Could not export. ${getFriendlyErrorMessage(e, st)}', isError: true);
+      return null;
+    }
+  }
+
+  void _toast(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? AppColors.error : null,
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
+
+  Future<void> _exportCsv(ClearanceStateData data) async {
+    setState(() => _exporting = true);
+    try {
+      final rows = await _loadForExport(data);
+      if (rows == null) return;
+      downloadFile(
+        buildCsv(studentCsvHeaders, rows.map(studentCsvRow).toList()),
+        'students.csv',
+        'text/csv',
+      );
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Future<void> _printList(ClearanceStateData data) async {
+    setState(() => _exporting = true);
+    try {
+      final rows = await _loadForExport(data);
+      if (rows == null) return;
+      await printStudentList(students: rows, scopeNote: _scopeNote(data));
+    } catch (e) {
+      _toast('Could not print. $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
     }
   }
 
@@ -135,6 +222,33 @@ class _ClearanceViewState extends State<ClearanceView> {
                         leadingIcon: const Icon(Icons.alternate_email_rounded, size: 18),
                         onPressed: () => EmailsImportDialog.show(context),
                         child: const Text('School emails (from IT)'),
+                      ),
+                    ],
+                  ),
+                  // One menu, not two buttons: this header already carries Import, Records
+                  // check and the term picker, and two more buttons overflow it on a laptop.
+                  // Both exports send what the FILTERS say, not the at-most-20 rows on screen.
+                  MenuAnchor(
+                    builder: (context, menu, _) => OutlinedButton(
+                      key: const ValueKey('open_export_menu'),
+                      onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
+                      child: _exporting
+                          ? const SizedBox(
+                              width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                          : const Text('Export'),
+                    ),
+                    menuChildren: [
+                      MenuItemButton(
+                        key: const ValueKey('export_students_csv'),
+                        leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
+                        onPressed: () => _exportCsv(data),
+                        child: const Text('Spreadsheet (CSV)'),
+                      ),
+                      MenuItemButton(
+                        key: const ValueKey('print_students_list'),
+                        leadingIcon: const Icon(Icons.print_outlined, size: 18),
+                        onPressed: () => _printList(data),
+                        child: const Text('Printable list (PDF)'),
                       ),
                     ],
                   ),

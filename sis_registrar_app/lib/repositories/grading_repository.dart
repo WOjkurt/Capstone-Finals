@@ -95,6 +95,9 @@ class UserSearchRepository {
     int? programId,
     int? yearLevel,
     String? standing,
+    /// How many rows to ask for. The API defaults to 20, which suits the search panel; an
+    /// export asks for more, because a spreadsheet missing the 21st match is worse than none.
+    int? limit,
   }) async {
     final headers = await _auth.getAuthHeaders();
     if (role == null || role == 5 || missingLrn == true) {
@@ -104,6 +107,7 @@ class UserSearchRepository {
       if (programId != null) params['programId'] = programId.toString();
       if (yearLevel != null) params['yearLevel'] = yearLevel.toString();
       if (standing != null) params['standing'] = standing;
+      if (limit != null) params['limit'] = limit.toString();
       final uri = Uri.parse('$baseUrl/api/students/search')
           .replace(queryParameters: params.isNotEmpty ? params : null);
       final res = await http.get(uri, headers: headers);
