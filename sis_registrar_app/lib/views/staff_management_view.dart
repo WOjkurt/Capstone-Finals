@@ -7,6 +7,7 @@ import '../models/setup_models.dart';
 import '../models/staff_model.dart';
 import '../repositories/enrollment_repository.dart';
 import '../theme/app_theme.dart';
+import 'widgets/staff_filter_bar.dart';
 import 'widgets/enye_button.dart';
 import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
@@ -22,6 +23,7 @@ class StaffManagementView extends StatefulWidget {
 class _StaffManagementViewState extends State<StaffManagementView> {
   final TextEditingController _searchController = TextEditingController();
   List<AcademicProgramModel> _programs = [];
+  StaffFilters _filters = const StaffFilters();
 
   @override
   void initState() {
@@ -886,16 +888,16 @@ class _StaffManagementViewState extends State<StaffManagementView> {
         },
         builder: (context, state) {
           final query = _searchController.text.trim().toLowerCase();
-          final filteredStaff = query.isEmpty
-              ? state.staffList
-              : state.staffList.where((s) {
-                  final fullName = s.fullName.toLowerCase();
-                  final email = s.email.toLowerCase();
-                  final role = s.roleName.toLowerCase();
-                  return fullName.contains(query) ||
-                      email.contains(query) ||
-                      role.contains(query);
-                }).toList();
+          // Search and filters narrow together: the text box answers "which person" and the
+          // filters answer "which kind of account", and the office uses both at once.
+          final filteredStaff = state.staffList.where((s) {
+            if (!_filters.matches(s)) return false;
+            if (query.isEmpty) return true;
+            return s.fullName.toLowerCase().contains(query) ||
+                s.email.toLowerCase().contains(query) ||
+                s.roleName.toLowerCase().contains(query);
+          }).toList();
+          final isNarrowed = filteredStaff.length != state.staffList.length;
 
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -926,7 +928,9 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                 child: Row(
                   children: [
                     Text(
-                      'All Staff (${state.staffList.length})',
+                      isNarrowed
+                          ? 'Staff (${filteredStaff.length} of ${state.staffList.length})'
+                          : 'All Staff (${state.staffList.length})',
                       style: const TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w700,
@@ -975,6 +979,11 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                   ],
                 ),
               ),
+              StaffFilterBar(
+                filters: _filters,
+                programs: _programs,
+                onChanged: (f) => setState(() => _filters = f),
+              ),
               // Content Area
               Expanded(
                 child: state.isLoading
@@ -990,8 +999,11 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                 const SizedBox(height: 12),
                                 Text(
                                   _searchController.text.isNotEmpty
-                                      ? 'No staff members match "${_searchController.text}".'
-                                      : 'No staff accounts found.',
+                                      ? 'No staff members match "${_searchController.text}"'
+                                          '${_filters.isEmpty ? '.' : ' with these filters.'}'
+                                      : _filters.isEmpty
+                                          ? 'No staff accounts found.'
+                                          : 'No staff accounts match these filters.',
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w600,
