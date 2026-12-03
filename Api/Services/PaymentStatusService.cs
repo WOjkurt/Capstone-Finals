@@ -13,6 +13,12 @@ public interface IPaymentStatusService
 
     /// <summary>Records a term's status, or corrects the one already there.</summary>
     Task<PaymentStatusDto> SaveAsync(Guid studentId, SavePaymentStatusDto dto, Guid actorId);
+
+    /// <summary>
+    /// Every student and what they have settled for one term, for the office's own report.
+    /// Students with nothing recorded are included with a null status.
+    /// </summary>
+    Task<List<TermPaymentRowDto>> GetByTermAsync(Guid termId, int? programId, int? yearLevel);
 }
 
 /// <summary>
@@ -48,6 +54,63 @@ public class PaymentStatusService : IPaymentStatusService
             .ThenByDescending(p => p.Term?.Semester ?? 0)
             .Select(p => ToDto(p, names))
             .ToList();
+    }
+
+    public async Task<List<TermPaymentRowDto>> GetByTermAsync(Guid termId, int? programId, int? yearLevel)
+    {
+        var term = await _context.AcademicTerms.AsNoTracking()
+            .FirstOrDefaultAsync(t => t.TermID == termId)
+            ?? throw new KeyNotFoundException("Term not found.");
+
+        // Start from the students, not from the payment rows: a report built from what exists
+        // can only ever show who has paid, and the office's question is who has not.
+        var studentsQuery = _context.UserDetails.AsNoTracking()
+            .Include(ud => ud.User)
+            .Include(ud => ud.Program)
+            .Where(ud => ud.User != null && ud.User.Role == RoleUtils.Student);
+
+        if (programId.HasValue)
+        {
+            studentsQuery = studentsQuery.Where(ud => ud.ProgramID == programId.Value);
+        }
+
+        if (yearLevel.HasValue)
+        {
+            studentsQuery = studentsQuery.Where(ud => ud.YearLevel == yearLevel.Value);
+        }
+
+        var students = await studentsQuery
+            .OrderBy(ud => ud.Lastname)
+            .ThenBy(ud => ud.Firstname)
+            .ToListAsync();
+
+        var rows = await _context.PaymentStatuses.AsNoTracking()
+            .Where(p => p.TermID == termId)
+            .ToListAsync();
+
+        var names = await NamesAsync(rows.Select(p => p.RecordedByUserID));
+        var byStudent = rows.ToDictionary(p => p.UserID);
+
+        return students.Select(ud =>
+        {
+            PaymentStatusDto? status = null;
+            if (byStudent.TryGetValue(ud.UserID, out var row))
+            {
+                row.Term = term;
+                status = ToDto(row, names);
+            }
+
+            return new TermPaymentRowDto
+            {
+                UserID = ud.UserID,
+                StudentName = $"{ud.Lastname}, {ud.Firstname}".Trim().Trim(','),
+                StudentID = ud.StudentID,
+                Lrn = ud.LRN,
+                ProgramCode = ud.Program?.ProgramCode,
+                YearLevel = ud.YearLevel,
+                Status = status,
+            };
+        }).ToList();
     }
 
     public async Task<PaymentStatusDto> SaveAsync(Guid studentId, SavePaymentStatusDto dto, Guid actorId)

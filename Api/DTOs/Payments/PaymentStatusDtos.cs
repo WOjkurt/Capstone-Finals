@@ -27,6 +27,34 @@ public class PaymentStatusDto
 }
 
 /// <summary>
+/// One line of the office's term report: a student, and what Accounting has settled for them.
+///
+/// <para>
+/// Carries the student's own details because this list is read and printed on its own, away from
+/// the screen that looked the student up -- a row that says only "Full semester" against a UserID
+/// is no use to the office that has to act on it.
+/// </para>
+///
+/// <para>
+/// Students with nothing recorded are included, with <see cref="Status"/> null. The office needs
+/// to see who has NOT settled far more than who has, and a report that silently omits them
+/// answers the easy question only.
+/// </para>
+/// </summary>
+public class TermPaymentRowDto
+{
+    public Guid UserID { get; set; }
+    public string StudentName { get; set; } = string.Empty;
+    public string? StudentID { get; set; }
+    public string? Lrn { get; set; }
+    public string? ProgramCode { get; set; }
+    public int? YearLevel { get; set; }
+
+    /// <summary>Null when Accounting has recorded nothing for this student in this term.</summary>
+    public PaymentStatusDto? Status { get; set; }
+}
+
+/// <summary>
 /// Accounting recording or correcting a term's payment status.
 ///
 /// <para>

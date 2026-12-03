@@ -1,7 +1,8 @@
 -- Payment status: what the Accounting Office has settled for a student, per term.
 --
 -- Apply this after the AddPaymentStatus migration has created the table. Safe to run more than
--- once.
+-- once -- and it MUST be re-run on any database where an earlier version of this script was
+-- applied, because the write policy was narrowed to Accounting alone on 2026-12-03.
 --
 --   psql "$DATABASE_URL" -f rls_08_payment_status.sql
 --
@@ -27,11 +28,17 @@ DROP POLICY IF EXISTS "PaymentStatuses_read" ON "PaymentStatuses";
 CREATE POLICY "PaymentStatuses_read" ON "PaymentStatuses" FOR SELECT
   USING (app.is_registrar() OR app.is_accounting() OR app.role() = 6);
 
--- Write: Accounting and the Registrar only. The College Head may see it and change nothing.
+-- Write: the Accounting Office alone. Not the Registrar, and not an Admin.
+--
+-- The Registrar reads this table and changes nothing: the office that collects the money is the
+-- office that says what was settled. This is narrower than it was -- the write policy used to
+-- include app.is_registrar() (roles 1 and 2) as a fallback for when Accounting was out -- and the
+-- controller was narrowed in the same change. The consequence is deliberate: with no active
+-- Accounting account, nothing can write this table and no Admin can step in.
 DROP POLICY IF EXISTS "PaymentStatuses_write" ON "PaymentStatuses";
 CREATE POLICY "PaymentStatuses_write" ON "PaymentStatuses" FOR ALL
-  USING (app.is_registrar() OR app.is_accounting())
-  WITH CHECK (app.is_registrar() OR app.is_accounting());
+  USING (app.is_accounting())
+  WITH CHECK (app.is_accounting());
 
 COMMIT;
 

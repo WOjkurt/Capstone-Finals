@@ -32,7 +32,8 @@ public class StudentsController : ControllerBase
         [FromQuery] bool? missingLrn,
         [FromQuery] int? programId,
         [FromQuery] int? yearLevel = null,
-        [FromQuery] string? standing = null)
+        [FromQuery] string? standing = null,
+        [FromQuery] int? limit = null)
     {
         // Must be Student role only
         var query = _context.UserDetails
@@ -144,10 +145,18 @@ public class StudentsController : ControllerBase
             }
         }
 
+        // 20 is right for a search panel the office types into. An export is a different job:
+        // it has to carry every student the filters match, or the spreadsheet is a quiet lie.
+        // Still capped, because an uncapped query on a growing table is how a page stops loading
+        // one day with no change to blame.
+        const int defaultLimit = 20;
+        const int maxLimit = 2000;
+        var take = limit is null ? defaultLimit : Math.Clamp(limit.Value, 1, maxLimit);
+
         var list = await query
             .OrderBy(ud => ud.Lastname)
             .ThenBy(ud => ud.Firstname)
-            .Take(20)
+            .Take(take)
             .ToListAsync();
 
         var results = list.Select(ud => new StudentSearchResultDto

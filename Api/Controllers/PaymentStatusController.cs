@@ -26,9 +26,45 @@ public class PaymentStatusController : ControllerBase
     public async Task<IActionResult> GetByStudent(Guid userId) =>
         Ok(await _service.GetByStudentAsync(userId));
 
-    /// <summary>Only Accounting and the Registrar record a payment.</summary>
+    /// <summary>
+    /// Every student and what they have settled for one term: the office's report, and what the
+    /// CSV and the printed list are built from.
+    ///
+    /// <para>
+    /// Readable by the same offices that may read one student's status. Writing is a different
+    /// question entirely and stays with Accounting.
+    /// </para>
+    /// </summary>
+    [HttpGet("term/{termId:guid}")]
+    [RoleAuthorization(RoleUtils.Admin, RoleUtils.Registrar, RoleUtils.CollegeHead, RoleUtils.Accounting)]
+    public async Task<IActionResult> GetByTerm(
+        Guid termId,
+        [FromQuery] int? programId = null,
+        [FromQuery] int? yearLevel = null)
+    {
+        try
+        {
+            return Ok(await _service.GetByTermAsync(termId, programId, yearLevel));
+        }
+        catch (KeyNotFoundException e)
+        {
+            return NotFound(new { message = e.Message });
+        }
+    }
+
+    /// <summary>
+    /// Only the Accounting Office records a payment -- not the Registrar, and not an Admin.
+    ///
+    /// <para>
+    /// The Registrar reads this screen and changes nothing: the office that collects the money
+    /// is the office that says what was settled, so there is one hand on the record and no
+    /// question later about who entered what. This deliberately removes the earlier fallback
+    /// that let the Registrar record while Accounting was out, which means payment status
+    /// cannot be recorded at all unless an Accounting account exists and is active.
+    /// </para>
+    /// </summary>
     [HttpPut("student/{userId:guid}")]
-    [RequireAccountingOrRegistrar]
+    [RoleAuthorization(RoleUtils.Accounting)]
     public async Task<IActionResult> Save(Guid userId, [FromBody] SavePaymentStatusDto dto)
     {
         if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });

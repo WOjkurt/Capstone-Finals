@@ -112,8 +112,11 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_08_p
   Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,
   because a new table starts with RLS off and is therefore open to every signed-in session.
   The log names students and says who asked about their records.
-- **rls_08** switches row-level security **on** for `PaymentStatuses` and limits it to the
-  Registrar, Admin, Accounting and — read-only — the College Head. Run it after the
+- **rls_08** switches row-level security **on** for `PaymentStatuses`. Readable by the
+  Registrar, Admin, Accounting and the College Head; **writable by Accounting alone**.
+  **Re-run it on any database that got the first version of this script**, where the write
+  policy also allowed the Registrar and Admin — it was narrowed on 2026-12-03 and the
+  rowsecurity-and-count check below cannot see the difference. Run it after the
   `AddPaymentStatus` migration has created the table. It fails the same silent way rls_07 does,
   and the table holds what the Accounting Office has settled for each student: without it any
   signed-in session, every student included, can read and rewrite the whole school's payment
@@ -153,6 +156,16 @@ psql -U dbtc_app -d dbtc_sis -c "SELECT rowsecurity, (SELECT count(*) FROM pg_po
 
 Expect `t` and `2`. `f` means every signed-in session can read and rewrite payment status; no row
 at all means the `AddPaymentStatus` migration has not been applied, so go back to step 1.
+
+The count cannot tell the two versions of the write policy apart, so check what it actually says:
+
+```powershell
+psql -U dbtc_app -d dbtc_sis -c "SELECT policyname, qual FROM pg_policies WHERE tablename='PaymentStatuses' ORDER BY policyname"
+```
+
+`PaymentStatuses_write` must read `is_accounting()` **alone**. If `is_registrar()` is still in
+there, this database has the first version and the Registrar can still write payment status
+however the API is configured — re-run `rls_08`.
 
 ## Step 4 — The switch
 

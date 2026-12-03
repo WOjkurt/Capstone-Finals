@@ -91,17 +91,24 @@ public class PaymentStatusAccessTests : IClassFixture<SecurityApiFactory>
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    [Theory]
-    [InlineData(RoleUtils.Accounting)]
-    [InlineData(RoleUtils.Registrar)]
-    public async Task AccountingAndTheRegistrar_CanRecord(int role)
+    [Fact]
+    public async Task OnlyAccounting_CanRecord()
     {
-        var response = await SaveAs(UserFor(role), role);
+        var response = await SaveAs(UserFor(RoleUtils.Accounting), RoleUtils.Accounting);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
-    /// <summary>The College Head may look and change nothing.</summary>
+    /// <summary>
+    /// Everyone else reads and changes nothing -- the Registrar and the Admin included.
+    ///
+    /// The Registrar used to be able to record as a fallback for when Accounting was out. That
+    /// is gone on purpose: the office that collects the money is the one that says what was
+    /// settled. The cost is real and is the point -- with no active Accounting account, nobody
+    /// can record a payment, and no Admin can step in.
+    /// </summary>
     [Theory]
+    [InlineData(RoleUtils.Registrar)]
+    [InlineData(RoleUtils.Admin)]
     [InlineData(RoleUtils.CollegeHead)]
     [InlineData(RoleUtils.Teacher)]
     [InlineData(RoleUtils.ProgramHead)]
@@ -110,6 +117,14 @@ public class PaymentStatusAccessTests : IClassFixture<SecurityApiFactory>
     {
         var response = await SaveAs(UserFor(role), role);
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    /// <summary>Reading is unchanged: the Registrar still sees everything Accounting entered.</summary>
+    [Fact]
+    public async Task TheRegistrar_StillReadsWhatAccountingEntered()
+    {
+        var response = await ReadAs(UserFor(RoleUtils.Registrar), RoleUtils.Registrar);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
