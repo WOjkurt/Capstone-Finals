@@ -89,16 +89,17 @@ NOTICE:  RLS verification passed.
 Anything else — any line starting `RLS FAILED` — means **stop**. Do not continue to step 4.
 The message names the assertion that failed.
 
-## Step 3b — The three scripts that are not in the migration
+## Step 3b — The four scripts that are not in the migration
 
-`rls_02_policies.sql` is the whole policy set, but three groups of policies were added after the
+`rls_02_policies.sql` is the whole policy set, but four groups of policies were added after the
 first switch-on and are also kept as small scripts, so a live database can be brought forward
-without re-running everything. **All three are idempotent, and all three are needed.**
+without re-running everything. **All four are idempotent, and all four are needed.**
 
 ```powershell
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_05_public_enrollment.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_06_reenrollment.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_07_document_requests.sql
+psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_08_payment_status.sql
 ```
 
 - **rls_05** lets a stranger with no account submit the public application form (role -2).
@@ -111,12 +112,18 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_07_d
   Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,
   because a new table starts with RLS off and is therefore open to every signed-in session.
   The log names students and says who asked about their records.
+- **rls_08** switches row-level security **on** for `PaymentStatuses` and limits it to the
+  Registrar, Admin, Accounting and — read-only — the College Head. Run it after the
+  `AddPaymentStatus` migration has created the table. It fails the same silent way rls_07 does,
+  and the table holds what the Accounting Office has settled for each student: without it any
+  signed-in session, every student included, can read and rewrite the whole school's payment
+  status.
 
-**None of these three failures can be seen from outside.** The two enrollment ones are hidden
+**None of these four failures can be seen from outside.** The two enrollment ones are hidden
 while the enrollment window is shut, because the window is checked before anything is written;
-the rls_07 one is hidden always, because an unprotected table answers every query happily. No
-test can see them either, since the suites either have no policies at all or connect as the
-table owner, which Postgres exempts. So confirm all three by hand.
+the rls_07 and rls_08 ones are hidden always, because an unprotected table answers every query
+happily. No test can see them either, since the suites either have no policies at all or connect
+as the table owner, which Postgres exempts. So confirm all four by hand.
 
 First rls_05 and rls_06, as the API's own role:
 
@@ -137,6 +144,15 @@ psql -U dbtc_app -d dbtc_sis -c "SELECT rowsecurity, (SELECT count(*) FROM pg_po
 
 Expect `t` and `2`. `f` means the table is open to everyone; no row at all means the
 `AddDocumentRequests` migration has not been applied, so go back to step 1.
+
+Then rls_08, the same question for `PaymentStatuses`:
+
+```powershell
+psql -U dbtc_app -d dbtc_sis -c "SELECT rowsecurity, (SELECT count(*) FROM pg_policies WHERE tablename='PaymentStatuses') AS policies FROM pg_tables WHERE tablename='PaymentStatuses'"
+```
+
+Expect `t` and `2`. `f` means every signed-in session can read and rewrite payment status; no row
+at all means the `AddPaymentStatus` migration has not been applied, so go back to step 1.
 
 ## Step 4 — The switch
 
