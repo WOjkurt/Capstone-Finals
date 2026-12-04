@@ -182,6 +182,106 @@ void main() {
       expect(bloc.state.faculty.length, 3);
     });
 
+    test('the subject filter keeps minors or majors only', () async {
+      final bloc = _bloc(_api());
+      addTearDown(bloc.close);
+      await _started(bloc);
+
+      bloc.add(FacultySubjectKindSelected(FacultySubjectKind.minor));
+      await bloc.stream
+          .firstWhere((s) => s.subjectKind == FacultySubjectKind.minor);
+      expect(bloc.state.unassignedClasses.map((c) => c.subjectCode),
+          ['THEO 101A']);
+      // Mae only teaches a major, so nothing is left under her.
+      expect(
+          bloc.state.faculty
+              .firstWhere((f) => f.teacher.userId == 't-me')
+              .classes,
+          isEmpty);
+
+      bloc.add(FacultySubjectKindSelected(FacultySubjectKind.major));
+      await bloc.stream
+          .firstWhere((s) => s.subjectKind == FacultySubjectKind.major);
+      expect(bloc.state.unassignedClasses.map((c) => c.subjectCode),
+          ['IT 101A']);
+      expect(
+          bloc.state.faculty
+              .firstWhere((f) => f.teacher.userId == 't-me')
+              .classes
+              .single
+              .subjectCode,
+          'ME 101A');
+    });
+
+    test('the teacher filter hides the section it is not asking about', () async {
+      final bloc = _bloc(_api());
+      addTearDown(bloc.close);
+      await _started(bloc);
+
+      bloc.add(FacultyAssignmentSelected(FacultyAssignment.unassigned));
+      await bloc.stream
+          .firstWhere((s) => s.assignment == FacultyAssignment.unassigned);
+      expect(bloc.state.unassignedClasses, hasLength(2));
+      expect(bloc.state.faculty, isEmpty);
+      expect(bloc.state.showsFaculty, isFalse);
+
+      bloc.add(FacultyAssignmentSelected(FacultyAssignment.assigned));
+      await bloc.stream
+          .firstWhere((s) => s.assignment == FacultyAssignment.assigned);
+      expect(bloc.state.unassignedClasses, isEmpty);
+      expect(bloc.state.showsUnassigned, isFalse);
+      expect(bloc.state.faculty, hasLength(3));
+    });
+
+    test('searching matches a teacher by name and keeps their whole load',
+        () async {
+      final bloc = _bloc(_api());
+      addTearDown(bloc.close);
+      await _started(bloc);
+
+      bloc.add(FacultySearchChanged('  mete '));
+      await bloc.stream.firstWhere((s) => s.hasQuery);
+
+      expect(bloc.state.faculty.map((f) => f.teacher.userId), ['t-me']);
+      expect(bloc.state.faculty.single.classes.single.subjectCode, 'ME 101A');
+      // No unassigned class is called that.
+      expect(bloc.state.unassignedClasses, isEmpty);
+    });
+
+    test('searching also matches a subject, leaving only matching classes',
+        () async {
+      final bloc = _bloc(_api());
+      addTearDown(bloc.close);
+      await _started(bloc);
+
+      bloc.add(FacultySearchChanged('GEC'));
+      await bloc.stream.firstWhere((s) => s.hasQuery);
+
+      expect(bloc.state.faculty.map((f) => f.teacher.userId), ['t-be']);
+      expect(bloc.state.faculty.single.classes.single.subjectCode, 'GEC 101A');
+
+      bloc.add(FacultySearchChanged('101A'));
+      await bloc.stream.firstWhere((s) => s.query == '101A');
+      expect(bloc.state.unassignedClasses.map((c) => c.subjectCode),
+          ['THEO 101A', 'IT 101A']);
+
+      bloc.add(FacultySearchChanged(''));
+      await bloc.stream.firstWhere((s) => !s.hasQuery);
+      expect(bloc.state.faculty, hasLength(3));
+    });
+
+    test('a search that matches nothing leaves both lists empty', () async {
+      final bloc = _bloc(_api());
+      addTearDown(bloc.close);
+      await _started(bloc);
+
+      bloc.add(FacultySearchChanged('zzzz'));
+      await bloc.stream.firstWhere((s) => s.hasQuery);
+
+      expect(bloc.state.unassignedClasses, isEmpty);
+      expect(bloc.state.faculty, isEmpty);
+    });
+
     test('assigning reloads the classes and shows a success message', () async {
       var assigned = false;
       final bloc = _bloc(_api(
@@ -262,6 +362,71 @@ void main() {
       expect(patchPath, '/api/classes/c2/teacher');
       expect(patchBody, {'userID': 't-be'});
       expect(find.text('Teacher assigned.'), findsOneWidget);
+    });
+
+    testWidgets('typing a teacher name narrows both lists', (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final client = _api();
+      await getIt.reset();
+      getIt.registerSingleton<TeacherRepository>(
+          TeacherRepository(MockAuthService(), client));
+      final bloc = _bloc(client);
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider<FacultyBloc>.value(
+              value: bloc, child: const FacultyView()),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+          find.byKey(const ValueKey('faculty_search_field')), 'Mae');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Teachers (1)'), findsOneWidget);
+      expect(find.text('Classes without a teacher (0)'), findsOneWidget);
+      expect(find.textContaining('No class without a teacher matches'),
+          findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('faculty_search_clear')));
+      await tester.pumpAndSettle();
+      expect(find.text('Teachers (3)'), findsOneWidget);
+      expect(find.text('Classes without a teacher (2)'), findsOneWidget);
+    });
+
+    testWidgets('asking for classes without a teacher drops the teacher list',
+        (tester) async {
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final client = _api();
+      await getIt.reset();
+      getIt.registerSingleton<TeacherRepository>(
+          TeacherRepository(MockAuthService(), client));
+      final bloc = _bloc(client);
+      addTearDown(bloc.close);
+
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: BlocProvider<FacultyBloc>.value(
+              value: bloc, child: const FacultyView()),
+        ),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('faculty_assignment_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Without a teacher').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Classes without a teacher (2)'), findsOneWidget);
+      expect(find.textContaining('Teachers ('), findsNothing);
     });
   });
 }

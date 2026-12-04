@@ -5,7 +5,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sis_college_head_app/blocs/auth_bloc.dart';
 import 'package:sis_college_head_app/blocs/faculty_bloc.dart';
-import 'package:sis_college_head_app/blocs/irregular_bloc.dart';
 import 'package:sis_college_head_app/blocs/pending_loads_bloc.dart';
 import 'package:sis_college_head_app/blocs/students_bloc.dart';
 import 'package:sis_college_head_app/repositories/class_repository.dart';
@@ -43,7 +42,6 @@ void main() {
     late StudentsBloc studentsBloc;
     late FacultyBloc facultyBloc;
     late PendingLoadsBloc pendingLoadsBloc;
-    late IrregularBloc irregularBloc;
 
     setUp(() {
       final client = MockClient((req) async => http.Response('[]', 200));
@@ -60,7 +58,6 @@ void main() {
         ClassRepository(MockAuthService(), client),
         AcademicSetupRepository(MockAuthService(), client),
       );
-      irregularBloc = IrregularBloc(StudentRepository(MockAuthService(), client));
       authBloc = TestAuthBloc(
         AuthenticatedState(
           email: 'test.collegehead@dbtc-cebu.edu.ph',
@@ -77,7 +74,6 @@ void main() {
       studentsBloc.close();
       facultyBloc.close();
       pendingLoadsBloc.close();
-      irregularBloc.close();
     });
 
     Widget buildSubject() {
@@ -88,7 +84,6 @@ void main() {
             BlocProvider<StudentsBloc>.value(value: studentsBloc),
             BlocProvider<FacultyBloc>.value(value: facultyBloc),
             BlocProvider<PendingLoadsBloc>.value(value: pendingLoadsBloc),
-            BlocProvider<IrregularBloc>.value(value: irregularBloc),
           ],
           child: MainLayoutView(auth: authBloc.state as AuthenticatedState),
         ),
@@ -101,13 +96,13 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
     }
 
-    testWidgets('shows the Students, Pending loads, Irregular and Faculty tabs', (tester) async {
+    testWidgets('shows the Students, Pending loads and Faculty tabs', (tester) async {
       setDesktopSize(tester);
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
 
       expect(MainLayoutView.buildNavItems().map((i) => i['title']),
-          ['Students', 'Pending loads', 'Irregular students', 'Faculty']);
+          ['Students', 'Pending loads', 'Faculty']);
       expect(find.text('College Head'), findsWidgets);
       expect(find.text('Pending loads'), findsWidgets);
       // Still no registrar-only pages.

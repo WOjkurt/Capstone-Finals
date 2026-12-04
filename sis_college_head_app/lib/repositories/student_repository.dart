@@ -24,11 +24,20 @@ class StudentRepository {
   StudentRepository(this._auth, [http.Client? client])
       : _client = client ?? http.Client();
 
-  /// Searches students by LRN or name across all programs.
-  Future<List<UserSearchResultModel>> searchStudents(String query) async {
+  /// Searches students by LRN or name across all programs. [standing] is the
+  /// API's own vocabulary -- "Studying", "Graduated" or "Left" -- and is left
+  /// off entirely to search every standing.
+  Future<List<UserSearchResultModel>> searchStudents(
+    String query, {
+    String? standing,
+  }) async {
     final headers = await _auth.getAuthHeaders();
-    final uri = Uri.parse('$baseUrl/api/students/search')
-        .replace(queryParameters: {'q': query.trim()});
+    final uri = Uri.parse('$baseUrl/api/students/search').replace(
+      queryParameters: {
+        'q': query.trim(),
+        'standing': ?standing,
+      },
+    );
     final res = await _client.get(uri, headers: headers);
     if (res.statusCode != 200) {
       throw ApiException(

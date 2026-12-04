@@ -1,5 +1,19 @@
 import '../utils/numbers.dart';
 
+/// Where a student stands, as the API derives it from the graduated and left
+/// dates: not the regular/irregular standing the Registrar clears, which is its
+/// own list. The strings are the API's vocabulary and are sent back verbatim.
+class StudentStandings {
+  const StudentStandings._();
+
+  static const String studying = 'Studying';
+  static const String graduated = 'Graduated';
+  static const String left = 'Left';
+
+  static const List<String> all = [studying, graduated, left];
+}
+
+
 
 class UserSearchResultModel {
   final String userId;
@@ -15,6 +29,11 @@ class UserSearchResultModel {
   final String? lrn;
   final bool? hasLrn;
 
+  /// "Studying", "Graduated" or "Left", as the API derives it from the
+  /// graduated/left dates. Shown on the row so a list narrowed to one standing
+  /// cannot be mistaken for the whole list.
+  final String standing;
+
   const UserSearchResultModel({
     required this.userId,
     required this.firstname,
@@ -28,6 +47,7 @@ class UserSearchResultModel {
     this.roleName,
     this.lrn,
     this.hasLrn,
+    this.standing = StudentStandings.studying,
   });
 
   factory UserSearchResultModel.fromJson(Map<String, dynamic> json) {
@@ -58,6 +78,7 @@ class UserSearchResultModel {
       roleName: json['roleName'] as String?,
       lrn: rawLrn,
       hasLrn: rawHasLrn ?? (rawLrn != null && rawLrn.isNotEmpty),
+      standing: json['standing'] as String? ?? StudentStandings.studying,
     );
   }
 
@@ -77,6 +98,7 @@ class UserSearchResultModel {
     String? lrn,
     bool clearLrn = false,
     bool? hasLrn,
+    String? standing,
   }) {
     return UserSearchResultModel(
       userId: userId ?? this.userId,
@@ -91,6 +113,7 @@ class UserSearchResultModel {
       roleName: roleName ?? this.roleName,
       lrn: clearLrn ? null : (lrn ?? this.lrn),
       hasLrn: hasLrn ?? this.hasLrn,
+      standing: standing ?? this.standing,
     );
   }
 }
@@ -126,6 +149,24 @@ class IrregularStudentModel {
     final text =
         unitsText(passed);
     return '$text/${unitsToRegular.toStringAsFixed(0)} units';
+  }
+
+  /// The same student as a search result, so one row can open the study-load
+  /// dialog the Students list already uses. The name arrives as one string
+  /// here, so it is split the way a search result would be.
+  UserSearchResultModel asSearchResult() {
+    final parts = studentName.trim().split(RegExp(r'\s+'));
+    return UserSearchResultModel(
+      userId: userId,
+      firstname: parts.isEmpty ? '' : parts.first,
+      lastname: parts.length > 1 ? parts.sublist(1).join(' ') : '',
+      email: '',
+      programCode: programCode,
+      yearLevel: yearLevel,
+      role: 5,
+      lrn: lrn,
+      hasLrn: lrn != null && lrn!.isNotEmpty,
+    );
   }
 
   factory IrregularStudentModel.fromJson(Map<String, dynamic> json) {

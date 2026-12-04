@@ -16,10 +16,18 @@ class FacultyView extends StatefulWidget {
 }
 
 class _FacultyViewState extends State<FacultyView> {
+  final _searchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
     context.read<FacultyBloc>().add(FacultyStarted());
+  }
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
   }
 
   void _openAssign(ClassModel classItem) {
@@ -78,6 +86,9 @@ class _FacultyViewState extends State<FacultyView> {
                 children: [
                   SizedBox(width: 300, child: _buildTermDropdown(state)),
                   SizedBox(width: 220, child: _buildProgramDropdown(state)),
+                  SizedBox(width: 180, child: _buildSubjectKindDropdown(state)),
+                  SizedBox(width: 220, child: _buildAssignmentDropdown(state)),
+                  SizedBox(width: 300, child: _buildSearchField(state)),
                 ],
               ),
             ),
@@ -144,6 +155,84 @@ class _FacultyViewState extends State<FacultyView> {
     );
   }
 
+  Widget _buildSearchField(FacultyState state) {
+    return TextField(
+      key: const ValueKey('faculty_search_field'),
+      controller: _searchCtrl,
+      onChanged: (v) => context.read<FacultyBloc>().add(FacultySearchChanged(v)),
+      decoration: InputDecoration(
+        labelText: 'Teacher, subject or section',
+        prefixIcon: const Icon(Icons.search_rounded),
+        isDense: true,
+        border: const OutlineInputBorder(),
+        suffixIcon: state.hasQuery
+            ? IconButton(
+                key: const ValueKey('faculty_search_clear'),
+                tooltip: 'Clear',
+                icon: const Icon(Icons.close_rounded, size: 18),
+                onPressed: () {
+                  _searchCtrl.clear();
+                  context.read<FacultyBloc>().add(FacultySearchChanged(''));
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildSubjectKindDropdown(FacultyState state) {
+    return DropdownButtonFormField<FacultySubjectKind>(
+      key: const ValueKey('faculty_subject_kind_dropdown'),
+      initialValue: state.subjectKind,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Subject',
+        isDense: true,
+        border: OutlineInputBorder(),
+      ),
+      items: const [
+        DropdownMenuItem(
+            value: FacultySubjectKind.all, child: Text('All subjects')),
+        DropdownMenuItem(
+            value: FacultySubjectKind.minor, child: Text('Minors only')),
+        DropdownMenuItem(
+            value: FacultySubjectKind.major, child: Text('Majors only')),
+      ],
+      onChanged: (v) {
+        if (v != null) {
+          context.read<FacultyBloc>().add(FacultySubjectKindSelected(v));
+        }
+      },
+    );
+  }
+
+  Widget _buildAssignmentDropdown(FacultyState state) {
+    return DropdownButtonFormField<FacultyAssignment>(
+      key: const ValueKey('faculty_assignment_dropdown'),
+      initialValue: state.assignment,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'Teacher',
+        isDense: true,
+        border: OutlineInputBorder(),
+      ),
+      items: const [
+        DropdownMenuItem(
+            value: FacultyAssignment.all, child: Text('All classes')),
+        DropdownMenuItem(
+            value: FacultyAssignment.unassigned,
+            child: Text('Without a teacher')),
+        DropdownMenuItem(
+            value: FacultyAssignment.assigned, child: Text('With a teacher')),
+      ],
+      onChanged: (v) {
+        if (v != null) {
+          context.read<FacultyBloc>().add(FacultyAssignmentSelected(v));
+        }
+      },
+    );
+  }
+
   Widget _buildContent(FacultyState state) {
     final unassigned = state.unassignedClasses;
     final faculty = state.faculty;
@@ -151,12 +240,16 @@ class _FacultyViewState extends State<FacultyView> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(32, 0, 32, 32),
       children: [
+        if (state.showsUnassigned) ...[
         _sectionTitle('Classes without a teacher (${unassigned.length})'),
         if (unassigned.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('Every class in this view has a teacher.',
-                style: TextStyle(color: AppColors.textSecondary)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+                state.hasQuery
+                    ? 'No class without a teacher matches "${state.query.trim()}".'
+                    : 'Every class in this view has a teacher.',
+                style: const TextStyle(color: AppColors.textSecondary)),
           )
         else
           ...unassigned.map((c) => Card(
@@ -179,12 +272,17 @@ class _FacultyViewState extends State<FacultyView> {
                 ),
               )),
         const SizedBox(height: 24),
+        ],
+        if (state.showsFaculty) ...[
         _sectionTitle('Teachers (${faculty.length})'),
         if (faculty.isEmpty)
-          const Padding(
-            padding: EdgeInsets.symmetric(vertical: 12),
-            child: Text('No teachers found.',
-                style: TextStyle(color: AppColors.textSecondary)),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+                state.hasQuery
+                    ? 'No teacher matches "${state.query.trim()}".'
+                    : 'No teachers found.',
+                style: const TextStyle(color: AppColors.textSecondary)),
           )
         else
           ...faculty.map((f) => Card(
@@ -226,6 +324,7 @@ class _FacultyViewState extends State<FacultyView> {
                           .toList(),
                 ),
               )),
+        ],
       ],
     );
   }

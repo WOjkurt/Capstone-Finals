@@ -13,7 +13,6 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:sis_college_head_app/blocs/auth_bloc.dart';
 import 'package:sis_college_head_app/blocs/faculty_bloc.dart';
-import 'package:sis_college_head_app/blocs/irregular_bloc.dart';
 import 'package:sis_college_head_app/blocs/pending_loads_bloc.dart';
 import 'package:sis_college_head_app/blocs/students_bloc.dart';
 import 'package:sis_college_head_app/repositories/class_repository.dart';
@@ -109,7 +108,6 @@ void main() {
         AcademicSetupRepository(MockAuthService(), client));
     final pendingLoads = PendingLoadsBloc(ClassRepository(MockAuthService(), client),
         AcademicSetupRepository(MockAuthService(), client));
-    final irregular = IrregularBloc(StudentRepository(MockAuthService(), client));
     await tester.pumpWidget(RepaintBoundary(
       key: _boundary,
       child: MaterialApp(
@@ -121,7 +119,6 @@ void main() {
             BlocProvider<StudentsBloc>.value(value: students),
             BlocProvider<FacultyBloc>.value(value: faculty),
             BlocProvider<PendingLoadsBloc>.value(value: pendingLoads),
-            BlocProvider<IrregularBloc>.value(value: irregular),
           ],
           child: MainLayoutView(auth: auth),
         ),
@@ -133,8 +130,12 @@ void main() {
     await shot(tester, 'c02_students_results');
     await tester.tap(find.byKey(const ValueKey('nav_Pending loads')));
     await shot(tester, 'c03_pending_loads');
-    await tester.tap(find.byKey(const ValueKey('nav_Irregular students')));
-    await shot(tester, 'c04_irregular');
+    await tester.tap(find.byKey(const ValueKey('nav_Students')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('student_type_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Irregular only').last);
+    await shot(tester, 'c04_students_irregular');
     await tester.tap(find.byKey(const ValueKey('nav_Faculty')));
     await shot(tester, 'c05_faculty');
   });

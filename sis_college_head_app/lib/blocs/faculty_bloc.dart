@@ -7,6 +7,13 @@ import '../repositories/setup_repository.dart';
 import '../repositories/teacher_repository.dart';
 import '../utils/error_handler.dart';
 
+/// Which kind of subject the class list is narrowed to. Minors are the
+/// College Head's to assign; majors are shown for backup cover.
+enum FacultySubjectKind { all, minor, major }
+
+/// Whether the class list is narrowed to classes that still need a teacher.
+enum FacultyAssignment { all, unassigned, assigned }
+
 class FacultyMember {
   final UserSearchResultModel teacher;
   final List<ClassModel> classes;
@@ -30,6 +37,22 @@ class FacultyProgramSelected extends FacultyEvent {
   FacultyProgramSelected(this.programId);
 }
 
+/// Narrows both lists by teacher name or email, or by subject/class.
+class FacultySearchChanged extends FacultyEvent {
+  final String query;
+  FacultySearchChanged(this.query);
+}
+
+class FacultySubjectKindSelected extends FacultyEvent {
+  final FacultySubjectKind kind;
+  FacultySubjectKindSelected(this.kind);
+}
+
+class FacultyAssignmentSelected extends FacultyEvent {
+  final FacultyAssignment assignment;
+  FacultyAssignmentSelected(this.assignment);
+}
+
 /// Reloads the current term's classes, e.g. after a schedule change.
 class FacultyRefreshRequested extends FacultyEvent {}
 
@@ -45,6 +68,9 @@ class FacultyState {
   final List<AcademicProgramModel> programs;
   final String? selectedTermId;
   final int? selectedProgramId;
+  final String query;
+  final FacultySubjectKind subjectKind;
+  final FacultyAssignment assignment;
   final List<UserSearchResultModel> teachers;
   final List<ClassModel> classes;
   final bool isLoading;
@@ -57,6 +83,9 @@ class FacultyState {
     this.programs = const [],
     this.selectedTermId,
     this.selectedProgramId,
+    this.query = '',
+    this.subjectKind = FacultySubjectKind.all,
+    this.assignment = FacultyAssignment.all,
     this.teachers = const [],
     this.classes = const [],
     this.isLoading = false,
@@ -65,14 +94,51 @@ class FacultyState {
     this.successMessage,
   });
 
-  List<ClassModel> get filteredClasses => selectedProgramId == null
-      ? classes
-      : classes.where((c) => c.programId == selectedProgramId).toList();
+  /// Classes left by the program and subject-kind filters. The search text and
+  /// the with/without-a-teacher filter are applied per section below.
+  List<ClassModel> get filteredClasses => classes.where((c) {
+        if (selectedProgramId != null && c.programId != selectedProgramId) {
+          return false;
+        }
+        switch (subjectKind) {
+          case FacultySubjectKind.minor:
+            return c.isMinor;
+          case FacultySubjectKind.major:
+            return !c.isMinor;
+          case FacultySubjectKind.all:
+            return true;
+        }
+      }).toList();
+
+  String get _needle => query.trim().toLowerCase();
+
+  bool get hasQuery => _needle.isNotEmpty;
+
+  /// A class matches the search by its subject code, title or section name.
+  bool matchesQuery(ClassModel c) {
+    if (!hasQuery) return true;
+    final needle = _needle;
+    return (c.subjectCode ?? '').toLowerCase().contains(needle) ||
+        (c.subjectTitle ?? '').toLowerCase().contains(needle) ||
+        c.className.toLowerCase().contains(needle);
+  }
+
+  bool matchesTeacher(UserSearchResultModel t) {
+    if (!hasQuery) return true;
+    final needle = _needle;
+    return t.fullName.toLowerCase().contains(needle) ||
+        t.email.toLowerCase().contains(needle);
+  }
+
+  /// Whether each section is worth drawing at all under the current filter.
+  bool get showsUnassigned => assignment != FacultyAssignment.assigned;
+  bool get showsFaculty => assignment != FacultyAssignment.unassigned;
 
   /// Classes with no teacher, minor subjects first.
   List<ClassModel> get unassignedClasses {
+    if (!showsUnassigned) return const [];
     final list = filteredClasses
-        .where((c) => c.userId == null || c.userId!.isEmpty)
+        .where((c) => (c.userId == null || c.userId!.isEmpty) && matchesQuery(c))
         .toList();
     list.sort((a, b) {
       if (a.isMinor != b.isMinor) return a.isMinor ? -1 : 1;
@@ -84,6 +150,7 @@ class FacultyState {
   /// Teachers with their classes in the current filter. With a program
   /// selected, shows teachers of that program plus anyone teaching in it.
   List<FacultyMember> get faculty {
+    if (!showsFaculty) return const [];
     final byTeacher = <String, List<ClassModel>>{};
     for (final c in filteredClasses) {
       if (c.userId != null && c.userId!.isNotEmpty) {
@@ -95,10 +162,17 @@ class FacultyState {
             selectedProgramId == null ||
             t.programId == selectedProgramId ||
             byTeacher.containsKey(t.userId))
-        .map((t) => FacultyMember(
-              teacher: t,
-              classes: byTeacher[t.userId] ?? const <ClassModel>[],
-            ))
+        .map((t) {
+          final own = byTeacher[t.userId] ?? const <ClassModel>[];
+          // A teacher whose own name matches keeps their whole load; otherwise
+          // only the classes that match are shown under them.
+          final shown = !hasQuery || matchesTeacher(t)
+              ? own
+              : own.where(matchesQuery).toList();
+          return FacultyMember(teacher: t, classes: shown);
+        })
+        .where((m) =>
+            !hasQuery || matchesTeacher(m.teacher) || m.classes.isNotEmpty)
         .toList();
     members.sort((a, b) => a.teacher.lastname
         .toLowerCase()
@@ -120,6 +194,9 @@ class FacultyState {
     String? selectedTermId,
     int? selectedProgramId,
     bool clearProgram = false,
+    String? query,
+    FacultySubjectKind? subjectKind,
+    FacultyAssignment? assignment,
     List<UserSearchResultModel>? teachers,
     List<ClassModel>? classes,
     bool? isLoading,
@@ -134,6 +211,9 @@ class FacultyState {
       selectedTermId: selectedTermId ?? this.selectedTermId,
       selectedProgramId:
           clearProgram ? null : (selectedProgramId ?? this.selectedProgramId),
+      query: query ?? this.query,
+      subjectKind: subjectKind ?? this.subjectKind,
+      assignment: assignment ?? this.assignment,
       teachers: teachers ?? this.teachers,
       classes: classes ?? this.classes,
       isLoading: isLoading ?? this.isLoading,
@@ -156,6 +236,9 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
     on<FacultyStarted>(_onStarted);
     on<FacultyTermSelected>(_onTermSelected);
     on<FacultyProgramSelected>(_onProgramSelected);
+    on<FacultySearchChanged>(_onSearchChanged);
+    on<FacultySubjectKindSelected>(_onSubjectKindSelected);
+    on<FacultyAssignmentSelected>(_onAssignmentSelected);
     on<FacultyAssignRequested>(_onAssignRequested);
     on<FacultyRefreshRequested>(_onRefreshRequested);
   }
@@ -237,6 +320,21 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
         ? state.copyWith(clearProgram: true, clearMessages: true)
         : state.copyWith(
             selectedProgramId: event.programId, clearMessages: true));
+  }
+
+  void _onSearchChanged(
+      FacultySearchChanged event, Emitter<FacultyState> emit) {
+    emit(state.copyWith(query: event.query, clearMessages: true));
+  }
+
+  void _onSubjectKindSelected(
+      FacultySubjectKindSelected event, Emitter<FacultyState> emit) {
+    emit(state.copyWith(subjectKind: event.kind, clearMessages: true));
+  }
+
+  void _onAssignmentSelected(
+      FacultyAssignmentSelected event, Emitter<FacultyState> emit) {
+    emit(state.copyWith(assignment: event.assignment, clearMessages: true));
   }
 
   Future<void> _onAssignRequested(
