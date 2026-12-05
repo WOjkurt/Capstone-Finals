@@ -381,6 +381,11 @@ public partial class ReenrollmentService : IReenrollmentService
                 CreatedByUserID = studentId,
                 CreatedAt = DateTime.UtcNow,
                 IsReturning = true,
+                // The student signed in with their school email, so the application already
+                // knows it. Leaving it null made the Enrollment list offer "Add email" for
+                // somebody whose account the row is already attached to -- and the Registrar
+                // would have been typing back an address the system had all along.
+                SchoolEmail = email,
                 ChangedFields = changed.Count == 0 ? null : Truncate(string.Join(", ", changed), 2000),
             };
             _context.EnrollmentApplications.Add(application);

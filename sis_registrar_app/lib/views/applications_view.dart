@@ -117,7 +117,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
               PageHeader(
                 title: widget.headerTitle,
                 expandedAction: true,
-                action: _buildStatusChips(context, state),
+                action: _buildSearchAndExport(context, state),
                 onRefresh:
                     widget.onRefreshAll ??
                     () => context.read<ApplicationsBloc>().add(
@@ -137,7 +137,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                   onChanged: (f) => context.read<ApplicationsBloc>().add(
                     LoadApplications(statusFilter: state.statusFilter, filters: f),
                   ),
-                  trailing: _buildSearchField(),
+                  trailing: _buildStatusChips(context, state),
                 ),
               // Content Area
               Expanded(child: _buildContent(context, state)),
@@ -148,7 +148,21 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
-  /// The status chips, with Export at the end: the page's own toolbar, carried on the title row.
+  /// Search and Export, on the title row.
+  ///
+  /// Searching is the first thing the office does on this page when it is looking for one
+  /// person, so the box is where the eye already is. Export sits beside it because what it
+  /// sends is what the search leaves.
+  Widget _buildSearchAndExport(BuildContext context, ApplicationsState state) => Row(
+    mainAxisAlignment: MainAxisAlignment.end,
+    children: [
+      Flexible(child: _buildSearchField()),
+      const SizedBox(width: 12),
+      _buildExportMenu(state),
+    ],
+  );
+
+  /// The status chips, on the Filters row: narrowing by status is a filter like the others.
   ///
   /// The strip scrolls on its own when the window is narrow, so the chips never push Export or
   /// the refresh button off the edge.
@@ -165,80 +179,68 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       ('Rejected', 'rejected'),
     ];
 
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        Flexible(
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            reverse: true,
-            child: Row(
-              children: [
-                for (final (label, value) in filters)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 6),
-                    child: ChoiceChip(
-                      label: Text(label),
-                      selected: currentFilter == value,
-                      onSelected: (selected) {
-                        if (!selected) return;
-                        context.read<ApplicationsBloc>().add(
-                          LoadApplications(
-                            statusFilter: value,
-                            filters: (state is ApplicationsLoaded)
-                                ? state.filters
-                                : const EnrollmentListFilters(),
-                          ),
-                        );
-                      },
-                      selectedColor: AppColors.primary,
-                      labelStyle: TextStyle(
-                        color: currentFilter == value ? Colors.white : const Color(0xFF475569),
-                        fontWeight: currentFilter == value ? FontWeight.w700 : FontWeight.w500,
-                        fontSize: 13,
-                      ),
-                      backgroundColor: const Color(0xFFF1F5F9),
-                      side: BorderSide(
-                        color: currentFilter == value ? AppColors.primary : const Color(0xFFE2E8F0),
-                      ),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                      visualDensity: VisualDensity.compact,
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final (label, value) in filters)
+            Padding(
+              padding: const EdgeInsets.only(left: 6),
+              child: ChoiceChip(
+                label: Text(label),
+                selected: currentFilter == value,
+                onSelected: (selected) {
+                  if (!selected) return;
+                  context.read<ApplicationsBloc>().add(
+                    LoadApplications(
+                      statusFilter: value,
+                      filters: (state is ApplicationsLoaded) ? state.filters : const EnrollmentListFilters(),
                     ),
-                  ),
-              ],
+                  );
+                },
+                selectedColor: AppColors.primary,
+                labelStyle: TextStyle(
+                  color: currentFilter == value ? Colors.white : const Color(0xFF475569),
+                  fontWeight: currentFilter == value ? FontWeight.w700 : FontWeight.w500,
+                  fontSize: 13,
+                ),
+                backgroundColor: const Color(0xFFF1F5F9),
+                side: BorderSide(color: currentFilter == value ? AppColors.primary : const Color(0xFFE2E8F0)),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                visualDensity: VisualDensity.compact,
+              ),
             ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        // The list the office prints and hands over. It sends what the filters and the search
-        // box say, not a fixed page of it: the sheet has to match the screen it came from.
-        MenuAnchor(
-          builder: (context, menu, _) => OutlinedButton.icon(
-            key: const ValueKey('open_enrollment_export_menu'),
-            onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
-            icon: _exporting
-                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.download_outlined, size: 18),
-            label: const Text('Export'),
-          ),
-          menuChildren: [
-            MenuItemButton(
-              key: const ValueKey('export_enrollment_csv'),
-              leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
-              onPressed: () => _exportCsv(state),
-              child: const Text('Spreadsheet (CSV)'),
-            ),
-            MenuItemButton(
-              key: const ValueKey('print_enrollment_list'),
-              leadingIcon: const Icon(Icons.print_outlined, size: 18),
-              onPressed: () => _printList(state),
-              child: const Text('Printable list (PDF)'),
-            ),
-          ],
-        ),
-      ],
+        ],
+      ),
     );
   }
+
+  /// The list the office prints and hands over. It sends what the filters and the search box
+  /// say, not a fixed page of it: the sheet has to match the screen it came from.
+  Widget _buildExportMenu(ApplicationsState state) => MenuAnchor(
+    builder: (context, menu, _) => OutlinedButton.icon(
+      key: const ValueKey('open_enrollment_export_menu'),
+      onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
+      icon: _exporting
+          ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+          : const Icon(Icons.download_outlined, size: 18),
+      label: const Text('Export'),
+    ),
+    menuChildren: [
+      MenuItemButton(
+        key: const ValueKey('export_enrollment_csv'),
+        leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
+        onPressed: () => _exportCsv(state),
+        child: const Text('Spreadsheet (CSV)'),
+      ),
+      MenuItemButton(
+        key: const ValueKey('print_enrollment_list'),
+        leadingIcon: const Icon(Icons.print_outlined, size: 18),
+        onPressed: () => _printList(state),
+        child: const Text('Printable list (PDF)'),
+      ),
+    ],
+  );
 
   /// The search box, now at the end of the Filters row rather than in a band of its own.
   Widget _buildSearchField() => SizedBox(
@@ -559,6 +561,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                   children: [
                                     _StudentNameCell(
                                       name: name,
+                                      // The surname, not the whole name: the student search
+                                      // matches first OR last name on its own.
+                                      searchName: app.form?.lastName ?? name,
                                       userId: app.studentUserId,
                                       onOpenStudent: widget.onOpenStudent,
                                     ),
@@ -1133,10 +1138,13 @@ class _ApplicationsViewState extends State<ApplicationsView> {
 /// one that has not is plain text, because there is no record to open yet.
 class _StudentNameCell extends StatelessWidget {
   final String name;
+
+  /// What the Students page is asked to search for. One name, normally the surname.
+  final String searchName;
   final String? userId;
   final void Function(String userId, String name)? onOpenStudent;
 
-  const _StudentNameCell({required this.name, this.userId, this.onOpenStudent});
+  const _StudentNameCell({required this.name, required this.searchName, this.userId, this.onOpenStudent});
 
   @override
   Widget build(BuildContext context) {
@@ -1152,7 +1160,7 @@ class _StudentNameCell extends StatelessWidget {
       message: 'Open student record',
       child: InkWell(
         key: ValueKey('open_student_$userId'),
-        onTap: () => onOpenStudent!(userId!, name),
+        onTap: () => onOpenStudent!(userId!, searchName),
         borderRadius: BorderRadius.circular(4),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
@@ -1261,7 +1269,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                 Navigator.of(context).pop();
                                 onOpenStudent!(
                                   detail.studentUserId!,
-                                  form?.fullName ?? fallbackApp.form?.fullName ?? '',
+                                  form?.lastName ?? fallbackApp.form?.lastName ?? '',
                                 );
                               },
                               icon: const Icon(Icons.person_search_rounded, size: 18),

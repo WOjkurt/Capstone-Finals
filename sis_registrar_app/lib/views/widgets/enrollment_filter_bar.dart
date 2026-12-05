@@ -165,10 +165,11 @@ class _EnrollmentFilterBarState extends State<EnrollmentFilterBar> {
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 ),
               ],
+              // Takes the rest of the row and scrolls inside it, so a narrow window moves the
+              // chips rather than pushing "Clear filters" off the edge.
               if (widget.trailing != null) ...[
-                const Spacer(),
-                const SizedBox(width: 16),
-                widget.trailing!,
+                const SizedBox(width: 12),
+                Expanded(child: widget.trailing!),
               ],
             ],
           ),

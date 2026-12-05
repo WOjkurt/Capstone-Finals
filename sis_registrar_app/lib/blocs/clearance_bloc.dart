@@ -15,14 +15,19 @@ class SearchStudentsEvent extends ClearanceEvent {
 /// Open one student's record from somewhere else in the app -- the Enrollment list, where the
 /// row knows the account but not the whole search result the panel needs.
 ///
-/// The name is only how the student is found: the account is what identifies them, so a search
+/// The query is only how the student is found: the account is what identifies them, so a search
 /// that returns ten Santoses still opens the right one. Any filter in force is dropped first,
 /// because a student outside the current filter would otherwise be unfindable and the jump
 /// would silently do nothing.
+///
+/// **Give it ONE name, not a full name.** The student search matches the query against the first
+/// name OR the last name, each on its own -- so "Ana Santos Cruz" is contained in neither and
+/// matches nobody. Passing the whole name was why this reported that an account it had just
+/// linked to could not be found.
 class OpenStudentByIdEvent extends ClearanceEvent {
   final String userId;
 
-  /// What to search for: their name as the other screen knows it.
+  /// A single name to search on, normally the surname.
   final String query;
 
   OpenStudentByIdEvent(this.userId, this.query);
@@ -382,7 +387,9 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     ));
 
     try {
-      final results = await _userRepo.search(query: event.query, role: 5);
+      // A big limit, not the search panel's default page: this is a lookup for one known
+      // account, and a common surname must not push it off the end of the first twenty.
+      final results = await _userRepo.search(query: event.query, role: 5, limit: 200);
       if (mine != _searchSeq || emit.isDone) return;
 
       final match = results.where((r) => r.userId == event.userId).toList();

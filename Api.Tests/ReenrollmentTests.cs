@@ -188,6 +188,10 @@ public class ReenrollmentTests : IDisposable
         Assert.Equal(_second.TermID, app.TermID);
         Assert.Equal(1, app.ProgramID);
         Assert.Equal("Mobile Number, Barangay, Father", app.ChangedFields);
+        // The student signed in with this address, so the Registrar must never be asked to type
+        // it back in. A null here is what put "Add email" on the row of somebody whose account
+        // the row is already attached to.
+        Assert.Equal("ana@dbtc-cebu.edu.ph", app.SchoolEmail);
         Assert.True((await _context.EnrollmentResponses.SingleAsync(r => r.ResponseID == app.ResponseID)).IsProcessed);
         var form = await _context.EnrollmentForms.SingleAsync(f => f.ApplicationID == id);
         Assert.Equal(("09189999999", "Inayawan", 2, 2), (form.MobileNumber, form.Barangay, form.YearLevel, form.StudentType));

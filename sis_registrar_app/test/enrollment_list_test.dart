@@ -178,7 +178,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('open_student_s1')));
     await tester.pumpAndSettle();
 
-    expect(opened, ['s1|Ana Santos Cruz']);
+    // The SURNAME, not the full name. The student search matches the query against the first
+    // name or the last name, each on its own, so a whole name matches nobody -- which is how
+    // this reported that an account it had just linked to could not be found.
+    expect(opened, ['s1|Cruz']);
   });
 
   testWidgets('a form with no login yet is not a record to open', (tester) async {
