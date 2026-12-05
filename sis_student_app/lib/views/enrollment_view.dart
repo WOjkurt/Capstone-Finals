@@ -119,12 +119,13 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           _openContacts.add(type);
         }
       }
-      // A school record needs somebody to call. One of the three is enough.
-      if (!_relations.keys.any(_hasContact)) {
-        setState(() => _stepError =
-            'Please give at least one parent or guardian we can contact about you.');
-        return;
-      }
+      // Asked for, not demanded. Kurt's decision, 2026-12-05: a student who does not want to
+      // give a parent or guardian may go on without one.
+      //
+      // The office holds no contacts at all for the 279 imported students, and this form is the
+      // only route by which any ever arrive -- so a student who gives up at this step costs more
+      // than one who skips it. The per-card rule still stands below: a card half filled in is a
+      // mistake, a card left alone is a choice.
     }
     setState(() {});
     await WidgetsBinding.instance.endOfFrame;
@@ -586,8 +587,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                 accent: true,
                 title: _steps[2],
                 description: _originalContacts.isEmpty
-                    ? 'We have no parent or guardian on file for you. Please fill in at least one '
-                        'we can contact about you.'
+                    ? 'We have no parent or guardian on file for you. Please add anyone we should '
+                        'contact about you. You can continue without this.'
                     : 'Who we contact about you. Open each one to check their details.',
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

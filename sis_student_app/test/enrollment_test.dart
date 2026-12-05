@@ -332,17 +332,20 @@ void main() {
     expect(find.text('Not given'), findsNWidgets(3));
     expect(find.text('Add'), findsNWidgets(3));
     expect(find.textContaining('Please tell the Registrar'), findsNothing);
-    expect(find.textContaining('fill in at least one'), findsOneWidget);
+    expect(find.textContaining('You can continue without this'), findsOneWidget);
   });
 
-  testWidgets('a form with nobody to contact does not go through', (tester) async {
+  testWidgets('a student who gives nobody to contact may still go on', (tester) async {
+    // Asked for, not demanded (Kurt, 2026-12-05). The office has no contacts for any imported
+    // student and this form is the only way any arrive, so a student stopped at this step
+    // costs more than one who skips it.
     await pump(tester, [firstFormStatus()]);
     await toContacts(tester);
 
     await next(tester);
 
-    expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsOneWidget);
-    expect(find.textContaining('at least one parent or guardian'), findsOneWidget);
+    expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsNothing);
+    expect(find.textContaining('at least one parent or guardian'), findsNothing);
   });
 
   testWidgets('an empty card asks for nothing until it is typed in', (tester) async {
