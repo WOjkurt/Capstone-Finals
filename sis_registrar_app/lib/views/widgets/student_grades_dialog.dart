@@ -15,6 +15,7 @@ import '../../utils/certificate_pdf.dart' show CertificateKind;
 import 'record_print_dialogs.dart';
 import 'record_table.dart';
 import '../../utils/numbers.dart';
+import 'table_style.dart';
 
 /// Read-only grade history of one student, grouped by term (newest first).
 /// Failed subjects that were never passed later are listed at the top as retake candidates.
@@ -277,7 +278,7 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
-        width: 760,
+        width: tableDialogWidth(context, preferred: 760),
         constraints: const BoxConstraints(maxHeight: 640),
         padding: const EdgeInsets.all(20),
         child: Column(

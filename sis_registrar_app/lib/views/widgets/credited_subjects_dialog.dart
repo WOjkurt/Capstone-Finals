@@ -10,6 +10,7 @@ import '../../repositories/student_record_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/numbers.dart';
+import 'table_style.dart';
 
 /// Credits for shiftees name DBTC itself, with the old program, so they need no accredited school.
 const _dbtcName = 'Don Bosco Technical College - Cebu';
@@ -284,7 +285,7 @@ class _CreditedSubjectsDialogState extends State<CreditedSubjectsDialog> {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
-        width: 760,
+        width: tableDialogWidth(context, preferred: 760),
         constraints: const BoxConstraints(maxHeight: 680),
         padding: const EdgeInsets.all(20),
         child: Column(

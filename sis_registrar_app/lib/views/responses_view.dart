@@ -928,7 +928,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: Container(
-        width: 940,
+        width: tableDialogWidth(context, preferred: 940),
         height: 760,
         decoration: BoxDecoration(
           color: Colors.white,

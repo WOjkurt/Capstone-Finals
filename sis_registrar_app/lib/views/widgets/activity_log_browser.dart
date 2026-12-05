@@ -5,6 +5,7 @@ import '../../repositories/activity_log_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/formatters.dart';
+import 'table_style.dart';
 
 
 /// Filterable, paged list of activity log entries. With [studentId] it shows one student's history.
@@ -246,7 +247,7 @@ class StudentHistoryDialog extends StatelessWidget {
     return Dialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       child: Container(
-        width: 820,
+        width: tableDialogWidth(context, preferred: 820),
         height: 620,
         padding: const EdgeInsets.all(20),
         child: Column(

@@ -101,6 +101,16 @@ Future<http.Response> _api(http.Request req) async {
   return http.Response(jsonEncode(body), 200);
 }
 
+/// Opens the Grades group in the sidebar.
+///
+/// It starts closed (2026-12-05): seven headings unfolded under one item pushed the rest of the
+/// menu down the sidebar on every sign-in. Anything reaching a heading under Grades has to open
+/// it first, which is what somebody using the app now does too.
+Future<void> _openGrades(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('nav_Grades')));
+  await tester.pumpAndSettle();
+}
+
 Future<ClearanceBloc> _pumpApp(WidgetTester tester, {double width = 1440}) async {
   await getIt.reset();
   setupLocator();
@@ -173,6 +183,17 @@ void main() {
       expect(items.firstWhere((i) => i['title'] == 'Grades')['group'], isTrue);
       expect(items.where((i) => i['child'] == true).length, 7);
 
+      // The group starts closed, so its seven headings are not on screen until it is opened.
+      // That is the point of a group: the sidebar is not seven items longer on every sign-in.
+      final children = items.where((i) => i['child'] == true).map((i) => i['title']).toSet();
+      for (final t in titles.where((t) => !children.contains(t))) {
+        expect(find.byKey(ValueKey('nav_$t')), findsOneWidget, reason: t);
+      }
+      for (final t in children) {
+        expect(find.byKey(ValueKey('nav_$t')), findsNothing, reason: '$t before the group is opened');
+      }
+
+      await _openGrades(tester);
       for (final t in titles) {
         expect(find.byKey(ValueKey('nav_$t')), findsOneWidget, reason: t);
       }
@@ -204,6 +225,7 @@ void main() {
     (tester) async {
       await http.runWithClient(() async {
         await _pumpApp(tester);
+        await _openGrades(tester);
         expect(
           _requests.any(
             (r) =>
@@ -250,8 +272,9 @@ void main() {
   testWidgets('the Grades heading opens and closes its group, and a heading is not a page', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
-      // Open to begin with: the point of the group is that the office can see what is in it.
+      // _openGrades above has just opened it; it starts closed.
       expect(find.byKey(const ValueKey('nav_Grade Sheets')), findsOneWidget);
       expect(find.byKey(const ValueKey('nav_Grading System')), findsOneWidget);
 
@@ -272,6 +295,7 @@ void main() {
       (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets Verification')));
       await tester.pumpAndSettle();
@@ -292,6 +316,7 @@ void main() {
   testWidgets('Grade Modification opens the Corrections tab, not the sheets', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Grade Modification')));
       await tester.pumpAndSettle();
@@ -309,6 +334,7 @@ void main() {
   testWidgets('each Grades heading names the job it opened', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Grade Sheets Verification')));
       await tester.pumpAndSettle();
@@ -331,6 +357,7 @@ void main() {
   testWidgets('Grade Certification is its own page with a search, not a detour to Students', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Grade Certification')));
       await tester.pumpAndSettle();
@@ -345,6 +372,7 @@ void main() {
   testWidgets('the Grades heading carries a chevron that turns as it opens and shuts', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       final chevron = find.byKey(const ValueKey('nav_grades_chevron'));
       expect(chevron, findsOneWidget);
@@ -359,6 +387,7 @@ void main() {
   testWidgets('Grading System is a page of its own, showing the scale and the passing mark', (tester) async {
     await http.runWithClient(() async {
       await _pumpApp(tester);
+      await _openGrades(tester);
 
       await tester.tap(find.byKey(const ValueKey('nav_Grading System')));
       await tester.pumpAndSettle();

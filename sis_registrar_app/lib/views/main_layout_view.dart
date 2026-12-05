@@ -141,9 +141,13 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   final _gradesHeading = ValueNotifier<String>('Grade Sheets');
   final _reportKind = ValueNotifier<ReportKind>(ReportKind.enrollment);
 
-  /// Whether the Grades group is showing its headings. Open to begin with: the point of the
-  /// group is that the office can see what is in it.
-  bool _gradesOpen = true;
+  /// Whether the Grades group is showing its headings.
+  ///
+  /// Closed to begin with. It used to open on every sign-in, on the reasoning that the office
+  /// should see what is in the group -- but seven headings unfolded under one item pushes the
+  /// rest of the menu down the sidebar every single session, and the office already knows what
+  /// is in there. Opening it is one click, and it stays open while the session lasts.
+  bool _gradesOpen = false;
 
   static const double _compactBelow = 1280;
 

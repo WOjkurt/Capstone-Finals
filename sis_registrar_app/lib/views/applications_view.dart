@@ -481,11 +481,12 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                   child: CompactTableButtons(
                     child: DataTable(
                       headingRowColor: TableStyle.headingRowColor,
-                      // Tight enough that nine columns fit a laptop without scrolling sideways.
-                      // A table you have to drag is a table whose last column -- here, the one
-                      // with the buttons -- is invisible until you go looking for it.
-                      horizontalMargin: 16,
-                      columnSpacing: 14,
+                      horizontalMargin: TableStyle.horizontalMargin,
+                      columnSpacing: TableStyle.columnSpacing,
+                      // The name cell carries the school email underneath it now, so a row is
+                      // two lines tall.
+                      dataRowMinHeight: 52,
+                      dataRowMaxHeight: 64,
                       columns: const [
                         DataColumn(
                           label: Text('Applicant', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -501,9 +502,6 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                         ),
                         DataColumn(
                           label: Text('Yr', style: TextStyle(fontWeight: FontWeight.w700)),
-                        ),
-                        DataColumn(
-                          label: Text('Email', style: TextStyle(fontWeight: FontWeight.w700)),
                         ),
                         DataColumn(
                           label: Text('Paid', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -525,21 +523,35 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                           return DataRow(
                             cells: [
                               DataCell(
-                                Row(
+                                // The school email reads under the name rather than in a column
+                                // of its own. A full address is the widest thing in the table by
+                                // some way, and it is a detail OF the person, not a fact to
+                                // scan down a list -- so it costs a column that pushed the
+                                // actions off the right-hand edge.
+                                Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    _StudentNameCell(
-                                      name: name,
-                                      // The surname, not the whole name: the student search
-                                      // matches first OR last name on its own.
-                                      searchName: app.form?.lastName ?? name,
-                                      userId: app.studentUserId,
-                                      onOpenStudent: widget.onOpenStudent,
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        _StudentNameCell(
+                                          name: name,
+                                          // The surname, not the whole name: the student search
+                                          // matches first OR last name on its own.
+                                          searchName: app.form?.lastName ?? name,
+                                          userId: app.studentUserId,
+                                          onOpenStudent: widget.onOpenStudent,
+                                        ),
+                                        if (app.isReturning) ...[
+                                          const SizedBox(width: 8),
+                                          const _ReturningChip(),
+                                        ],
+                                      ],
                                     ),
-                                    if (app.isReturning) ...[
-                                      const SizedBox(width: 8),
-                                      const _ReturningChip(),
-                                    ],
+                                    const SizedBox(height: 2),
+                                    _buildSchoolEmailCell(context, app, state),
                                   ],
                                 ),
                               ),
@@ -553,7 +565,6 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                       : '—',
                                 ),
                               ),
-                              DataCell(_buildSchoolEmailCell(context, app, state)),
                               DataCell(_buildPaidCell(app)),
                               DataCell(
                                 Text(
@@ -687,7 +698,8 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         const DataCell(dash),
         DataCell(StatusBadge.pending(label: 'New response')),
         const DataCell(dash),
-        const DataCell(dash),
+        // One cell fewer since the school email moved under the name: a response has no
+        // account, so there was never an address to show here anyway.
         const DataCell(dash),
         DataCell(Text(formatDate(r.timestamp.toLocal()), style: const TextStyle(fontSize: 13))),
         DataCell(
@@ -776,10 +788,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            app.schoolEmail!,
-            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
-          ),
+          Text(app.schoolEmail!, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
           if (app.status == 1 || app.status == 2) ...[
             const SizedBox(width: 4),
             IconButton(

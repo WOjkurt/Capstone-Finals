@@ -78,8 +78,7 @@ class ReportsView extends StatefulWidget {
   State<ReportsView> createState() => _ReportsViewState();
 }
 
-class _ReportsViewState extends State<ReportsView>
-    with CurrentTermUser, SingleTickerProviderStateMixin {
+class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(
     length: 5,
     vsync: this,
@@ -181,8 +180,7 @@ class _ReportsViewState extends State<ReportsView>
       case ReportKind.statistics:
         final rows = await repo.enrollmentStatistics(termId);
         List<Object?> cells(String program, List<int> m, List<int> f) {
-          final tm = m.fold(0, (a, b) => a + b),
-              tf = f.fold(0, (a, b) => a + b);
+          final tm = m.fold(0, (a, b) => a + b), tf = f.fold(0, (a, b) => a + b);
           return [
             program,
             for (var i = 0; i < 4; i++) ...[m[i], f[i]],
@@ -213,29 +211,17 @@ class _ReportsViewState extends State<ReportsView>
           ],
           [
             for (final r in rows) cells(r.programCode, r.male, r.female),
-            if (rows.isNotEmpty)
-              cells('TOTAL', sum((r) => r.male), sum((r) => r.female)),
+            if (rows.isNotEmpty) cells('TOTAL', sum((r) => r.male), sum((r) => r.female)),
           ],
           missingSex: noSex,
           note: noSex + noYear == 0
               ? null
-              : '${[
-                  if (noSex > 0) '$noSex enrolled student(s) have no sex on record',
-                  if (noYear > 0) '$noYear have no year level',
-                ].join('; ')} and are not counted above. Fill in Sex on the student\'s Details tab, or set the year level.',
+              : '${[if (noSex > 0) '$noSex enrolled student(s) have no sex on record', if (noYear > 0) '$noYear have no year level'].join('; ')} and are not counted above. Fill in Sex on the student\'s Details tab, or set the year level.',
         );
       case ReportKind.classSizes:
         final rows = await repo.classSizes(termId);
         return ReportTable(
-          [
-            'Program',
-            'Section',
-            'Subject',
-            'Title',
-            'Teacher',
-            'Enrolled',
-            'Pending',
-          ],
+          ['Program', 'Section', 'Subject', 'Title', 'Teacher', 'Enrolled', 'Pending'],
           [
             for (final r in rows)
               [
@@ -252,17 +238,7 @@ class _ReportsViewState extends State<ReportsView>
       case ReportKind.failed:
         final rows = await repo.failedStudents(termId);
         return ReportTable(
-          [
-            'Student',
-            'LRN',
-            'Program',
-            'Year',
-            'Subject',
-            'Title',
-            'Section',
-            'Final grade',
-            'Teacher',
-          ],
+          ['Student', 'LRN', 'Program', 'Year', 'Subject', 'Title', 'Section', 'Final grade', 'Teacher'],
           [
             for (final r in rows)
               [
@@ -286,7 +262,17 @@ class _ReportsViewState extends State<ReportsView>
         if (_maxGwa.text.trim().isEmpty) _maxGwa.text = gradeText(list.maxGwa);
         if (_worstGrade.text.trim().isEmpty) _worstGrade.text = gradeText(list.worstGrade);
         return ReportTable(
-          ['Rank', 'Student', 'Student ID', 'Program', 'Year', 'Units', 'Regular load', 'GWA', 'Lowest grade'],
+          [
+            'Rank',
+            'Student',
+            'Student ID',
+            'Program',
+            'Year',
+            'Units',
+            'Regular load',
+            'GWA',
+            'Lowest grade',
+          ],
           [
             for (final r in list.rows)
               [
@@ -308,8 +294,16 @@ class _ReportsViewState extends State<ReportsView>
         // and what a spreadsheet wants, and the per-class view already exists on the class roster.
         return ReportTable(
           [
-            'Subject', 'Class', 'Teacher', 'Student', 'Student ID',
-            'Midterm', 'Final', 'Remarks', 'Sheet checked', 'Released',
+            'Subject',
+            'Class',
+            'Teacher',
+            'Student',
+            'Student ID',
+            'Midterm',
+            'Final',
+            'Remarks',
+            'Sheet checked',
+            'Released',
           ],
           [
             for (final sheet in sheets)
@@ -319,7 +313,10 @@ class _ReportsViewState extends State<ReportsView>
                   sheet.className,
                   sheet.teacherName ?? 'Unassigned',
                   'No students enrolled',
-                  '', '', '', '',
+                  '',
+                  '',
+                  '',
+                  '',
                   sheet.isVerified ? 'Yes' : 'No',
                   sheet.areGradesReleased ? 'Yes' : 'No',
                 ]
@@ -347,13 +344,7 @@ class _ReportsViewState extends State<ReportsView>
           ['Teacher', 'Classes', 'Units', 'Enrolled students', 'Subjects'],
           [
             for (final r in rows)
-              [
-                r.teacherName,
-                r.classes,
-                _num(r.units),
-                r.students,
-                r.subjectCodes.join(' '),
-              ],
+              [r.teacherName, r.classes, _num(r.units), r.students, r.subjectCodes.join(' ')],
           ],
         );
     }
@@ -366,7 +357,9 @@ class _ReportsViewState extends State<ReportsView>
     if (table == null || term == null) {
       // Silence here reads as a dead button; say why instead.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nothing to print yet. Choose a term and let the report finish loading.')),
+        const SnackBar(
+          content: Text('Nothing to print yet. Choose a term and let the report finish loading.'),
+        ),
       );
       return;
     }
@@ -380,23 +373,19 @@ class _ReportsViewState extends State<ReportsView>
             )
           : await buildReportPdf(
               title: _kind.title,
-              subtitle: _kind == ReportKind.deansList && _deansRules != null ? '${term.label} - ${_deansRules!}' : term.label,
+              subtitle: _kind == ReportKind.deansList && _deansRules != null
+                  ? '${term.label} - ${_deansRules!}'
+                  : term.label,
               headers: table.headers,
               rows: table.rows,
               landscape: table.headers.length > 6,
               logo: await loadSchoolLogo(),
             );
-      await printPdf(
-        bytes,
-        '${_kind.fileStem}_${term.label.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf',
-      );
+      await printPdf(bytes, '${_kind.fileStem}_${term.label.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf');
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Could not print: ${_message(e)}'),
-            backgroundColor: AppColors.error,
-          ),
+          SnackBar(content: Text('Could not print: ${_message(e)}'), backgroundColor: AppColors.error),
         );
       }
     }
@@ -408,23 +397,18 @@ class _ReportsViewState extends State<ReportsView>
     if (table == null || term == null) {
       // Silence here reads as a dead button; say why instead.
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Nothing to download yet. Choose a term and let the report finish loading.')),
+        const SnackBar(
+          content: Text('Nothing to download yet. Choose a term and let the report finish loading.'),
+        ),
       );
       return;
     }
     final termPart = term.label.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
     try {
-      downloadFile(
-        buildCsv(table.headers, table.rows),
-        '${_kind.fileStem}_$termPart.csv',
-        'text/csv',
-      );
+      downloadFile(buildCsv(table.headers, table.rows), '${_kind.fileStem}_$termPart.csv', 'text/csv');
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Could not download: ${_message(e)}'),
-          backgroundColor: AppColors.error,
-        ),
+        SnackBar(content: Text('Could not download: ${_message(e)}'), backgroundColor: AppColors.error),
       );
     }
   }
@@ -505,8 +489,7 @@ class _ReportsViewState extends State<ReportsView>
                           key: const ValueKey('report_kind_selector'),
                           showSelectedIcon: false,
                           segments: [
-                            for (final k in ReportKind.values)
-                              ButtonSegment(value: k, label: Text(k.title)),
+                            for (final k in ReportKind.values) ButtonSegment(value: k, label: Text(k.title)),
                           ],
                           selected: {_kind},
                           onSelectionChanged: (s) {
@@ -526,10 +509,7 @@ class _ReportsViewState extends State<ReportsView>
                 ),
                 const TransfereesReport(),
                 const IrregularStudentsReport(),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(24, 16, 24, 16),
-                  child: ActivityLogBrowser(),
-                ),
+                const Padding(padding: EdgeInsets.fromLTRB(24, 16, 24, 16), child: ActivityLogBrowser()),
                 const GraduationCandidatesReport(),
               ],
             ),
@@ -542,23 +522,26 @@ class _ReportsViewState extends State<ReportsView>
   bool get _canExport => _table != null && !_loading && _table!.rows.isNotEmpty;
 
   Widget _ruleField(String key, TextEditingController c, String label) => SizedBox(
-        width: 130,
-        child: TextField(
-          key: ValueKey(key),
-          controller: c,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          onSubmitted: (_) => _loadReport(),
-          decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
-        ),
-      );
+    width: 130,
+    child: TextField(
+      key: ValueKey(key),
+      controller: c,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      onSubmitted: (_) => _loadReport(),
+      decoration: InputDecoration(labelText: label, isDense: true, border: const OutlineInputBorder()),
+    ),
+  );
 
   /// The Dean's list rules as a short checklist, with a place to try other grades for this view only.
   Widget _deansRulesPanel(DeansList d) {
-    Widget rule(String text) => Row(mainAxisSize: MainAxisSize.min, children: [
-          const Icon(Icons.check_circle_rounded, size: 16, color: AppColors.accentGreen),
-          const SizedBox(width: 6),
-          Text(text, style: const TextStyle(fontSize: 13, color: AppColors.textPrimary)),
-        ]);
+    Widget rule(String text) => Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Icon(Icons.check_circle_rounded, size: 16, color: AppColors.accentGreen),
+        const SizedBox(width: 6),
+        Text(text, style: const TextStyle(fontSize: 13, color: AppColors.textPrimary)),
+      ],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -580,15 +563,26 @@ class _ReportsViewState extends State<ReportsView>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('RULES USED',
-                        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppColors.textSecondary)),
+                    const Text(
+                      'RULES USED',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.6,
+                        color: AppColors.textSecondary,
+                      ),
+                    ),
                     const SizedBox(height: 10),
-                    Wrap(spacing: 20, runSpacing: 8, children: [
-                      rule('GWA ${gradeText(d.maxGwa)} or better'),
-                      rule('No grade below ${gradeText(d.worstGrade)}'),
-                      rule('Carries at least their regular study load'),
-                      rule('No failed, dropped or withdrawn subject'),
-                    ]),
+                    Wrap(
+                      spacing: 20,
+                      runSpacing: 8,
+                      children: [
+                        rule('GWA ${gradeText(d.maxGwa)} or better'),
+                        rule('No grade below ${gradeText(d.worstGrade)}'),
+                        rule('Carries at least their regular study load'),
+                        rule('No failed, dropped or withdrawn subject'),
+                      ],
+                    ),
                     const SizedBox(height: 10),
                     Text(
                       'Every subject counts in the GWA, NSTP and PE included. Regular study load = the curriculum\'s units '
@@ -601,23 +595,35 @@ class _ReportsViewState extends State<ReportsView>
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text('TRY OTHER GRADES (THIS VIEW ONLY)',
-                      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 0.6, color: AppColors.textSecondary)),
-                  const SizedBox(height: 10),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    _ruleField('deans_max_gwa', _maxGwa, 'GWA at most'),
-                    const SizedBox(width: 8),
-                    _ruleField('deans_worst_grade', _worstGrade, 'No grade below'),
-                    const SizedBox(width: 8),
-                    FilledButton.tonal(
-                      key: const ValueKey('deans_apply'),
-                      onPressed: _loading ? null : _loadReport,
-                      child: const Text('Apply'),
+                  const Text(
+                    'TRY OTHER GRADES (THIS VIEW ONLY)',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.6,
+                      color: AppColors.textSecondary,
                     ),
-                  ]),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _ruleField('deans_max_gwa', _maxGwa, 'GWA at most'),
+                      const SizedBox(width: 8),
+                      _ruleField('deans_worst_grade', _worstGrade, 'No grade below'),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        key: const ValueKey('deans_apply'),
+                        onPressed: _loading ? null : _loadReport,
+                        child: const Text('Apply'),
+                      ),
+                    ],
+                  ),
                   const SizedBox(height: 6),
-                  const Text('To change them for good: Setup → Limits & Rules.',
-                      style: TextStyle(fontSize: 11, color: AppColors.textMuted)),
+                  const Text(
+                    'To change them for good: Setup → Limits & Rules.',
+                    style: TextStyle(fontSize: 11, color: AppColors.textMuted),
+                  ),
                 ],
               ),
             ],
@@ -637,20 +643,24 @@ class _ReportsViewState extends State<ReportsView>
 
   /// An amber notice box for things the Registrar should know about a report.
   Widget _notice(String text, {Key? key, Widget? action}) => Container(
-        key: key,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: AppColors.accentAmberLight,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: const Color(0xFFFDE68A)),
+    key: key,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    decoration: BoxDecoration(
+      color: AppColors.accentAmberLight,
+      borderRadius: BorderRadius.circular(8),
+      border: Border.all(color: const Color(0xFFFDE68A)),
+    ),
+    child: Row(
+      children: [
+        const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFF92400E)),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: const TextStyle(fontSize: 12.5, color: Color(0xFF92400E))),
         ),
-        child: Row(children: [
-          const Icon(Icons.info_outline_rounded, size: 18, color: Color(0xFF92400E)),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, color: Color(0xFF92400E)))),
-          ?action,
-        ]),
-      );
+        ?action,
+      ],
+    ),
+  );
 
   Widget _buildBody() {
     if (_error != null) {
@@ -660,10 +670,7 @@ class _ReportsViewState extends State<ReportsView>
     }
     if (currentTerm.isLoaded && currentTerm.terms.isEmpty) {
       return const Center(
-        child: Text(
-          'No academic terms yet.',
-          style: TextStyle(color: AppColors.textSecondary),
-        ),
+        child: Text('No academic terms yet.', style: TextStyle(color: AppColors.textSecondary)),
       );
     }
     final table = _table;
@@ -700,7 +707,11 @@ class _ReportsViewState extends State<ReportsView>
                         label: Text('Fill in missing sex (${table.missingSex})'),
                         onPressed: () async {
                           final term = _term!;
-                          final changed = await MissingSexDialog.show(context, termId: term.termId, termLabel: term.label);
+                          final changed = await MissingSexDialog.show(
+                            context,
+                            termId: term.termId,
+                            termLabel: term.label,
+                          );
                           if (changed == true) _loadReport();
                         },
                       )
@@ -759,35 +770,44 @@ class _ReportDataTable extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: CompactTableButtons(child: DataTable(
-                  key: const ValueKey('report_table'),
-                  headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
-                  headingRowHeight: 44,
-                  dataRowMinHeight: 40,
-                  dataRowMaxHeight: 48,
-                  horizontalMargin: TableStyle.horizontalMargin,
-                  columnSpacing: TableStyle.columnSpacing,
-                  columns: [
-                    for (final (i, h) in table.headers.indexed)
-                      DataColumn(
-                        numeric: numeric[i],
-                        label: Text(h, style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF475569))),
-                      ),
-                  ],
-                  rows: [
-                    for (final r in table.rows)
-                      DataRow(
-                        color: _isTotal(r) ? WidgetStateProperty.all(const Color(0xFFF1F5F9)) : null,
-                        cells: [
-                          for (final c in r)
-                            DataCell(Text(
-                              '${c ?? ''}',
-                              style: TextStyle(fontWeight: _isTotal(r) ? FontWeight.w700 : FontWeight.normal),
-                            )),
-                        ],
-                      ),
-                  ],
-                )),
+                child: CompactTableButtons(
+                  child: DataTable(
+                    key: const ValueKey('report_table'),
+                    headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
+                    headingRowHeight: 44,
+                    dataRowMinHeight: 40,
+                    dataRowMaxHeight: 48,
+                    horizontalMargin: TableStyle.horizontalMargin,
+                    columnSpacing: TableStyle.columnSpacing,
+                    columns: [
+                      for (final (i, h) in table.headers.indexed)
+                        DataColumn(
+                          numeric: numeric[i],
+                          label: Text(
+                            h,
+                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                          ),
+                        ),
+                    ],
+                    rows: [
+                      for (final r in table.rows)
+                        DataRow(
+                          color: _isTotal(r) ? WidgetStateProperty.all(const Color(0xFFF1F5F9)) : null,
+                          cells: [
+                            for (final c in r)
+                              DataCell(
+                                Text(
+                                  '${c ?? ''}',
+                                  style: TextStyle(
+                                    fontWeight: _isTotal(r) ? FontWeight.w700 : FontWeight.normal,
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
@@ -853,18 +873,16 @@ class _TransfereesReportState extends State<TransfereesReport> {
         r.lrn ?? '',
         r.programCode ?? '',
         r.yearLevel != null ? 'Year ${r.yearLevel}' : '',
-        r.previousSchools.isEmpty
-            ? 'Not recorded'
-            : r.previousSchools.join('; '),
+        r.previousSchools.isEmpty ? 'Not recorded' : r.previousSchools.join('; '),
         r.creditedSubjects,
         _num(r.creditedUnits),
         r.creditedCodes.join(' '),
       ],
   ];
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(text), backgroundColor: AppColors.error),
-  );
+  void _snack(String text) => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(text), backgroundColor: AppColors.error));
 
   void _download() {
     try {
@@ -878,8 +896,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
     try {
       final bytes = await buildReportPdf(
         title: 'Transferee list',
-        subtitle:
-            'Students from other schools and the subjects credited to them',
+        subtitle: 'Students from other schools and the subjects credited to them',
         headers: _headers,
         rows: _cells,
         landscape: true,
@@ -921,11 +938,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
                 label: const Text('Print'),
                 onPressed: empty ? null : _print,
               ),
-              IconButton(
-                tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh),
-                onPressed: _load,
-              ),
+              IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: _load),
             ],
           ),
         ),
@@ -958,27 +971,30 @@ class _TransfereesReportState extends State<TransfereesReport> {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.border),
         ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: CompactTableButtons(child: DataTable(
-            key: const ValueKey('transferees_table'),
-            headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-            columns: [
-              for (final h in _headers)
-                DataColumn(
-                  label: Text(
-                    h,
-                    style: const TextStyle(fontWeight: FontWeight.w700),
-                  ),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minWidth: constraints.maxWidth),
+              child: CompactTableButtons(
+                child: DataTable(
+                  key: const ValueKey('transferees_table'),
+                  horizontalMargin: TableStyle.horizontalMargin,
+                  columnSpacing: TableStyle.columnSpacing,
+                  headingRowColor: TableStyle.headingRowColor,
+                  columns: [
+                    for (final h in _headers)
+                      DataColumn(
+                        label: Text(h, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                  ],
+                  rows: [
+                    for (final r in _cells) DataRow(cells: [for (final c in r) DataCell(Text('${c ?? ''}'))]),
+                  ],
                 ),
-            ],
-            rows: [
-              for (final r in _cells)
-                DataRow(
-                  cells: [for (final c in r) DataCell(Text('${c ?? ''}'))],
-                ),
-            ],
-          )),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -1031,10 +1047,12 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
       await _load();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e is ApiException ? e.message : e.toString()),
-          backgroundColor: AppColors.error,
-        ));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e is ApiException ? e.message : e.toString()),
+            backgroundColor: AppColors.error,
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving.remove(r.userId));
@@ -1057,7 +1075,7 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
                   rows == null
                       ? 'An irregular student becomes regular again after passing 6 units of back major subjects.'
                       : '${rows.length} irregular student(s)${ready > 0 ? ', $ready ready to be regular again' : ''}. '
-                          'Back major subjects are majors the student had failed or dropped.',
+                            'Back major subjects are majors the student had failed or dropped.',
                   style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
               ),
@@ -1072,14 +1090,18 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
 
   Widget _buildBody() {
     if (_error != null) {
-      return Center(child: Text(_error!, style: const TextStyle(color: AppColors.error)));
+      return Center(
+        child: Text(_error!, style: const TextStyle(color: AppColors.error)),
+      );
     }
     final rows = _rows;
     if (rows == null) return const Center(child: CircularProgressIndicator());
     if (rows.isEmpty) {
       return const Center(
-        child: Text('No irregular students. Mark a student irregular from their Evaluation tab.',
-            style: TextStyle(color: AppColors.textSecondary)),
+        child: Text(
+          'No irregular students. Mark a student irregular from their Evaluation tab.',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
       );
     }
     // Grouped by program, then year level; in each group, students ready to be regular come first.
@@ -1105,97 +1127,111 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
           Padding(
             key: ValueKey('irregular_group_${k.$1}_${k.$2}'),
             padding: const EdgeInsets.fromLTRB(2, 12, 2, 8),
-            child: Row(children: [
-              Text(
-                '${k.$1} · ${k.$2 != null ? 'Year ${k.$2}' : 'No year level'}',
-                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(color: AppColors.borderSubtle, borderRadius: BorderRadius.circular(10)),
-                child: Text('${groups[k]!.length}',
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
-              ),
-              const SizedBox(width: 12),
-              const Expanded(child: Divider(color: AppColors.border)),
-            ]),
+            child: Row(
+              children: [
+                Text(
+                  '${k.$1} · ${k.$2 != null ? 'Year ${k.$2}' : 'No year level'}',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: AppColors.borderSubtle,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    '${groups[k]!.length}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Expanded(child: Divider(color: AppColors.border)),
+              ],
+            ),
           ),
-          for (final r in groups[k]!)
-            Padding(padding: const EdgeInsets.only(bottom: 6), child: _row(r)),
+          for (final r in groups[k]!) Padding(padding: const EdgeInsets.only(bottom: 6), child: _row(r)),
         ],
       ],
     );
   }
 
   Widget _row(IrregularStudent r) {
-        return Container(
-          key: ValueKey('irregular_${r.userId}'),
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: r.readyToBeRegular ? const Color(0xFFF0FDF4) : Colors.white,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: r.readyToBeRegular ? const Color(0xFFBBF7D0) : AppColors.border),
+    return Container(
+      key: ValueKey('irregular_${r.userId}'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: r.readyToBeRegular ? const Color(0xFFF0FDF4) : Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: r.readyToBeRegular ? const Color(0xFFBBF7D0) : AppColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(r.studentName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
+                if (r.irregularSince != null)
+                  Text(
+                    'Irregular since ${formatDate(r.irregularSince!)}',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+              ],
+            ),
           ),
-          child: Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(r.studentName, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
-                    if (r.irregularSince != null)
-                      Text(
-                        'Irregular since ${formatDate(r.irregularSince!)}',
-                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-                      ),
-                  ],
+          SizedBox(
+            width: 200,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // The rule has two halves and no unit target, so this says which half is
+                // missing rather than drawing a bar toward a number that decides nothing.
+                Text(
+                  r.unresolvedSubjects.isNotEmpty
+                      ? '${r.unresolvedSubjects.length} subject${r.unresolvedSubjects.length == 1 ? '' : 's'} still owed'
+                      : r.carriesRegularLoad
+                      ? 'Backlog clear, carrying a regular load'
+                      : 'Backlog clear, but a light load this term',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: r.readyToBeRegular ? AppColors.accentGreenDark : AppColors.textPrimary,
+                  ),
                 ),
-              ),
-              SizedBox(
-                width: 200,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // The rule has two halves and no unit target, so this says which half is
-                    // missing rather than drawing a bar toward a number that decides nothing.
-                    Text(
-                      r.unresolvedSubjects.isNotEmpty
-                          ? '${r.unresolvedSubjects.length} subject${r.unresolvedSubjects.length == 1 ? '' : 's'} still owed'
-                          : r.carriesRegularLoad
-                              ? 'Backlog clear, carrying a regular load'
-                              : 'Backlog clear, but a light load this term',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: r.readyToBeRegular ? AppColors.accentGreenDark : AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      r.unresolvedSubjects.isNotEmpty
-                          ? r.unresolvedSubjects.join(', ')
-                          : '${_units(r.currentTermUnits)} of ${_units(r.regularLoadUnits)} units',
-                      style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                const SizedBox(height: 2),
+                Text(
+                  r.unresolvedSubjects.isNotEmpty
+                      ? r.unresolvedSubjects.join(', ')
+                      : '${_units(r.currentTermUnits)} of ${_units(r.regularLoadUnits)} units',
+                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              const SizedBox(width: 16),
-              SizedBox(
-                width: 130,
-                child: r.readyToBeRegular
-                    ? FilledButton(
-                        key: ValueKey('mark_regular_${r.userId}'),
-                        onPressed: _saving.contains(r.userId) ? null : () => _markRegular(r),
-                        child: const Text('Mark regular'),
-                      )
-                    : const SizedBox.shrink(),
-              ),
-            ],
+              ],
+            ),
           ),
-        );
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 130,
+            child: r.readyToBeRegular
+                ? FilledButton(
+                    key: ValueKey('mark_regular_${r.userId}'),
+                    onPressed: _saving.contains(r.userId) ? null : () => _markRegular(r),
+                    child: const Text('Mark regular'),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
   }
 }

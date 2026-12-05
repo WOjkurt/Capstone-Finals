@@ -175,3 +175,25 @@ class RowActions extends StatelessWidget {
     );
   }
 }
+
+/// How wide a dialog that holds a table should be.
+///
+/// These were hard numbers -- 760, 820, 880, 940 -- chosen when each dialog was written. A fixed
+/// width cannot be right twice: on the office's monitor it leaves the screen half empty while
+/// the table inside it scrolls sideways, and on a laptop it runs off the edge.
+///
+/// The worst case was a dialog exactly as wide as its table's minimum: 20px of padding on each
+/// side then guaranteed a sideways scroll of 40px, every time, on every screen.
+///
+/// So: take most of the window, never less than the dialog was designed for, never more than is
+/// comfortable to read across, and never wider than the window itself.
+double tableDialogWidth(
+  BuildContext context, {
+  double preferred = 760,
+  double maxWidth = 1200,
+}) {
+  final screen = MediaQuery.sizeOf(context).width;
+  final roomy = (screen * 0.9).clamp(preferred, maxWidth);
+  // 48 keeps the dialog off the edges on a window narrower than the dialog was built for.
+  return roomy.clamp(320.0, screen > 368 ? screen - 48 : screen).toDouble();
+}

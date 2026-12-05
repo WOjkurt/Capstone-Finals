@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import 'status_badge.dart';
 import 'edit_lrn_dialog.dart';
 import 'reason_dialog.dart';
+import 'table_style.dart';
 
 class ClassRosterDialog extends StatefulWidget {
   final ClassModel classItem;
@@ -179,7 +180,7 @@ class _ClassRosterDialogState extends State<ClassRosterDialog> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
       child: Container(
-        width: 880,
+        width: tableDialogWidth(context, preferred: 880),
         height: 720,
         padding: const EdgeInsets.all(28),
         child: Column(
