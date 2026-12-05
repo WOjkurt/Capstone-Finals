@@ -16,8 +16,13 @@ import '../utils/file_download.dart';
 import '../utils/formatters.dart';
 
 class ApplicationsView extends StatefulWidget {
-  /// False inside the Enrollment page, which names this page itself.
-  final bool showHeader;
+  /// What the header calls this page. The Enrollment page names itself; standing alone it is
+  /// still the Applications screen.
+  final String headerTitle;
+
+  /// Reloads everything the page it lives on shows, not just this list -- the Enrollment page
+  /// also holds unprocessed responses and the dashboard counts.
+  final VoidCallback? onRefreshAll;
 
   /// Form responses nobody has turned into an application yet. They are the first stage of the
   /// same piece of work, so they belong in the same list rather than behind a tab.
@@ -44,7 +49,8 @@ class ApplicationsView extends StatefulWidget {
 
   const ApplicationsView({
     super.key,
-    this.showHeader = true,
+    this.headerTitle = 'Applications',
+    this.onRefreshAll,
     this.pendingResponses = const [],
     this.onProcessResponse,
     this.onCreateLogin,
@@ -105,34 +111,36 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (widget.showHeader)
-                PageHeader(
-                title: 'Applications',
-                subtitle: 'Review enrollment applications and approve or reject them.',
-                onRefresh: () => context.read<ApplicationsBloc>().add(
-                    LoadApplications(
-                        statusFilter: (state is ApplicationsLoaded)
-                            ? state.statusFilter
-                            : null,
+              // The status chips and Export live on the title row. They are how the office
+              // moves around this page, not a second toolbar under it -- and the line of help
+              // that used to sit here said what the title already says.
+              PageHeader(
+                title: widget.headerTitle,
+                expandedAction: true,
+                action: _buildStatusChips(context, state),
+                onRefresh:
+                    widget.onRefreshAll ??
+                    () => context.read<ApplicationsBloc>().add(
+                      LoadApplications(
+                        statusFilter: (state is ApplicationsLoaded) ? state.statusFilter : null,
                         filters: (state is ApplicationsLoaded)
                             ? state.filters
-                            : const EnrollmentListFilters())),
+                            : const EnrollmentListFilters(),
+                      ),
+                    ),
               ),
-              // Status Filter Tabs & Search
-              _buildFilterTabs(context, state),
               if (state is ApplicationsLoaded)
                 EnrollmentFilterBar(
                   filters: state.filters,
                   programs: state.programs,
                   terms: state.terms,
-                  onChanged: (f) => context
-                      .read<ApplicationsBloc>()
-                      .add(LoadApplications(statusFilter: state.statusFilter, filters: f)),
+                  onChanged: (f) => context.read<ApplicationsBloc>().add(
+                    LoadApplications(statusFilter: state.statusFilter, filters: f),
+                  ),
+                  trailing: _buildSearchField(),
                 ),
               // Content Area
-              Expanded(
-                child: _buildContent(context, state),
-              ),
+              Expanded(child: _buildContent(context, state)),
             ],
           );
         },
@@ -140,139 +148,136 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
-  Widget _buildFilterTabs(BuildContext context, ApplicationsState state) {
-    final currentFilter =
-        (state is ApplicationsLoaded) ? state.statusFilter : null;
+  /// The status chips, with Export at the end: the page's own toolbar, carried on the title row.
+  ///
+  /// The strip scrolls on its own when the window is narrow, so the chips never push Export or
+  /// the refresh button off the edge.
+  Widget _buildStatusChips(BuildContext context, ApplicationsState state) {
+    final currentFilter = (state is ApplicationsLoaded) ? state.statusFilter : null;
 
-    final filters = [
-      {'label': 'All Applications', 'value': null},
-      {'label': 'Pending', 'value': 'pending'},
-      {'label': 'Approved', 'value': 'approved'},
-      {'label': 'Active', 'value': 'active'},
-      {'label': 'Confirmed', 'value': 'confirmed'},
-      {'label': 'Withdrawn', 'value': 'withdrawn'},
-      {'label': 'Rejected', 'value': 'rejected'},
+    const filters = [
+      ('All', null),
+      ('Pending', 'pending'),
+      ('Approved', 'approved'),
+      ('Active', 'active'),
+      ('Confirmed', 'confirmed'),
+      ('Withdrawn', 'withdrawn'),
+      ('Rejected', 'rejected'),
     ];
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
-      ),
-      child: Row(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: filters.map((f) {
-                  final isSelected = currentFilter == f['value'];
-                  return Padding(
-                    padding: const EdgeInsets.only(right: 8),
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.end,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            reverse: true,
+            child: Row(
+              children: [
+                for (final (label, value) in filters)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6),
                     child: ChoiceChip(
-                      label: Text(f['label'] as String),
-                      selected: isSelected,
+                      label: Text(label),
+                      selected: currentFilter == value,
                       onSelected: (selected) {
-                        if (selected) {
-                          context.read<ApplicationsBloc>().add(
-                                LoadApplications(
-                                  statusFilter: f['value'],
-                                  filters: (state is ApplicationsLoaded)
-                                      ? state.filters
-                                      : const EnrollmentListFilters(),
-                                ),
-                              );
-                        }
+                        if (!selected) return;
+                        context.read<ApplicationsBloc>().add(
+                          LoadApplications(
+                            statusFilter: value,
+                            filters: (state is ApplicationsLoaded)
+                                ? state.filters
+                                : const EnrollmentListFilters(),
+                          ),
+                        );
                       },
                       selectedColor: AppColors.primary,
                       labelStyle: TextStyle(
-                        color: isSelected ? Colors.white : const Color(0xFF475569),
-                        fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                        color: currentFilter == value ? Colors.white : const Color(0xFF475569),
+                        fontWeight: currentFilter == value ? FontWeight.w700 : FontWeight.w500,
                         fontSize: 13,
                       ),
                       backgroundColor: const Color(0xFFF1F5F9),
                       side: BorderSide(
-                        color: isSelected
-                            ? AppColors.primary
-                            : const Color(0xFFE2E8F0),
+                        color: currentFilter == value ? AppColors.primary : const Color(0xFFE2E8F0),
                       ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+                      visualDensity: VisualDensity.compact,
                     ),
-                  );
-                }).toList(),
-              ),
+                  ),
+              ],
             ),
           ),
-          const SizedBox(width: 16),
-          // The list the office prints and hands over. It sends what the filters and the search
-          // box say, not a fixed page of it: the sheet has to match the screen it came from.
-          MenuAnchor(
-            builder: (context, menu, _) => OutlinedButton.icon(
-              key: const ValueKey('open_enrollment_export_menu'),
-              onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
-              icon: _exporting
-                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Icon(Icons.download_outlined, size: 18),
-              label: const Text('Export'),
-            ),
-            menuChildren: [
-              MenuItemButton(
-                key: const ValueKey('export_enrollment_csv'),
-                leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
-                onPressed: () => _exportCsv(state),
-                child: const Text('Spreadsheet (CSV)'),
-              ),
-              MenuItemButton(
-                key: const ValueKey('print_enrollment_list'),
-                leadingIcon: const Icon(Icons.print_outlined, size: 18),
-                onPressed: () => _printList(state),
-                child: const Text('Printable list (PDF)'),
-              ),
-            ],
+        ),
+        const SizedBox(width: 12),
+        // The list the office prints and hands over. It sends what the filters and the search
+        // box say, not a fixed page of it: the sheet has to match the screen it came from.
+        MenuAnchor(
+          builder: (context, menu, _) => OutlinedButton.icon(
+            key: const ValueKey('open_enrollment_export_menu'),
+            onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
+            icon: _exporting
+                ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.download_outlined, size: 18),
+            label: const Text('Export'),
           ),
-          const SizedBox(width: 12),
-          SizedBox(
-            width: 320,
-            child: TextField(
-              controller: _searchController,
-              onChanged: (val) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search by name, program, or status...',
-                hintStyle:
-                    TextStyle(color: Colors.grey.shade400, fontSize: 13),
-                prefixIcon:
-                    const Icon(Icons.search, size: 20, color: Color(0xFF64748B)),
-                suffixIcon: _searchController.text.isNotEmpty
-                    ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
-                        onPressed: () {
-                          _searchController.clear();
-                          setState(() {});
-                        },
-                      )
-                    : null,
-                filled: true,
-                fillColor: const Color(0xFFF8FAFC),
-                contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 14, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                ),
-              ),
+          menuChildren: [
+            MenuItemButton(
+              key: const ValueKey('export_enrollment_csv'),
+              leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
+              onPressed: () => _exportCsv(state),
+              child: const Text('Spreadsheet (CSV)'),
             ),
-          ),
-        ],
-      ),
+            MenuItemButton(
+              key: const ValueKey('print_enrollment_list'),
+              leadingIcon: const Icon(Icons.print_outlined, size: 18),
+              onPressed: () => _printList(state),
+              child: const Text('Printable list (PDF)'),
+            ),
+          ],
+        ),
+      ],
     );
   }
+
+  /// The search box, now at the end of the Filters row rather than in a band of its own.
+  Widget _buildSearchField() => SizedBox(
+    width: 300,
+    height: 38,
+    child: TextField(
+      controller: _searchController,
+      onChanged: (val) => setState(() {}),
+      style: const TextStyle(fontSize: 13),
+      decoration: InputDecoration(
+        hintText: 'Search name, program or status',
+        hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+        prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
+        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+        suffixIcon: _searchController.text.isNotEmpty
+            ? IconButton(
+                icon: const Icon(Icons.clear, size: 16),
+                splashRadius: 16,
+                onPressed: () {
+                  _searchController.clear();
+                  setState(() {});
+                },
+              )
+            : null,
+        isDense: true,
+        filled: true,
+        fillColor: const Color(0xFFF8FAFC),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        ),
+      ),
+    ),
+  );
 
   /// The rows the search box leaves on screen.
   ///
@@ -307,7 +312,8 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     Map<int, String> programs,
     Map<String, String> terms,
     String scopeNote,
-  })? _exportData(ApplicationsState state) {
+  })?
+  _exportData(ApplicationsState state) {
     if (state is! ApplicationsLoaded) return null;
     final codes = {for (final p in state.programs) p.programId: p.programCode};
     final names = {for (final p in state.programs) p.programId: p.programName};
@@ -327,11 +333,13 @@ class _ApplicationsViewState extends State<ApplicationsView> {
 
   void _toast(String message, {bool isError = false}) {
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(message),
-      backgroundColor: isError ? AppColors.error : null,
-      behavior: SnackBarBehavior.floating,
-    ));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? AppColors.error : null,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
   }
 
   void _exportCsv(ApplicationsState state) {
@@ -341,17 +349,14 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       return;
     }
     downloadFile(
-      buildCsv(
-        enrollmentCsvHeaders,
-        [
-          for (final r in data.rows)
-            enrollmentCsvRow(
-              r,
-              programLabel: data.programs[r.programId] ?? '',
-              termLabel: data.terms[r.termId] ?? '',
-            ),
-        ],
-      ),
+      buildCsv(enrollmentCsvHeaders, [
+        for (final r in data.rows)
+          enrollmentCsvRow(
+            r,
+            programLabel: data.programs[r.programId] ?? '',
+            termLabel: data.terms[r.termId] ?? '',
+          ),
+      ]),
       'enrollment-list.csv',
       'text/csv',
     );
@@ -380,9 +385,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
 
   Widget _buildContent(BuildContext context, ApplicationsState state) {
     if (state is ApplicationsLoading || state is ApplicationsInitial) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppColors.primary),
-      );
+      return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
 
     final apps = (state is ApplicationsLoaded)
@@ -400,16 +403,11 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.folder_open_outlined,
-                size: 64, color: Colors.grey.shade400),
+            Icon(Icons.folder_open_outlined, size: 64, color: Colors.grey.shade400),
             const SizedBox(height: 16),
             const Text(
               'No Applications Found',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
-              ),
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
             ),
             const SizedBox(height: 6),
             const Text(
@@ -438,11 +436,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             const SizedBox(height: 16),
             Text(
               'No applications found matching "$query"',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
-              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF334155)),
             ),
             const SizedBox(height: 8),
             TextButton.icon(
@@ -481,161 +475,191 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: DataTable(
-                    headingRowColor:
-                        WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                    horizontalMargin: 24,
-                    columnSpacing: 28,
-                    columns: const [
-                      DataColumn(
-                        label: Text('Applicant Name',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
+                  // Every button inside a row is compact. The row actions are the widest thing
+                  // in the table, and buttons at page size are what pushed it past the window
+                  // and made the office drag sideways to reach them.
+                  child: Theme(
+                    data: Theme.of(context).copyWith(
+                      outlinedButtonTheme: OutlinedButtonThemeData(
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      DataColumn(
-                        label: Text('Program',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      elevatedButtonTheme: ElevatedButtonThemeData(
+                        style: ElevatedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      DataColumn(
-                        label: Text('Term',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
+                      textButtonTheme: TextButtonThemeData(
+                        style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          minimumSize: const Size(0, 32),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                        ),
                       ),
-                      DataColumn(
-                        label: Text('Status',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      DataColumn(
-                        label: Text('Year Level',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      DataColumn(
-                        label: Text('School Email',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      DataColumn(
-                        label: Text('Paid',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      DataColumn(
-                        label: Text('Date Confirmed',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                      DataColumn(
-                        label: Text('Actions',
-                            style: TextStyle(fontWeight: FontWeight.w700)),
-                      ),
-                    ],
-                    rows: [
-                      ...widget.pendingResponses.map(_responseRow),
-                      ...filteredApps.map((app) {
-                      final name = app.form?.fullName ?? 'Unnamed Applicant';
-                      final prog = programMap[app.programId] ?? 'Prog #${app.programId}';
-                      final term = termMap[app.termId] ?? 'Term';
+                    ),
+                    child: DataTable(
+                      headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                      // Tight enough that nine columns fit a laptop without scrolling sideways.
+                      // A table you have to drag is a table whose last column -- here, the one
+                      // with the buttons -- is invisible until you go looking for it.
+                      horizontalMargin: 16,
+                      columnSpacing: 14,
+                      columns: const [
+                        DataColumn(
+                          label: Text('Applicant', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Program', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Term', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Yr', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Email', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Paid', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Confirmed', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                        DataColumn(
+                          label: Text('Actions', style: TextStyle(fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                      rows: [
+                        ...widget.pendingResponses.map(_responseRow),
+                        ...filteredApps.map((app) {
+                          final name = app.form?.fullName ?? 'Unnamed Applicant';
+                          final prog = programMap[app.programId] ?? 'Prog #${app.programId}';
+                          final term = termMap[app.termId] ?? 'Term';
 
-                      return DataRow(
-                        cells: [
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                _StudentNameCell(
-                                  name: name,
-                                  userId: app.studentUserId,
-                                  onOpenStudent: widget.onOpenStudent,
-                                ),
-                                if (app.isReturning) ...[
-                                  const SizedBox(width: 8),
-                                  const _ReturningChip(),
-                                ],
-                              ],
-                            ),
-                          ),
-                          DataCell(Text(prog,
-                              style: const TextStyle(fontWeight: FontWeight.w600))),
-                          DataCell(Text(term)),
-                          DataCell(_renderStatusBadge(app.status)),
-                          DataCell(Text((app.form?.yearLevel != null && app.form!.yearLevel > 0)
-                              ? 'Year ${app.form!.yearLevel}'
-                              : '—')),
-                          DataCell(_buildSchoolEmailCell(context, app, state)),
-                          DataCell(_buildPaidCell(app)),
-                          DataCell(Text(
-                            app.confirmedAt == null ? '—' : formatDate(app.confirmedAt!),
-                            style: const TextStyle(fontSize: 13),
-                          )),
-                          DataCell(
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                // Review is the secondary action, so it is outlined.
-                                OutlinedButton(
-                                  onPressed: () => _openReviewModal(
-                                      context, app, programs, terms),
-                                  child: const Text('Review'),
-                                ),
-                                if (app.status == 1) ...[
-                                  const SizedBox(width: 8),
-                                  ElevatedButton(
-                                    onPressed: () =>
-                                        _openApproveDialog(context, app),
-                                    child: const Text('Approve'),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  // Rejecting cannot be undone, so it keeps a red label
-                                  // while matching every other button's size and shape.
-                                  OutlinedButton(
-                                    onPressed: () =>
-                                        _openRejectDialog(context, app),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF991B1B),
-                                      side: BorderSide(
-                                        color: const Color(0xFF991B1B)
-                                            .withValues(alpha: 0.4),
-                                      ),
+                          return DataRow(
+                            cells: [
+                              DataCell(
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    _StudentNameCell(
+                                      name: name,
+                                      userId: app.studentUserId,
+                                      onOpenStudent: widget.onOpenStudent,
                                     ),
-                                    child: const Text('Reject'),
-                                  ),
-                                ],
-                                if (app.status == 2 && widget.onCreateLogin != null) ...[
-                                  const SizedBox(width: 8),
-                                  ElevatedButton(
-                                    key: ValueKey('create_login_${app.applicationId}'),
-                                    onPressed: widget.creatingLoginFor == app.applicationId
-                                        ? null
-                                        : () => _openCreateLoginDialog(context, app),
-                                    child: Text(widget.creatingLoginFor == app.applicationId
-                                        ? 'Creating…'
-                                        : 'Create login'),
-                                  ),
-                                ],
-                                if (app.canConfirm) ...[
-                                  const SizedBox(width: 8),
-                                  ElevatedButton(
-                                    key: ValueKey('confirm_${app.applicationId}'),
-                                    onPressed: () => _openConfirmDialog(context, app),
-                                    child: const Text('Confirm'),
-                                  ),
-                                ],
-                                if (app.canWithdraw && app.status != 1) ...[
-                                  const SizedBox(width: 8),
-                                  OutlinedButton(
-                                    key: ValueKey('withdraw_${app.applicationId}'),
-                                    onPressed: () => _openWithdrawDialog(context, app),
-                                    style: OutlinedButton.styleFrom(
-                                      foregroundColor: const Color(0xFF991B1B),
-                                      side: BorderSide(
-                                        color: const Color(0xFF991B1B).withValues(alpha: 0.4),
-                                      ),
+                                    if (app.isReturning) ...[
+                                      const SizedBox(width: 8),
+                                      const _ReturningChip(),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                              DataCell(Text(prog, style: const TextStyle(fontWeight: FontWeight.w600))),
+                              DataCell(Text(term)),
+                              DataCell(_renderStatusBadge(app.status)),
+                              DataCell(
+                                Text(
+                                  (app.form?.yearLevel != null && app.form!.yearLevel > 0)
+                                      ? '${app.form!.yearLevel}'
+                                      : '—',
+                                ),
+                              ),
+                              DataCell(_buildSchoolEmailCell(context, app, state)),
+                              DataCell(_buildPaidCell(app)),
+                              DataCell(
+                                Text(
+                                  app.confirmedAt == null ? '—' : formatDate(app.confirmedAt!),
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ),
+                              DataCell(
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    // Review is the secondary action, so it is outlined.
+                                    OutlinedButton(
+                                      onPressed: () => _openReviewModal(context, app, programs, terms),
+                                      child: const Text('Review'),
                                     ),
-                                    child: const Text('Withdraw'),
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                      }),
-                    ],
+                                    if (app.status == 1) ...[
+                                      const SizedBox(width: 8),
+                                      ElevatedButton(
+                                        onPressed: () => _openApproveDialog(context, app),
+                                        child: const Text('Approve'),
+                                      ),
+                                      const SizedBox(width: 8),
+                                      // Rejecting cannot be undone, so it keeps a red label
+                                      // while matching every other button's size and shape.
+                                      OutlinedButton(
+                                        onPressed: () => _openRejectDialog(context, app),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFF991B1B),
+                                          side: BorderSide(
+                                            color: const Color(0xFF991B1B).withValues(alpha: 0.4),
+                                          ),
+                                        ),
+                                        child: const Text('Reject'),
+                                      ),
+                                    ],
+                                    if (app.status == 2 && widget.onCreateLogin != null) ...[
+                                      const SizedBox(width: 8),
+                                      ElevatedButton(
+                                        key: ValueKey('create_login_${app.applicationId}'),
+                                        onPressed: widget.creatingLoginFor == app.applicationId
+                                            ? null
+                                            : () => _openCreateLoginDialog(context, app),
+                                        child: Text(
+                                          widget.creatingLoginFor == app.applicationId
+                                              ? 'Creating…'
+                                              : 'Create login',
+                                        ),
+                                      ),
+                                    ],
+                                    if (app.canConfirm) ...[
+                                      const SizedBox(width: 8),
+                                      ElevatedButton(
+                                        key: ValueKey('confirm_${app.applicationId}'),
+                                        onPressed: () => _openConfirmDialog(context, app),
+                                        child: const Text('Confirm'),
+                                      ),
+                                    ],
+                                    if (app.canWithdraw && app.status != 1) ...[
+                                      const SizedBox(width: 8),
+                                      OutlinedButton(
+                                        key: ValueKey('withdraw_${app.applicationId}'),
+                                        onPressed: () => _openWithdrawDialog(context, app),
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: const Color(0xFF991B1B),
+                                          side: BorderSide(
+                                            color: const Color(0xFF991B1B).withValues(alpha: 0.4),
+                                          ),
+                                        ),
+                                        child: const Text('Withdraw'),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ],
+                          );
+                        }),
+                      ],
+                    ),
                   ),
                 ),
               );
@@ -653,14 +677,16 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     return DataRow(
       key: ValueKey('response_row_${r.responseId}'),
       cells: [
-        DataCell(Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.mark_email_unread_outlined, size: 16, color: Color(0xFF64748B)),
-            const SizedBox(width: 8),
-            Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
-          ],
-        )),
+        DataCell(
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.mark_email_unread_outlined, size: 16, color: Color(0xFF64748B)),
+              const SizedBox(width: 8),
+              Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
+            ],
+          ),
+        ),
         const DataCell(dash),
         const DataCell(dash),
         DataCell(StatusBadge.pending(label: 'New response')),
@@ -668,11 +694,13 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         const DataCell(dash),
         const DataCell(dash),
         DataCell(Text(formatDate(r.timestamp.toLocal()), style: const TextStyle(fontSize: 13))),
-        DataCell(ElevatedButton(
-          key: ValueKey('process_${r.responseId}'),
-          onPressed: widget.onProcessResponse == null ? null : () => widget.onProcessResponse!(r),
-          child: const Text('Process'),
-        )),
+        DataCell(
+          ElevatedButton(
+            key: ValueKey('process_${r.responseId}'),
+            onPressed: widget.onProcessResponse == null ? null : () => widget.onProcessResponse!(r),
+            child: const Text('Process'),
+          ),
+        ),
       ],
     );
   }
@@ -705,19 +733,18 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
           ElevatedButton(
             key: const ValueKey('create_login_submit'),
             onPressed: () {
               final email = emailCtrl.text.trim();
               if (email.isEmpty) {
-                ScaffoldMessenger.of(dialogCtx).showSnackBar(const SnackBar(
-                  content: Text('Enter the school email to create the login.'),
-                  backgroundColor: Colors.orange,
-                ));
+                ScaffoldMessenger.of(dialogCtx).showSnackBar(
+                  const SnackBar(
+                    content: Text('Enter the school email to create the login.'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
                 return;
               }
               widget.onCreateLogin?.call(app.applicationId, email);
@@ -737,9 +764,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       // No account yet means nobody for Accounting to hold, which is not the same as paid.
       return const Text('—', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
     }
-    return app.hasUnpaidBalance
-        ? StatusBadge.danger(label: 'Not paid')
-        : StatusBadge.success(label: 'Paid');
+    return app.hasUnpaidBalance ? StatusBadge.danger(label: 'Not paid') : StatusBadge.success(label: 'Paid');
   }
 
   Widget _renderStatusBadge(int status) => StatusBadge.forEnrollmentStatus(status);
@@ -749,8 +774,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     EnrollmentApplicationModel app,
     ApplicationsState state,
   ) {
-    final hasSchoolEmail =
-        app.schoolEmail != null && app.schoolEmail!.trim().isNotEmpty;
+    final hasSchoolEmail = app.schoolEmail != null && app.schoolEmail!.trim().isNotEmpty;
 
     if (hasSchoolEmail) {
       return Row(
@@ -758,11 +782,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         children: [
           Text(
             app.schoolEmail!,
-            style: const TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF0F172A),
-            ),
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
           ),
           if (app.status == 1 || app.status == 2) ...[
             const SizedBox(width: 4),
@@ -783,11 +803,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         avatar: const Icon(Icons.add, size: 13, color: Color(0xFFD97706)),
         label: const Text(
           'Not set',
-          style: TextStyle(
-            color: Color(0xFFB45309),
-            fontWeight: FontWeight.w700,
-            fontSize: 11,
-          ),
+          style: TextStyle(color: Color(0xFFB45309), fontWeight: FontWeight.w700, fontSize: 11),
         ),
         backgroundColor: const Color(0xFFFEF3C7),
         side: const BorderSide(color: Color(0xFFFDE68A)),
@@ -825,12 +841,8 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       currentSchoolEmail: app.schoolEmail,
       onSaved: (_) {
         context.read<ApplicationsBloc>().add(
-              LoadApplications(
-                statusFilter: (state is ApplicationsLoaded)
-                    ? state.statusFilter
-                    : null,
-              ),
-            );
+          LoadApplications(statusFilter: (state is ApplicationsLoaded) ? state.statusFilter : null),
+        );
       },
     );
   }
@@ -860,8 +872,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         context.read<ApplicationsBloc>().add(ClearApplicationDetail());
       }
     });
-  }  void _openApproveDialog(
-      BuildContext context, EnrollmentApplicationModel app) {
+  }
+
+  void _openApproveDialog(BuildContext context, EnrollmentApplicationModel app) {
     const validYearLevels = [1, 2, 3, 4, 5];
     final currentYear = app.form?.yearLevel;
     int selectedYearLevel = (currentYear != null && validYearLevels.contains(currentYear))
@@ -905,11 +918,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                     items: validYearLevels.map((y) {
                       return DropdownMenuItem(
                         value: y,
-                        child: Text(
-                          'Year $y',
-                          overflow: TextOverflow.ellipsis,
-                          maxLines: 1,
-                        ),
+                        child: Text('Year $y', overflow: TextOverflow.ellipsis, maxLines: 1),
                       );
                     }).toList(),
                     onChanged: (val) {
@@ -921,16 +930,12 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 ],
               ),
               actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(dialogCtx).pop(),
-                  child: const Text('Cancel'),
-                ),
+                TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
                 ElevatedButton(
                   onPressed: () {
-                    context.read<ApplicationsBloc>().add(ApproveApplicationEvent(
-                          app.applicationId,
-                          yearLevel: selectedYearLevel,
-                        ));
+                    context.read<ApplicationsBloc>().add(
+                      ApproveApplicationEvent(app.applicationId, yearLevel: selectedYearLevel),
+                    );
                     Navigator.of(dialogCtx).pop();
                   },
                   style: ElevatedButton.styleFrom(
@@ -963,8 +968,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Confirm $name\'s enrollment for this term? '
-                  'The Enrollment Sheet can be printed once it is confirmed.'),
+              Text(
+                'Confirm $name\'s enrollment for this term? '
+                'The Enrollment Sheet can be printed once it is confirmed.',
+              ),
               if (app.hasUnpaidBalance) ...[
                 const SizedBox(height: 12),
                 Container(
@@ -995,10 +1002,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
             ElevatedButton(
               key: const ValueKey('confirm_enrollment_submit'),
               onPressed: () {
@@ -1051,17 +1055,16 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
             ElevatedButton(
               key: const ValueKey('withdraw_enrollment_submit'),
               onPressed: () {
-                context.read<ApplicationsBloc>().add(WithdrawEnrollmentEvent(
-                      app.applicationId,
-                      reason: reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : null,
-                    ));
+                context.read<ApplicationsBloc>().add(
+                  WithdrawEnrollmentEvent(
+                    app.applicationId,
+                    reason: reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : null,
+                  ),
+                );
                 Navigator.of(dialogCtx).pop();
               },
               style: ElevatedButton.styleFrom(
@@ -1076,8 +1079,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
-  void _openRejectDialog(
-      BuildContext context, EnrollmentApplicationModel app) {
+  void _openRejectDialog(BuildContext context, EnrollmentApplicationModel app) {
     final reasonCtrl = TextEditingController();
 
     showDialog(
@@ -1090,9 +1092,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(
-                'Specify reason for rejecting ${app.form?.fullName ?? "this applicant"}:',
-              ),
+              Text('Specify reason for rejecting ${app.form?.fullName ?? "this applicant"}:'),
               const SizedBox(height: 12),
               TextField(
                 controller: reasonCtrl,
@@ -1105,18 +1105,15 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogCtx).pop(),
-              child: const Text('Cancel'),
-            ),
+            TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
             ElevatedButton(
               onPressed: () {
-                context.read<ApplicationsBloc>().add(RejectApplicationEvent(
-                      app.applicationId,
-                      reason: reasonCtrl.text.trim().isNotEmpty
-                          ? reasonCtrl.text.trim()
-                          : null,
-                    ));
+                context.read<ApplicationsBloc>().add(
+                  RejectApplicationEvent(
+                    app.applicationId,
+                    reason: reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : null,
+                  ),
+                );
                 Navigator.of(dialogCtx).pop();
               },
               style: ElevatedButton.styleFrom(
@@ -1191,7 +1188,8 @@ class _ApplicationDetailDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocBuilder<ApplicationsBloc, ApplicationsState>(
       builder: (context, state) {
-        final detail = (state is ApplicationsLoaded &&
+        final detail =
+            (state is ApplicationsLoaded &&
                 state.selectedDetail != null &&
                 state.selectedDetail!.applicationId == fallbackApp.applicationId)
             ? state.selectedDetail!
@@ -1202,36 +1200,32 @@ class _ApplicationDetailDialog extends StatelessWidget {
         Widget pair(String label, String value) =>
             _buildInfoPair(label, value, changed: changed.contains(label.toLowerCase()));
         final progName = programs
-            .firstWhere((p) => p.programId == detail.programId,
-                orElse: () => AcademicProgramModel(
-                    programId: 0, programCode: '—', programName: '—'))
+            .firstWhere(
+              (p) => p.programId == detail.programId,
+              orElse: () => AcademicProgramModel(programId: 0, programCode: '—', programName: '—'),
+            )
             .programName;
         final termLabel = terms
-            .firstWhere((t) => t.termId == detail.termId,
-                orElse: () => AcademicTermModel(
-                    termId: '', schoolYear: '—', semester: 0))
+            .firstWhere(
+              (t) => t.termId == detail.termId,
+              orElse: () => AcademicTermModel(termId: '', schoolYear: '—', semester: 0),
+            )
             .label;
 
         return Dialog(
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
+          insetPadding: const EdgeInsets.symmetric(horizontal: 40, vertical: 30),
           child: Container(
             width: 800,
             height: 680,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-            ),
+            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
             child: Column(
               children: [
                 // Header
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 18),
                   decoration: const BoxDecoration(
                     color: AppColors.primary,
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(16)),
+                    borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1250,10 +1244,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             'Application ID: ${detail.applicationId}',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFFBFDBFE),
-                            ),
+                            style: const TextStyle(fontSize: 12, color: Color(0xFFBFDBFE)),
                           ),
                         ],
                       ),
@@ -1303,21 +1294,15 @@ class _ApplicationDetailDialog extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              Expanded(
-                                child: pair('Program', progName),
-                              ),
-                              Expanded(
-                                child: pair('Term', termLabel),
-                              ),
-                              Expanded(
-                                child: pair('Year Level',
-                                     (form != null && form.yearLevel > 0) ? 'Year ${form.yearLevel}' : '—'),
-                              ),
+                              Expanded(child: pair('Program', progName)),
+                              Expanded(child: pair('Term', termLabel)),
                               Expanded(
                                 child: pair(
-                                    'Submission Date',
-                                    formatDate(detail.createdAt)),
+                                  'Year Level',
+                                  (form != null && form.yearLevel > 0) ? 'Year ${form.yearLevel}' : '—',
+                                ),
                               ),
+                              Expanded(child: pair('Submission Date', formatDate(detail.createdAt))),
                             ],
                           ),
                         ),
@@ -1336,8 +1321,12 @@ class _ApplicationDetailDialog extends StatelessWidget {
                               detail.changedFields.isEmpty
                                   ? 'Returning student, enrolled online. No changes since the last enrollment.'
                                   : 'Returning student, enrolled online. Changed since the last enrollment: '
-                                      '${detail.changedFields.join(', ')}. Changed fields are highlighted below.',
-                              style: const TextStyle(fontSize: 13, color: Color(0xFF92400E), fontWeight: FontWeight.w600),
+                                        '${detail.changedFields.join(', ')}. Changed fields are highlighted below.',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF92400E),
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                         ],
@@ -1349,9 +1338,16 @@ class _ApplicationDetailDialog extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(child: pair('First Name', form?.firstName ?? '—')),
-                            Expanded(child: pair('Middle Name', form?.middleName.isNotEmpty == true ? form!.middleName : '—')),
+                            Expanded(
+                              child: pair(
+                                'Middle Name',
+                                form?.middleName.isNotEmpty == true ? form!.middleName : '—',
+                              ),
+                            ),
                             Expanded(child: pair('Last Name', form?.lastName ?? '—')),
-                            Expanded(child: pair('Suffix', form?.suffix.isNotEmpty == true ? form!.suffix : '—')),
+                            Expanded(
+                              child: pair('Suffix', form?.suffix.isNotEmpty == true ? form!.suffix : '—'),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -1368,7 +1364,9 @@ class _ApplicationDetailDialog extends StatelessWidget {
                           children: [
                             Expanded(child: pair('Nationality', form?.nationality ?? '—')),
                             Expanded(child: pair('Mobile Number', form?.mobileNumber ?? '—')),
-                            Expanded(child: pair('Previous Physical Student ID', form?.previousStudentID ?? 'None')),
+                            Expanded(
+                              child: pair('Previous Physical Student ID', form?.previousStudentID ?? 'None'),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -1391,9 +1389,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                   Row(
                                     children: [
                                       Text(
-                                        form?.lrn?.isNotEmpty == true
-                                            ? form!.lrn!
-                                            : 'No LRN recorded',
+                                        form?.lrn?.isNotEmpty == true ? form!.lrn! : 'No LRN recorded',
                                         style: TextStyle(
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600,
@@ -1413,8 +1409,8 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                               currentLrn: form?.lrn,
                                               onSaved: (_) {
                                                 context.read<ApplicationsBloc>().add(
-                                                      ViewApplicationDetail(detail.applicationId),
-                                                    );
+                                                  ViewApplicationDetail(detail.applicationId),
+                                                );
                                               },
                                             );
                                           },
@@ -1431,7 +1427,11 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                           message: detail.status == 4
                                               ? 'Application already linked to student. Edit LRN in student profile instead.'
                                               : 'Cannot edit LRN for rejected application.',
-                                          child: Icon(Icons.info_outline, size: 16, color: Colors.grey.shade400),
+                                          child: Icon(
+                                            Icons.info_outline,
+                                            size: 16,
+                                            color: Colors.grey.shade400,
+                                          ),
                                         ),
                                     ],
                                   ),
@@ -1455,91 +1455,99 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                   if (detail.isReturning)
                                     const Text(
                                       'Already has a student account',
-                                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF0F172A),
+                                      ),
                                     )
                                   else
-                                  Row(
-                                    children: [
-                                      if (detail.schoolEmail != null && detail.schoolEmail!.isNotEmpty)
-                                        Text(
-                                          detail.schoolEmail!,
-                                          style: const TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF0F172A),
-                                          ),
-                                        )
-                                      else if (detail.status == 2)
-                                        ActionChip(
-                                          avatar: const Icon(Icons.add, size: 13, color: Color(0xFFD97706)),
-                                          label: const Text(
-                                            'Not set',
+                                    Row(
+                                      children: [
+                                        if (detail.schoolEmail != null && detail.schoolEmail!.isNotEmpty)
+                                          Text(
+                                            detail.schoolEmail!,
+                                            style: const TextStyle(
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF0F172A),
+                                            ),
+                                          )
+                                        else if (detail.status == 2)
+                                          ActionChip(
+                                            avatar: const Icon(Icons.add, size: 13, color: Color(0xFFD97706)),
+                                            label: const Text(
+                                              'Not set',
+                                              style: TextStyle(
+                                                color: Color(0xFFB45309),
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                            backgroundColor: const Color(0xFFFEF3C7),
+                                            side: const BorderSide(color: Color(0xFFFDE68A)),
+                                            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
+                                            visualDensity: VisualDensity.compact,
+                                            onPressed: () {
+                                              EditSchoolEmailDialog.show(
+                                                context,
+                                                applicationId: detail.applicationId,
+                                                applicantName: form?.fullName ?? 'Applicant',
+                                                currentSchoolEmail: detail.schoolEmail,
+                                                onSaved: (_) {
+                                                  context.read<ApplicationsBloc>().add(
+                                                    ViewApplicationDetail(detail.applicationId),
+                                                  );
+                                                },
+                                              );
+                                            },
+                                          )
+                                        else
+                                          const Text(
+                                            'No school email set',
                                             style: TextStyle(
-                                              color: Color(0xFFB45309),
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 11,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w600,
+                                              color: Color(0xFF94A3B8),
                                             ),
                                           ),
-                                          backgroundColor: const Color(0xFFFEF3C7),
-                                          side: const BorderSide(color: Color(0xFFFDE68A)),
-                                          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
-                                          visualDensity: VisualDensity.compact,
-                                          onPressed: () {
-                                            EditSchoolEmailDialog.show(
-                                              context,
-                                              applicationId: detail.applicationId,
-                                              applicantName: form?.fullName ?? 'Applicant',
-                                              currentSchoolEmail: detail.schoolEmail,
-                                              onSaved: (_) {
-                                                context.read<ApplicationsBloc>().add(
-                                                      ViewApplicationDetail(detail.applicationId),
-                                                    );
-                                              },
-                                            );
-                                          },
-                                        )
-                                      else
-                                        const Text(
-                                          'No school email set',
-                                          style: TextStyle(
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w600,
-                                            color: Color(0xFF94A3B8),
+                                        const SizedBox(width: 8),
+                                        if (detail.status == 1 || detail.status == 2)
+                                          TextButton.icon(
+                                            onPressed: () {
+                                              EditSchoolEmailDialog.show(
+                                                context,
+                                                applicationId: detail.applicationId,
+                                                applicantName: form?.fullName ?? 'Applicant',
+                                                currentSchoolEmail: detail.schoolEmail,
+                                                onSaved: (_) {
+                                                  context.read<ApplicationsBloc>().add(
+                                                    ViewApplicationDetail(detail.applicationId),
+                                                  );
+                                                },
+                                              );
+                                            },
+                                            icon: const Icon(Icons.edit_outlined, size: 14),
+                                            label: const Text('Edit Email', style: TextStyle(fontSize: 12)),
+                                            style: TextButton.styleFrom(
+                                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                              minimumSize: Size.zero,
+                                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                            ),
+                                          )
+                                        else
+                                          Tooltip(
+                                            message: detail.status == 4
+                                                ? 'Application already linked to student.'
+                                                : 'Cannot edit school email for rejected application.',
+                                            child: Icon(
+                                              Icons.info_outline,
+                                              size: 16,
+                                              color: Colors.grey.shade400,
+                                            ),
                                           ),
-                                        ),
-                                      const SizedBox(width: 8),
-                                      if (detail.status == 1 || detail.status == 2)
-                                        TextButton.icon(
-                                          onPressed: () {
-                                            EditSchoolEmailDialog.show(
-                                              context,
-                                              applicationId: detail.applicationId,
-                                              applicantName: form?.fullName ?? 'Applicant',
-                                              currentSchoolEmail: detail.schoolEmail,
-                                              onSaved: (_) {
-                                                context.read<ApplicationsBloc>().add(
-                                                      ViewApplicationDetail(detail.applicationId),
-                                                    );
-                                              },
-                                            );
-                                          },
-                                          icon: const Icon(Icons.edit_outlined, size: 14),
-                                          label: const Text('Edit Email', style: TextStyle(fontSize: 12)),
-                                          style: TextButton.styleFrom(
-                                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                            minimumSize: Size.zero,
-                                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                          ),
-                                        )
-                                      else
-                                        Tooltip(
-                                          message: detail.status == 4
-                                              ? 'Application already linked to student.'
-                                              : 'Cannot edit school email for rejected application.',
-                                          child: Icon(Icons.info_outline, size: 16, color: Colors.grey.shade400),
-                                        ),
-                                    ],
-                                  ),
+                                      ],
+                                    ),
                                 ],
                               ),
                             ),
@@ -1574,8 +1582,18 @@ class _ApplicationDetailDialog extends StatelessWidget {
                           children: [
                             Expanded(child: pair('SHS Strand', form?.strandName ?? '—')),
                             Expanded(child: pair('Year Graduated', form?.yearGraduated ?? '—')),
-                            Expanded(child: pair('Previous College', form?.previousCollege.isNotEmpty == true ? form!.previousCollege : 'None')),
-                            Expanded(child: pair('Previous Course', form?.previousCourse.isNotEmpty == true ? form!.previousCourse : 'None')),
+                            Expanded(
+                              child: pair(
+                                'Previous College',
+                                form?.previousCollege.isNotEmpty == true ? form!.previousCollege : 'None',
+                              ),
+                            ),
+                            Expanded(
+                              child: pair(
+                                'Previous Course',
+                                form?.previousCourse.isNotEmpty == true ? form!.previousCourse : 'None',
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 24),
@@ -1584,8 +1602,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                         _buildSectionTitle('Emergency Contacts (${detail.contacts.length})'),
                         const SizedBox(height: 12),
                         if (detail.contacts.isEmpty)
-                          const Text('No emergency contacts recorded.',
-                              style: TextStyle(color: Colors.grey))
+                          const Text('No emergency contacts recorded.', style: TextStyle(color: Colors.grey))
                         else
                           ...detail.contacts.map((c) {
                             return Container(
@@ -1612,13 +1629,11 @@ class _ApplicationDetailDialog extends StatelessWidget {
                 ),
                 // Footer
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
                   decoration: const BoxDecoration(
                     color: Color(0xFFF8FAFC),
                     border: Border(top: BorderSide(color: Color(0xFFE2E8F0))),
-                    borderRadius:
-                        BorderRadius.vertical(bottom: Radius.circular(16)),
+                    borderRadius: BorderRadius.vertical(bottom: Radius.circular(16)),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.end,
@@ -1628,8 +1643,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppColors.primary,
                           foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 10),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                         ),
                         child: const Text('Close'),
                       ),
@@ -1647,11 +1661,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
   Widget _buildSectionTitle(String title) {
     return Text(
       title,
-      style: const TextStyle(
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-        color: Color(0xFF1E293B),
-      ),
+      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Color(0xFF1E293B)),
     );
   }
 
@@ -1661,23 +1671,18 @@ class _ApplicationDetailDialog extends StatelessWidget {
       children: [
         Text(
           label,
-          style: const TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF64748B),
-          ),
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: Color(0xFF64748B)),
         ),
         const SizedBox(height: 2),
         Text(
           value,
-          style: const TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: Color(0xFF0F172A),
-          ),
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
         ),
         if (changed)
-          const Text('changed', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFB45309))),
+          const Text(
+            'changed',
+            style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+          ),
       ],
     );
     if (!changed) return pair;
@@ -1697,13 +1702,15 @@ class _ReturningChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-        decoration: BoxDecoration(
-          color: const Color(0xFFE8F2FA),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: const Color(0xFF93C5FD)),
-        ),
-        child: const Text('Returning',
-            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF014F8E))),
-      );
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+    decoration: BoxDecoration(
+      color: const Color(0xFFE8F2FA),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: const Color(0xFF93C5FD)),
+    ),
+    child: const Text(
+      'Returning',
+      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF014F8E)),
+    ),
+  );
 }

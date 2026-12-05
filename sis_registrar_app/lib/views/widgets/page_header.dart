@@ -16,6 +16,11 @@ class PageHeader extends StatelessWidget {
   /// Shows a back arrow before the title, for pages opened on top of another page.
   final VoidCallback? onBack;
 
+  /// Lets [action] take the width the title does not need, instead of sitting at its own size
+  /// on the right. For a page whose action is a row of filters rather than one button: they
+  /// belong beside the title, and a scrolling strip of chips needs a bounded width to live in.
+  final bool expandedAction;
+
   const PageHeader({
     super.key,
     required this.title,
@@ -23,6 +28,7 @@ class PageHeader extends StatelessWidget {
     this.action,
     this.onRefresh,
     this.onBack,
+    this.expandedAction = false,
   });
 
   @override
@@ -46,7 +52,8 @@ class PageHeader extends StatelessWidget {
             ),
             const SizedBox(width: 8),
           ],
-          Expanded(
+          // A wide action shares the row, so the title takes only what it needs.
+          (expandedAction && action != null ? Flexible.new : Expanded.new)(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
@@ -73,6 +80,10 @@ class PageHeader extends StatelessWidget {
               ],
             ),
           ),
+          if (expandedAction && action != null) ...[
+            const SizedBox(width: 24),
+            Expanded(flex: 3, child: action!),
+          ],
           if (onRefresh != null) ...[
             const SizedBox(width: 16),
             IconButton(
@@ -87,7 +98,7 @@ class PageHeader extends StatelessWidget {
               ),
             ),
           ],
-          if (action != null) ...[
+          if (!expandedAction && action != null) ...[
             const SizedBox(width: 12),
             action!,
           ],

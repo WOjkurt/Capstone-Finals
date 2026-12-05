@@ -8,7 +8,6 @@ import '../models/enrollment_models.dart';
 import '../theme/app_theme.dart';
 import 'applications_view.dart';
 import 'responses_view.dart';
-import 'widgets/page_header.dart';
 
 /// Enrollment, on one page.
 ///
@@ -62,11 +61,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(
-            title: 'Enrollment',
-            subtitle: 'Everyone enrolling this term, from the form they sent to the day it was confirmed.',
-            onRefresh: _refresh,
-          ),
+          // No header of its own any more: the list owns the title row, because the status chips
+          // and Export belong on it and only the list knows which chip is on.
           Expanded(
             child: BlocListener<LinkAccountsBloc, LinkAccountsState>(
               listenWhen: (a, b) => b is LinkAccountsActionSuccess || b is LinkAccountsError,
@@ -97,7 +93,6 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
                   return BlocBuilder<LinkAccountsBloc, LinkAccountsState>(
                     builder: (context, linkState) => ApplicationsView(
-                      showHeader: false,
                       pendingResponses: pending,
                       onProcessResponse: (r) => openProcessResponseDialog(
                         context,
@@ -108,6 +103,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                       onCreateLogin: (applicationId, email) => context
                           .read<LinkAccountsBloc>()
                           .add(LinkAccountSubmitted(applicationId, email)),
+                      headerTitle: 'Enrollment',
+                      onRefreshAll: _refresh,
                       creatingLoginFor:
                           linkState is LinkAccountsLoaded ? linkState.linkingApplicationId : null,
                       onOpenStudent: widget.onOpenStudent,

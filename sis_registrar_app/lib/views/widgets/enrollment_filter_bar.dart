@@ -16,12 +16,18 @@ class EnrollmentFilterBar extends StatefulWidget {
   final List<AcademicTermModel> terms;
   final ValueChanged<EnrollmentListFilters> onChanged;
 
+  /// Sits at the right-hand end of the Filters row. The search box goes here: the collapsed row
+  /// is a single button with the width of the page beside it, and a band of its own for one
+  /// field is a band the office scrolls past.
+  final Widget? trailing;
+
   const EnrollmentFilterBar({
     super.key,
     required this.filters,
     required this.programs,
     required this.terms,
     required this.onChanged,
+    this.trailing,
   });
 
   @override
@@ -158,6 +164,11 @@ class _EnrollmentFilterBarState extends State<EnrollmentFilterBar> {
                   key: ValueKey('enrollment_filters_note'),
                   style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
                 ),
+              ],
+              if (widget.trailing != null) ...[
+                const Spacer(),
+                const SizedBox(width: 16),
+                widget.trailing!,
               ],
             ],
           ),

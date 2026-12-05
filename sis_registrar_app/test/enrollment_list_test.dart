@@ -133,7 +133,7 @@ void main() {
       row(id: 'a2', lastName: 'Reyes'),
     ]);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Search by name, program, or status...'), 'reyes');
+    await tester.enterText(find.widgetWithText(TextField, 'Search name, program or status'), 'reyes');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
@@ -153,7 +153,7 @@ void main() {
 
     await pump(tester, [row(id: 'a1', lastName: 'Cruz')]);
     await tester.enterText(
-        find.widgetWithText(TextField, 'Search by name, program, or status...'), 'nobody');
+        find.widgetWithText(TextField, 'Search name, program or status'), 'nobody');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
