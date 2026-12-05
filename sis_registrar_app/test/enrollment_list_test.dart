@@ -272,6 +272,10 @@ void main() {
   testWidgets('Withdraw says it is one term, not the school, and passes the reason', (tester) async {
     await pump(tester, [row(id: 'a1', status: 5, confirmedAt: DateTime(2026, 11, 25))]);
 
+    // Withdraw lives behind the row's overflow: it cannot be undone, so it is a click further
+    // off than the step the row is actually asking for.
+    await tester.tap(find.byKey(const ValueKey('more_a1')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('withdraw_a1')));
     await tester.pumpAndSettle();
     expect(find.textContaining('not a student leaving the school'), findsOneWidget);
@@ -293,17 +297,31 @@ void main() {
       row(id: 'rejected', status: 3),
     ]);
 
-    // Only a student who exists and is not yet confirmed can be confirmed.
+    // The row's next step is its button. Only a student who exists and is not yet confirmed
+    // can be confirmed, and only a pending application can be approved.
     expect(find.byKey(const ValueKey('confirm_active')), findsOneWidget);
+    expect(find.byKey(const ValueKey('approve_pending')), findsOneWidget);
     for (final id in ['pending', 'confirmed', 'withdrawn', 'rejected']) {
       expect(find.byKey(ValueKey('confirm_$id')), findsNothing, reason: '$id should not offer Confirm');
     }
 
-    // A rejected application was never an enrollment, and a withdrawn one is already undone.
-    expect(find.byKey(const ValueKey('withdraw_active')), findsOneWidget);
-    expect(find.byKey(const ValueKey('withdraw_confirmed')), findsOneWidget);
+    // Everything else is behind the row's overflow, so it has to be opened to be seen. A
+    // rejected application was never an enrollment, and a withdrawn one is already undone.
+    Future<void> openMore(String id) async {
+      await tester.tap(find.byKey(ValueKey('more_$id')));
+      await tester.pumpAndSettle();
+    }
+
+    for (final id in ['active', 'confirmed']) {
+      await openMore(id);
+      expect(find.byKey(ValueKey('withdraw_$id')), findsOneWidget, reason: '$id should offer Withdraw');
+      await tester.tapAt(const Offset(5, 5)); // close the menu
+      await tester.pumpAndSettle();
+    }
+
+    // Nothing is left to do to these two, so they have no overflow at all.
     for (final id in ['rejected', 'withdrawn']) {
-      expect(find.byKey(ValueKey('withdraw_$id')), findsNothing, reason: '$id should not offer Withdraw');
+      expect(find.byKey(ValueKey('more_$id')), findsNothing, reason: '$id should offer nothing more');
     }
   });
 

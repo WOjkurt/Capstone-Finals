@@ -92,3 +92,86 @@ class FittedTable extends StatelessWidget {
     );
   }
 }
+
+/// One action a row can offer.
+class RowAction {
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+
+  /// Shown in red. For the ones that cannot be undone, or that take something away.
+  final bool destructive;
+
+  final Key? itemKey;
+
+  const RowAction({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.destructive = false,
+    this.itemKey,
+  });
+}
+
+/// A row's actions: the step it is actually ready for, and the rest behind one button.
+///
+/// Three full-size buttons on every row is what made these tables wider than the window, and the
+/// actions column is the last one -- so the buttons were the first thing to go out of sight. It
+/// is also a poor way to read a list: every row shouting three choices when only one of them is
+/// what happens next.
+///
+/// So the next step stays a button and keeps its own key, and everything else moves behind the
+/// overflow. Nothing is removed; what changes is which action the row is asking for.
+class RowActions extends StatelessWidget {
+  /// The step this row is ready for. Null when there is nothing to put forward, and then the
+  /// overflow stands alone.
+  final Widget? primary;
+
+  final List<RowAction> more;
+
+  /// Key for the overflow button itself, so a test can open the menu.
+  final Key? moreKey;
+
+  const RowActions({super.key, this.primary, this.more = const [], this.moreKey});
+
+  @override
+  Widget build(BuildContext context) {
+    final items = more.where((a) => a.onPressed != null).toList();
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ?primary,
+        if (items.isNotEmpty) ...[
+          if (primary != null) const SizedBox(width: 4),
+          MenuAnchor(
+            builder: (context, menu, _) => IconButton(
+              key: moreKey,
+              tooltip: 'More actions',
+              onPressed: () => menu.isOpen ? menu.close() : menu.open(),
+              icon: const Icon(Icons.more_vert_rounded, size: 18),
+            ),
+            menuChildren: [
+              for (final a in items)
+                MenuItemButton(
+                  key: a.itemKey,
+                  leadingIcon: Icon(
+                    a.icon,
+                    size: 18,
+                    color: a.destructive ? const Color(0xFF991B1B) : null,
+                  ),
+                  onPressed: a.onPressed,
+                  child: Text(
+                    a.label,
+                    style: TextStyle(
+                      color: a.destructive ? const Color(0xFF991B1B) : null,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+}

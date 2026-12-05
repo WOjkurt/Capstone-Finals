@@ -561,74 +561,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                   style: const TextStyle(fontSize: 13),
                                 ),
                               ),
-                              DataCell(
-                                Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    // Review is the secondary action, so it is outlined.
-                                    OutlinedButton(
-                                      onPressed: () => _openReviewModal(context, app, programs, terms),
-                                      child: const Text('Review'),
-                                    ),
-                                    if (app.status == 1) ...[
-                                      const SizedBox(width: 8),
-                                      ElevatedButton(
-                                        onPressed: () => _openApproveDialog(context, app),
-                                        child: const Text('Approve'),
-                                      ),
-                                      const SizedBox(width: 8),
-                                      // Rejecting cannot be undone, so it keeps a red label
-                                      // while matching every other button's size and shape.
-                                      OutlinedButton(
-                                        onPressed: () => _openRejectDialog(context, app),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: const Color(0xFF991B1B),
-                                          side: BorderSide(
-                                            color: const Color(0xFF991B1B).withValues(alpha: 0.4),
-                                          ),
-                                        ),
-                                        child: const Text('Reject'),
-                                      ),
-                                    ],
-                                    if (app.status == 2 && widget.onCreateLogin != null) ...[
-                                      const SizedBox(width: 8),
-                                      ElevatedButton(
-                                        key: ValueKey('create_login_${app.applicationId}'),
-                                        onPressed: widget.creatingLoginFor == app.applicationId
-                                            ? null
-                                            : () => _openCreateLoginDialog(context, app),
-                                        child: Text(
-                                          widget.creatingLoginFor == app.applicationId
-                                              ? 'Creating…'
-                                              : 'Create login',
-                                        ),
-                                      ),
-                                    ],
-                                    if (app.canConfirm) ...[
-                                      const SizedBox(width: 8),
-                                      ElevatedButton(
-                                        key: ValueKey('confirm_${app.applicationId}'),
-                                        onPressed: () => _openConfirmDialog(context, app),
-                                        child: const Text('Confirm'),
-                                      ),
-                                    ],
-                                    if (app.canWithdraw && app.status != 1) ...[
-                                      const SizedBox(width: 8),
-                                      OutlinedButton(
-                                        key: ValueKey('withdraw_${app.applicationId}'),
-                                        onPressed: () => _openWithdrawDialog(context, app),
-                                        style: OutlinedButton.styleFrom(
-                                          foregroundColor: const Color(0xFF991B1B),
-                                          side: BorderSide(
-                                            color: const Color(0xFF991B1B).withValues(alpha: 0.4),
-                                          ),
-                                        ),
-                                        child: const Text('Withdraw'),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
+                              DataCell(_rowActions(context, app, programs, terms)),
                             ],
                           );
                         }),
@@ -641,6 +574,95 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           ),
         ),
       ),
+    );
+  }
+
+  /// What the row is ready for, and everything else behind the overflow.
+  ///
+  /// A row has one next step. Pending wants approving, approved wants a login, active wants
+  /// confirming -- and Review is what you reach for when none of those is what you meant. Three
+  /// buttons on every row made that choice look open when it is not, and made the table wider
+  /// than the window so that the actions column was the first thing to go out of sight.
+  ///
+  /// Nothing is taken away: Reject and Withdraw are a click further off, which suits two actions
+  /// that cannot be undone.
+  Widget _rowActions(
+    BuildContext context,
+    EnrollmentApplicationModel app,
+    List<AcademicProgramModel> programs,
+    List<AcademicTermModel> terms,
+  ) {
+    final review = RowAction(
+      label: 'Review',
+      icon: Icons.open_in_new_rounded,
+      itemKey: ValueKey('review_${app.applicationId}'),
+      onPressed: () => _openReviewModal(context, app, programs, terms),
+    );
+    final withdraw = RowAction(
+      label: 'Withdraw',
+      icon: Icons.undo_rounded,
+      destructive: true,
+      itemKey: ValueKey('withdraw_${app.applicationId}'),
+      onPressed: (app.canWithdraw && app.status != 1) ? () => _openWithdrawDialog(context, app) : null,
+    );
+
+    final moreKey = ValueKey('more_${app.applicationId}');
+
+    if (app.status == 1) {
+      return RowActions(
+        moreKey: moreKey,
+        primary: ElevatedButton(
+          key: ValueKey('approve_${app.applicationId}'),
+          onPressed: () => _openApproveDialog(context, app),
+          child: const Text('Approve'),
+        ),
+        more: [
+          review,
+          RowAction(
+            label: 'Reject',
+            icon: Icons.cancel_outlined,
+            destructive: true,
+            itemKey: ValueKey('reject_${app.applicationId}'),
+            onPressed: () => _openRejectDialog(context, app),
+          ),
+        ],
+      );
+    }
+
+    if (app.status == 2 && widget.onCreateLogin != null) {
+      final creating = widget.creatingLoginFor == app.applicationId;
+      return RowActions(
+        moreKey: moreKey,
+        primary: ElevatedButton(
+          key: ValueKey('create_login_${app.applicationId}'),
+          onPressed: creating ? null : () => _openCreateLoginDialog(context, app),
+          child: Text(creating ? 'Creating…' : 'Create login'),
+        ),
+        more: [review, withdraw],
+      );
+    }
+
+    if (app.canConfirm) {
+      return RowActions(
+        moreKey: moreKey,
+        primary: ElevatedButton(
+          key: ValueKey('confirm_${app.applicationId}'),
+          onPressed: () => _openConfirmDialog(context, app),
+          child: const Text('Confirm'),
+        ),
+        more: [review, withdraw],
+      );
+    }
+
+    // Nothing is pending on this row, so reading it is the action.
+    return RowActions(
+      moreKey: moreKey,
+      primary: OutlinedButton(
+        key: ValueKey('review_button_${app.applicationId}'),
+        onPressed: () => _openReviewModal(context, app, programs, terms),
+        child: const Text('Review'),
+      ),
+      more: [withdraw],
     );
   }
 

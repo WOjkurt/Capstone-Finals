@@ -61,7 +61,11 @@ void main() {
     await pump(tester, app(changed: ['Mobile Number', 'Barangay', 'Father']));
     expect(find.text('Returning'), findsOneWidget);
 
-    await tester.tap(find.text('Review'));
+    // Review is behind the row's overflow now: the row's own next step is the button, and for a
+    // pending application that is Approve.
+    await tester.tap(find.byKey(const ValueKey('more_a1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('review_a1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('returning_banner')), findsOneWidget);
     expect(find.textContaining('Mobile Number, Barangay, Father'), findsOneWidget);
