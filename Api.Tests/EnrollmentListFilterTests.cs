@@ -122,6 +122,69 @@ public class EnrollmentListFilterTests : IDisposable
         Assert.True(new EnrollmentListFilterDto().IsEmpty);
     }
 
+    // ── One student's own history ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task ByStudentGivesThatStudentsEnrollmentsOnly()
+    {
+        var ana = Guid.NewGuid();
+        var other = Guid.NewGuid();
+        await RowAsync("Cruz", _oldYear, studentId: ana, confirmedAt: DateTime.UtcNow.AddYears(-1));
+        await RowAsync("Cruz", _firstSem, studentId: ana, returning: true);
+        await RowAsync("Santos", _firstSem, studentId: other);
+
+        var rows = await _service.GetApplicationsAsync(new EnrollmentListFilterDto { StudentUserID = ana });
+
+        Assert.Equal(2, rows.Count);
+        Assert.All(rows, r => Assert.Equal(ana, r.StudentUserID));
+    }
+
+    [Fact]
+    public async Task ByStudentLeavesOutFormsWithNoAccountYet()
+    {
+        var ana = Guid.NewGuid();
+        await RowAsync("Cruz", _firstSem, studentId: ana);
+        // A new applicant: the form exists, the login does not. It belongs to the Enrollment
+        // list, not to anybody's history.
+        await RowAsync("Dela", _firstSem);
+
+        var rows = await _service.GetApplicationsAsync(new EnrollmentListFilterDto { StudentUserID = ana });
+
+        Assert.Equal(new[] { "Cruz" }, rows.Select(r => r.Form?.LastName).ToArray());
+    }
+
+    [Fact]
+    public async Task AnEmptyStudentIdMatchesNobodyRatherThanEverybody()
+    {
+        await RowAsync("Cruz", _firstSem, studentId: Guid.NewGuid());
+        await RowAsync("Dela", _firstSem);
+
+        var rows = await _service.GetApplicationsAsync(
+            new EnrollmentListFilterDto { StudentUserID = Guid.Empty });
+
+        Assert.Empty(rows);
+    }
+
+    [Fact]
+    public async Task AStudentFilterCombinesWithTheOthers()
+    {
+        var ana = Guid.NewGuid();
+        await RowAsync("Cruz", _oldYear, studentId: ana);
+        await RowAsync("Cruz", _firstSem, studentId: ana);
+
+        var rows = await _service.GetApplicationsAsync(
+            new EnrollmentListFilterDto { StudentUserID = ana, SchoolYear = "2025-2026" });
+
+        Assert.Single(rows);
+        Assert.Equal(_oldYear, rows[0].TermID);
+    }
+
+    [Fact]
+    public async Task AStudentFilterIsNotAnEmptyFilter()
+    {
+        Assert.False(new EnrollmentListFilterDto { StudentUserID = Guid.NewGuid() }.IsEmpty);
+    }
+
     [Fact]
     public async Task BySchoolYearAndSemester()
     {

@@ -19,6 +19,7 @@ import 'shift_program_dialog.dart';
 import 'status_badge.dart';
 import 'student_curriculum_chip.dart';
 import 'student_details_tab.dart';
+import 'student_enrollments_tab.dart';
 import 'student_evaluation_tab.dart';
 import 'student_grades_dialog.dart';
 import 'student_study_load_dialog.dart';
@@ -41,7 +42,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   // Releasing, and this tab is the other gate entirely -- whether this one student is cleared.
   // A student sees a term's grades only when both have happened, and two tabs called release
   // meaning different things is how that gets misread.
-  static const _tabs = ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History'];
+  static const _tabs = ['Study load', 'Enrollments', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History'];
 
   late final TabController _tabController = TabController(length: _tabs.length, vsync: this);
   int? _yearLevel;
@@ -291,6 +292,14 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
               controller: _tabController,
               children: [
                 _padded(_buildStudyLoadTab()),
+                // Their own enrollment history, beside the load it produced: the counter is
+                // usually asking both at once ("was he with us last year, and what did he
+                // carry"), and a row here opens the matching term's load.
+                _padded(StudentEnrollmentsTab(
+                  key: ValueKey('enrollments_${_student.userId}'),
+                  userId: _student.userId,
+                  onOpenStudyLoad: _openStudyLoad,
+                )),
                 _padded(StudentGradesDialog(
                   key: ValueKey('grades_${_student.userId}'),
                   userId: _student.userId,

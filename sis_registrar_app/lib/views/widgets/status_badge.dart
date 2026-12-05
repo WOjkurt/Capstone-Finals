@@ -71,6 +71,31 @@ class StatusBadge extends StatelessWidget {
     );
   }
 
+  /// The badge for an enrollment application's status, by its number: 1 Pending, 2 Approved,
+  /// 3 Rejected, 4 Active, 5 Confirmed, 6 Withdrawn.
+  ///
+  /// Shared so the Enrollment list and a student's own enrollment history colour the same
+  /// status the same way -- the office reads them side by side, and a row that is grey in one
+  /// place and green in another reads as two different things.
+  static Widget forEnrollmentStatus(int status) {
+    switch (status) {
+      case 1:
+        return StatusBadge.pending(label: 'Pending');
+      case 2:
+        return StatusBadge.success(label: 'Approved');
+      case 3:
+        return StatusBadge.danger(label: 'Rejected');
+      case 4:
+        return StatusBadge.info(label: 'Active');
+      case 5:
+        return StatusBadge.success(label: 'Confirmed');
+      case 6:
+        return StatusBadge.neutral(label: 'Withdrawn');
+      default:
+        return StatusBadge.neutral(label: 'Unknown');
+    }
+  }
+
   static Widget forLoadStatus(String status) {
     final s = status.trim();
     final lower = s.toLowerCase();

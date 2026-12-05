@@ -9,6 +9,10 @@ import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/edit_lrn_dialog.dart';
 import 'widgets/edit_school_email_dialog.dart';
+import '../utils/csv.dart';
+import '../utils/enrollment_export.dart';
+import '../utils/enrollment_pdf.dart';
+import '../utils/file_download.dart';
 import '../utils/formatters.dart';
 
 class ApplicationsView extends StatefulWidget {
@@ -30,6 +34,14 @@ class ApplicationsView extends StatefulWidget {
   /// The application whose login is being created right now, if any.
   final String? creatingLoginFor;
 
+  /// Opens one student's full record -- grades, study load, evaluation, their own enrollment
+  /// history -- from a row that has an account. Supplied by the page that can navigate; without
+  /// it the names are plain text and the list still works.
+  ///
+  /// Only rows with an account can offer this. A form from someone who has no login yet is not
+  /// a student record to open; it is still an application, and Create login is its next step.
+  final void Function(String userId, String name)? onOpenStudent;
+
   const ApplicationsView({
     super.key,
     this.showHeader = true,
@@ -37,6 +49,7 @@ class ApplicationsView extends StatefulWidget {
     this.onProcessResponse,
     this.onCreateLogin,
     this.creatingLoginFor,
+    this.onOpenStudent,
   });
 
   @override
@@ -45,6 +58,9 @@ class ApplicationsView extends StatefulWidget {
 
 class _ApplicationsViewState extends State<ApplicationsView> {
   final TextEditingController _searchController = TextEditingController();
+
+  /// True while a printable sheet is being built, so the button can say so.
+  bool _exporting = false;
 
   @override
   void initState() {
@@ -191,6 +207,33 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             ),
           ),
           const SizedBox(width: 16),
+          // The list the office prints and hands over. It sends what the filters and the search
+          // box say, not a fixed page of it: the sheet has to match the screen it came from.
+          MenuAnchor(
+            builder: (context, menu, _) => OutlinedButton.icon(
+              key: const ValueKey('open_enrollment_export_menu'),
+              onPressed: _exporting ? null : () => menu.isOpen ? menu.close() : menu.open(),
+              icon: _exporting
+                  ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.download_outlined, size: 18),
+              label: const Text('Export'),
+            ),
+            menuChildren: [
+              MenuItemButton(
+                key: const ValueKey('export_enrollment_csv'),
+                leadingIcon: const Icon(Icons.table_view_outlined, size: 18),
+                onPressed: () => _exportCsv(state),
+                child: const Text('Spreadsheet (CSV)'),
+              ),
+              MenuItemButton(
+                key: const ValueKey('print_enrollment_list'),
+                leadingIcon: const Icon(Icons.print_outlined, size: 18),
+                onPressed: () => _printList(state),
+                child: const Text('Printable list (PDF)'),
+              ),
+            ],
+          ),
+          const SizedBox(width: 12),
           SizedBox(
             width: 320,
             child: TextField(
@@ -229,6 +272,110 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         ],
       ),
     );
+  }
+
+  /// The rows the search box leaves on screen.
+  ///
+  /// Shared with the exports on purpose: what is exported has to be what is being looked at.
+  /// Exporting the unsearched list from a screen showing six rows is the kind of difference
+  /// nobody notices until the wrong list has been handed over.
+  List<EnrollmentApplicationModel> _applySearch(
+    List<EnrollmentApplicationModel> apps,
+    Map<int, String> programMap,
+    Map<int, String> programNameMap,
+  ) {
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return apps;
+    return apps.where((app) {
+      final name = (app.form?.fullName ?? '').toLowerCase();
+      final progCode = (programMap[app.programId] ?? '').toLowerCase();
+      final progName = (programNameMap[app.programId] ?? '').toLowerCase();
+      final statusLabel = app.statusLabel.toLowerCase();
+      final appId = app.applicationId.toLowerCase();
+
+      return name.contains(query) ||
+          progCode.contains(query) ||
+          progName.contains(query) ||
+          statusLabel.contains(query) ||
+          appId.contains(query);
+    }).toList();
+  }
+
+  /// Everything an export needs, gathered once from the state.
+  ({
+    List<EnrollmentApplicationModel> rows,
+    Map<int, String> programs,
+    Map<String, String> terms,
+    String scopeNote,
+  })? _exportData(ApplicationsState state) {
+    if (state is! ApplicationsLoaded) return null;
+    final codes = {for (final p in state.programs) p.programId: p.programCode};
+    final names = {for (final p in state.programs) p.programId: p.programName};
+    final terms = {for (final t in state.terms) t.termId: t.label};
+    return (
+      rows: _applySearch(state.applications, codes, names),
+      programs: codes,
+      terms: terms,
+      scopeNote: enrollmentScopeNote(
+        filters: state.filters,
+        statusFilter: state.statusFilter,
+        searchQuery: _searchController.text,
+        programLabel: state.filters.programId == null ? null : codes[state.filters.programId],
+      ),
+    );
+  }
+
+  void _toast(String message, {bool isError = false}) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      backgroundColor: isError ? AppColors.error : null,
+      behavior: SnackBarBehavior.floating,
+    ));
+  }
+
+  void _exportCsv(ApplicationsState state) {
+    final data = _exportData(state);
+    if (data == null || data.rows.isEmpty) {
+      _toast('Nothing to export. The list is empty.');
+      return;
+    }
+    downloadFile(
+      buildCsv(
+        enrollmentCsvHeaders,
+        [
+          for (final r in data.rows)
+            enrollmentCsvRow(
+              r,
+              programLabel: data.programs[r.programId] ?? '',
+              termLabel: data.terms[r.termId] ?? '',
+            ),
+        ],
+      ),
+      'enrollment-list.csv',
+      'text/csv',
+    );
+  }
+
+  Future<void> _printList(ApplicationsState state) async {
+    final data = _exportData(state);
+    if (data == null || data.rows.isEmpty) {
+      _toast('Nothing to print. The list is empty.');
+      return;
+    }
+    setState(() => _exporting = true);
+    try {
+      await printEnrollmentList(
+        rows: data.rows,
+        programLabels: data.programs,
+        termLabels: data.terms,
+        scopeNote: data.scopeNote,
+      );
+    } catch (e) {
+      _toast('Could not print. $e', isError: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
   }
 
   Widget _buildContent(BuildContext context, ApplicationsState state) {
@@ -280,21 +427,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     final termMap = {for (var t in terms) t.termId: t.label};
 
     final query = _searchController.text.trim().toLowerCase();
-    final filteredApps = query.isEmpty
-        ? apps
-        : apps.where((app) {
-            final name = (app.form?.fullName ?? '').toLowerCase();
-            final progCode = (programMap[app.programId] ?? '').toLowerCase();
-            final progName = (programNameMap[app.programId] ?? '').toLowerCase();
-            final statusLabel = app.statusLabel.toLowerCase();
-            final appId = app.applicationId.toLowerCase();
-
-            return name.contains(query) ||
-                progCode.contains(query) ||
-                progName.contains(query) ||
-                statusLabel.contains(query) ||
-                appId.contains(query);
-          }).toList();
+    final filteredApps = _applySearch(apps, programMap, programNameMap);
 
     if (filteredApps.isEmpty && query.isNotEmpty) {
       return Center(
@@ -404,12 +537,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                             Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    color: Color(0xFF0F172A),
-                                  ),
+                                _StudentNameCell(
+                                  name: name,
+                                  userId: app.studentUserId,
+                                  onOpenStudent: widget.onOpenStudent,
                                 ),
                                 if (app.isReturning) ...[
                                   const SizedBox(width: 8),
@@ -611,24 +742,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         : StatusBadge.success(label: 'Paid');
   }
 
-  Widget _renderStatusBadge(int status) {
-    switch (status) {
-      case 1:
-        return StatusBadge.pending(label: 'Pending');
-      case 2:
-        return StatusBadge.success(label: 'Approved');
-      case 3:
-        return StatusBadge.danger(label: 'Rejected');
-      case 4:
-        return StatusBadge.info(label: 'Active');
-      case 5:
-        return StatusBadge.success(label: 'Confirmed');
-      case 6:
-        return StatusBadge.neutral(label: 'Withdrawn');
-      default:
-        return StatusBadge.neutral(label: 'Unknown');
-    }
-  }
+  Widget _renderStatusBadge(int status) => StatusBadge.forEnrollmentStatus(status);
 
   Widget _buildSchoolEmailCell(
     BuildContext context,
@@ -738,6 +852,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           fallbackApp: app,
           programs: programs,
           terms: terms,
+          onOpenStudent: widget.onOpenStudent,
         ),
       ),
     ).then((_) {
@@ -1017,15 +1132,59 @@ class _ApplicationsViewState extends State<ApplicationsView> {
   }
 }
 
+/// The student's name in the list. A row that reached an account opens that student's record;
+/// one that has not is plain text, because there is no record to open yet.
+class _StudentNameCell extends StatelessWidget {
+  final String name;
+  final String? userId;
+  final void Function(String userId, String name)? onOpenStudent;
+
+  const _StudentNameCell({required this.name, this.userId, this.onOpenStudent});
+
+  @override
+  Widget build(BuildContext context) {
+    final canOpen = userId != null && userId!.isNotEmpty && onOpenStudent != null;
+    if (!canOpen) {
+      return Text(
+        name,
+        style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
+      );
+    }
+
+    return Tooltip(
+      message: 'Open student record',
+      child: InkWell(
+        key: ValueKey('open_student_$userId'),
+        onTap: () => onOpenStudent!(userId!, name),
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+          child: Text(
+            name,
+            style: const TextStyle(
+              fontWeight: FontWeight.w700,
+              color: AppColors.primary,
+              decoration: TextDecoration.underline,
+              decorationColor: AppColors.primary,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ApplicationDetailDialog extends StatelessWidget {
   final EnrollmentApplicationModel fallbackApp;
   final List<AcademicProgramModel> programs;
   final List<AcademicTermModel> terms;
+  final void Function(String userId, String name)? onOpenStudent;
 
   const _ApplicationDetailDialog({
     required this.fallbackApp,
     required this.programs,
     required this.terms,
+    this.onOpenStudent,
   });
 
   @override
@@ -1098,9 +1257,31 @@ class _ApplicationDetailDialog extends StatelessWidget {
                           ),
                         ],
                       ),
-                      IconButton(
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close, color: Colors.white70),
+                      Row(
+                        children: [
+                          // The office reads an application and then wants the person behind it:
+                          // what they carried last term, what they passed. Closing this and
+                          // searching the Students page for a name already on screen is the step
+                          // this removes.
+                          if (onOpenStudent != null && detail.studentUserId != null)
+                            TextButton.icon(
+                              key: const ValueKey('open_student_record'),
+                              onPressed: () {
+                                Navigator.of(context).pop();
+                                onOpenStudent!(
+                                  detail.studentUserId!,
+                                  form?.fullName ?? fallbackApp.form?.fullName ?? '',
+                                );
+                              },
+                              icon: const Icon(Icons.person_search_rounded, size: 18),
+                              label: const Text('Open student record'),
+                              style: TextButton.styleFrom(foregroundColor: Colors.white),
+                            ),
+                          IconButton(
+                            onPressed: () => Navigator.of(context).pop(),
+                            icon: const Icon(Icons.close, color: Colors.white70),
+                          ),
+                        ],
                       ),
                     ],
                   ),

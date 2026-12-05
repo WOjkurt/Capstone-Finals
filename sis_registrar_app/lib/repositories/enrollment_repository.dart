@@ -56,6 +56,7 @@ class EnrollmentRepository {
     DateTime? confirmedFrom,
     DateTime? confirmedTo,
     String? search,
+    String? studentUserId,
   }) async {
     final headers = await _auth.getAuthHeaders();
     String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
@@ -70,6 +71,7 @@ class EnrollmentRepository {
       if (confirmedFrom != null) 'confirmedFrom': day(confirmedFrom),
       if (confirmedTo != null) 'confirmedTo': day(confirmedTo),
       if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
+      if (studentUserId != null && studentUserId.isNotEmpty) 'studentUserID': studentUserId,
     };
     if (status != null) params['status'] = status;
     final uri = Uri.parse('$baseUrl/api/EnrollmentApplications')

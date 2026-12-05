@@ -67,6 +67,25 @@ public class EnrollmentListQueryBindingTests : IClassFixture<SecurityApiFactory>
         Assert.Equal(HttpStatusCode.OK, (await GetAsync("/api/EnrollmentApplications")).StatusCode);
     }
 
+    /// <summary>
+    /// What a student's own enrollment history asks for. The id goes in the same query string as
+    /// everything else, so it is worth proving it binds rather than 400s like the status did.
+    /// </summary>
+    [Fact]
+    public async Task AStudentIdBindsFromTheQuery()
+    {
+        var response = await GetAsync(
+            $"/api/EnrollmentApplications?studentUserID={SecurityApiFactory.Registrar}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AStudentIdThatIsNotAGuidIsRefusedRatherThanIgnored()
+    {
+        var response = await GetAsync("/api/EnrollmentApplications?studentUserID=not-a-guid");
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     [Fact]
     public async Task TheFiltersBindFromTheQueryAlongsideTheStatusName()
     {

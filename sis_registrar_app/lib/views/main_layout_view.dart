@@ -6,6 +6,7 @@ import '../blocs/dashboard_bloc.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import 'accounting_view.dart';
+import '../blocs/clearance_bloc.dart';
 import 'enrollment_view.dart';
 import 'clearance_view.dart';
 import 'dashboard_view.dart';
@@ -226,6 +227,16 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     if (index >= 0) _onSelectTab(index);
   }
 
+  /// Opens one student's record on the Students page, from wherever they were clicked.
+  ///
+  /// The page is switched first and the student asked for afterwards, so the panel is already on
+  /// screen when the search comes back rather than appearing under a page the Registrar has
+  /// since navigated away from.
+  void _openStudentRecord(String userId, String name) {
+    _openPage('Students');
+    context.read<ClearanceBloc>().add(OpenStudentByIdEvent(userId, name));
+  }
+
   void _focusStudentSearch() {
     _openPage('Students');
     WidgetsBinding.instance.addPostFrameCallback(
@@ -238,7 +249,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Dashboard':
         return DashboardView(onNavigate: _openPage);
       case 'Enrollment':
-        return EnrollmentView(tab: _enrollmentTab);
+        return EnrollmentView(tab: _enrollmentTab, onOpenStudent: _openStudentRecord);
       case 'Students':
         return ClearanceView(searchFocus: _studentSearchFocus);
       case 'Pending loads':

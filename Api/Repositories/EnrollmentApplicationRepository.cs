@@ -66,6 +66,16 @@ public class EnrollmentApplicationRepository : IEnrollmentApplicationRepository
         if (filter.ProgramID.HasValue) query = query.Where(ea => ea.ProgramID == filter.ProgramID.Value);
         if (filter.IsReturning.HasValue) query = query.Where(ea => ea.IsReturning == filter.IsReturning.Value);
 
+        // One student's history. Guid.Empty is not a student, and rows with no account attached
+        // must never fall into somebody's history, so an empty id matches nothing rather than
+        // everything.
+        if (filter.StudentUserID.HasValue)
+        {
+            var studentId = filter.StudentUserID.Value;
+            if (studentId == Guid.Empty) return new List<EnrollmentApplication>();
+            query = query.Where(ea => ea.StudentUserID == studentId);
+        }
+
         if (!string.IsNullOrWhiteSpace(filter.SchoolYear))
         {
             var year = filter.SchoolYear.Trim();

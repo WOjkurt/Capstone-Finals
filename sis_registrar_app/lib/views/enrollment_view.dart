@@ -25,7 +25,11 @@ class EnrollmentView extends StatefulWidget {
   /// There are no tabs to choose any more, so it only decides that this page opens.
   final ValueNotifier<int>? tab;
 
-  const EnrollmentView({super.key, this.tab});
+  /// Opens one student's record from a row that has an account. The page itself cannot change
+  /// which page is showing, so the layout passes this down.
+  final void Function(String userId, String name)? onOpenStudent;
+
+  const EnrollmentView({super.key, this.tab, this.onOpenStudent});
 
   @override
   State<EnrollmentView> createState() => _EnrollmentViewState();
@@ -106,6 +110,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                           .add(LinkAccountSubmitted(applicationId, email)),
                       creatingLoginFor:
                           linkState is LinkAccountsLoaded ? linkState.linkingApplicationId : null,
+                      onOpenStudent: widget.onOpenStudent,
                     ),
                   );
                 },

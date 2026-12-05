@@ -12,6 +12,22 @@ class SearchStudentsEvent extends ClearanceEvent {
   SearchStudentsEvent(this.query);
 }
 
+/// Open one student's record from somewhere else in the app -- the Enrollment list, where the
+/// row knows the account but not the whole search result the panel needs.
+///
+/// The name is only how the student is found: the account is what identifies them, so a search
+/// that returns ten Santoses still opens the right one. Any filter in force is dropped first,
+/// because a student outside the current filter would otherwise be unfindable and the jump
+/// would silently do nothing.
+class OpenStudentByIdEvent extends ClearanceEvent {
+  final String userId;
+
+  /// What to search for: their name as the other screen knows it.
+  final String query;
+
+  OpenStudentByIdEvent(this.userId, this.query);
+}
+
 class SelectStudentEvent extends ClearanceEvent {
   final UserSearchResultModel student;
   SelectStudentEvent(this.student);
@@ -119,6 +135,8 @@ class ClearanceStateData extends ClearanceState {
     bool? isSearching,
     List<UserSearchResultModel>? searchResults,
     UserSearchResultModel? selectedStudent,
+    /// Null means "keep the one already selected", so dropping the selection needs its own flag.
+    bool clearSelectedStudent = false,
     bool? isClearanceLoading,
     List<GradeClearanceModel>? clearances,
     String? togglingTermId,
@@ -138,7 +156,7 @@ class ClearanceStateData extends ClearanceState {
       searchQuery: searchQuery ?? this.searchQuery,
       isSearching: isSearching ?? this.isSearching,
       searchResults: searchResults ?? this.searchResults,
-      selectedStudent: selectedStudent ?? this.selectedStudent,
+      selectedStudent: clearSelectedStudent ? null : (selectedStudent ?? this.selectedStudent),
       isClearanceLoading: isClearanceLoading ?? this.isClearanceLoading,
       clearances: clearances ?? this.clearances,
       togglingTermId: clearToggling ? null : (togglingTermId ?? this.togglingTermId),
@@ -165,6 +183,7 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
       : super(ClearanceStateData()) {
     on<SearchStudentsEvent>(_onSearchStudents);
     on<SelectStudentEvent>(_onSelectStudent);
+    on<OpenStudentByIdEvent>(_onOpenStudentById);
     on<ToggleClearanceEvent>(_onToggleClearance);
     on<InitializeClearanceEvent>(_onInitializeClearance);
     on<ToggleMissingLrnFilterEvent>(_onToggleMissingLrnFilter);
@@ -342,6 +361,50 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
       searchResults: updatedResults,
       selectedStudent: updatedSelected,
     ));
+  }
+
+  Future<void> _onOpenStudentById(
+      OpenStudentByIdEvent event, Emitter<ClearanceState> emit) async {
+    final mine = ++_searchSeq;
+    final current = state is ClearanceStateData
+        ? state as ClearanceStateData
+        : ClearanceStateData();
+
+    emit(current.copyWith(
+      searchQuery: event.query,
+      isSearching: true,
+      clearSelectedStudent: true,
+      clearMessages: true,
+      missingLrnOnly: false,
+      clearFilterProgramId: true,
+      clearFilterYearLevel: true,
+      clearFilterStanding: true,
+    ));
+
+    try {
+      final results = await _userRepo.search(query: event.query, role: 5);
+      if (mine != _searchSeq || emit.isDone) return;
+
+      final match = results.where((r) => r.userId == event.userId).toList();
+      emit((state is ClearanceStateData ? state as ClearanceStateData : current).copyWith(
+        searchQuery: event.query,
+        isSearching: false,
+        searchResults: results,
+        errorMessage: match.isEmpty
+            ? 'Could not open that student\'s record. Their account was not found in the '
+                'student list -- search for them by name here.'
+            : null,
+      ));
+
+      if (match.isNotEmpty) add(SelectStudentEvent(match.first));
+    } catch (e, st) {
+      if (mine != _searchSeq || emit.isDone) return;
+      emit((state is ClearanceStateData ? state as ClearanceStateData : current).copyWith(
+        searchQuery: event.query,
+        isSearching: false,
+        errorMessage: getFriendlyErrorMessage(e, st),
+      ));
+    }
   }
 
   Future<void> _onSelectStudent(

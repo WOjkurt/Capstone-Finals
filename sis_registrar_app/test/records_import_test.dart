@@ -9,7 +9,9 @@ import 'package:sis_registrar_app/models/records_import_models.dart';
 import 'package:sis_registrar_app/repositories/records_import_repository.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/utils/error_handler.dart';
+import 'package:sis_registrar_app/utils/file_download.dart';
 import 'package:sis_registrar_app/utils/file_pick.dart';
+import 'package:sis_registrar_app/utils/import_templates.dart';
 import 'package:sis_registrar_app/views/widgets/edit_student_email_dialog.dart';
 import 'package:sis_registrar_app/views/widgets/records_import_dialog.dart';
 
@@ -68,6 +70,70 @@ void main() {
     const p = RecordsImportProblem(file: 'Grades', sheet: '1ST SEM_2025-2026', row: 12, message: 'Bad grade.');
     expect(p.label, 'Grades › 1ST SEM_2025-2026, row 12: Bad grade.');
     expect(const RecordsImportProblem(message: 'Program BSIE is not in Setup.').label, 'Program BSIE is not in Setup.');
+  });
+
+  // ── The blank templates, for when there is no export to start from ────────
+
+  group('import templates', () {
+    test('the columns are the ones the importer actually looks for', () {
+      // These names are not decoration. RecordsImportService refuses a students sheet without
+      // STUDENT ID and COURSE/MAJOR, and a grades sheet without STUDENT NO., COURSE, SUBJECTS
+      // and FG. If a template is "tidied up", the office finds out by having an import rejected.
+      expect(studentsTemplateHeaders, containsAll(['STUDENT ID', 'COURSE/MAJOR']));
+      expect(gradesTemplateHeaders,
+          containsAll(['STUDENT NO.', 'COURSE', 'SUBJECTS', 'FG', 'MG']));
+    });
+
+    test('the file names make Excel name the sheet with the term in it', () {
+      // The importer reads the term off the SHEET name, and Excel names the sheet after the
+      // file. A name without "1st/2nd/Summer" and a school year means the sheet is skipped.
+      final termPattern = RegExp(r'(1st|2nd|Summer)\D*?\d{4}\s*-\s*\d{4}', caseSensitive: false);
+      expect(termPattern.hasMatch(studentsTemplateFileName), isTrue);
+      expect(termPattern.hasMatch(gradesTemplateFileName), isTrue);
+      expect(studentsTemplateFileName, isNot(gradesTemplateFileName));
+    });
+
+    test('the examples fill every column, so no column is left to guess at', () {
+      for (final row in studentsTemplateExamples) {
+        expect(row, hasLength(studentsTemplateHeaders.length));
+      }
+      for (final row in gradesTemplateExamples) {
+        expect(row, hasLength(gradesTemplateHeaders.length));
+      }
+      // The status column is read by its value, not its heading, so the spelling matters.
+      expect(studentsTemplateExamples.map((r) => r.last), containsAll(['Regular', 'Irregular']));
+    });
+
+    testWidgets('both templates download from the import dialog', (tester) async {
+      tester.view.physicalSize = const Size(1400, 1100);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      final downloads = <(String, String)>[];
+      final original = downloadFile;
+      downloadFile = (bytes, name, type) => downloads.add((name, utf8.decode(bytes)));
+      addTearDown(() => downloadFile = original);
+
+      final api = FakeImportApi();
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: RecordsImportDialog(repository: api.repo)),
+      ));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('download_students_template')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('download_grades_template')));
+      await tester.pumpAndSettle();
+
+      expect(downloads, hasLength(2));
+      expect(downloads[0].$1, studentsTemplateFileName);
+      expect(downloads[0].$2, contains('STUDENT ID'));
+      expect(downloads[0].$2, contains('CRUZ, ANA SANTOS'));
+      expect(downloads[1].$1, gradesTemplateFileName);
+      expect(downloads[1].$2, contains('SUBJECTS'));
+      // Nothing was sent to the API: a template is a download, not an import.
+      expect(api.calls, isEmpty);
+    });
   });
 
   testWidgets('choose the grades file → newest school year ticked → preview → import', (tester) async {

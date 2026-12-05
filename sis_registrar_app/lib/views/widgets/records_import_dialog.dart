@@ -5,7 +5,9 @@ import '../../models/records_import_models.dart';
 import '../../repositories/records_import_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
+import '../../utils/file_download.dart';
 import '../../utils/file_pick.dart';
+import '../../utils/import_templates.dart';
 
 /// Students → Import from Excel: loads old students and their grades from the registrar's files.
 /// Nothing is saved until the preview has been checked and Import is pressed.
@@ -142,6 +144,48 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
                 'A sheet without an FG column is skipped. Those rows are counted as "without a final grade", '
                 'which is expected, and the final grade can be imported later onto the same row.',
                 style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 10),
+              // For when there is no export to start from. The incumbent system's masterlist has
+              // no download we can use yet, so this is the shape to type it into -- the same
+              // columns the importer already reads, not a second format to keep in step.
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryLight,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('No file to start from?',
+                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'Download a blank template, fill it in Excel, then save it again as .xlsx '
+                      'before choosing it below. Keep the file name: Excel names the sheet after '
+                      'it, and the sheet name is how the term is read.',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      OutlinedButton.icon(
+                        key: const ValueKey('download_students_template'),
+                        onPressed: () => downloadFile(
+                            buildStudentsTemplate(), studentsTemplateFileName, 'text/csv'),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: const Text('Students template'),
+                      ),
+                      OutlinedButton.icon(
+                        key: const ValueKey('download_grades_template'),
+                        onPressed: () => downloadFile(
+                            buildGradesTemplate(), gradesTemplateFileName, 'text/csv'),
+                        icon: const Icon(Icons.download_outlined, size: 16),
+                        label: const Text('Grades template'),
+                      ),
+                    ]),
+                  ],
+                ),
               ),
               const SizedBox(height: 14),
               _fileRow(

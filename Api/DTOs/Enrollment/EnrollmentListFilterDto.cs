@@ -65,9 +65,23 @@ public class EnrollmentListFilterDto
     /// <summary>Part of a name, matched against the form's first and last name.</summary>
     public string? Search { get; set; }
 
+    /// <summary>
+    /// One student's own enrollments, by their account. This is the student's enrollment
+    /// history: every term they applied for, were confirmed in, or withdrew from.
+    ///
+    /// <para>
+    /// Only a row that reached an account can match. A new applicant whose login has not been
+    /// created yet has no <c>StudentUserID</c>, so their form belongs to the Enrollment list and
+    /// not to anybody's history -- which is correct: until the account exists there is no
+    /// student to have a history.
+    /// </para>
+    /// </summary>
+    public Guid? StudentUserID { get; set; }
+
     /// <summary>True when nothing was narrowed, so the caller can take the cheaper path.</summary>
     public bool IsEmpty =>
         Status == null && TermID == null && string.IsNullOrWhiteSpace(SchoolYear) && Semester == null &&
         YearLevel == null && IsReturning == null && ProgramID == null && HasUnpaidBalance == null &&
-        ConfirmedFrom == null && ConfirmedTo == null && string.IsNullOrWhiteSpace(Search);
+        ConfirmedFrom == null && ConfirmedTo == null && string.IsNullOrWhiteSpace(Search) &&
+        StudentUserID == null;
 }

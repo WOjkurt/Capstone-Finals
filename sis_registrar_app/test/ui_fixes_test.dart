@@ -488,7 +488,13 @@ void main() {
       expect(find.textContaining('alexander.bartholomew.delacroix'), findsWidgets);
 
       // Term clearances live in the profile's "Clearance" tab.
-      await tester.tap(find.descendant(of: find.byKey(const ValueKey('student_tabs')), matching: find.text('Clearance')));
+      // The tab bar scrolls, and holds more tabs than fit at this width, so the tab is brought
+      // into view before it is clicked -- as the Registrar does.
+      final clearanceTab = find.descendant(
+          of: find.byKey(const ValueKey('student_tabs')), matching: find.text('Clearance'));
+      await tester.ensureVisible(clearanceTab);
+      await tester.pumpAndSettle();
+      await tester.tap(clearanceTab);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
 

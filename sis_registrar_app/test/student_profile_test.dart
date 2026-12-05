@@ -186,6 +186,16 @@ void main() {
 
   Finder tab(String name) => find.descendant(of: find.byKey(const ValueKey('student_tabs')), matching: find.text(name));
 
+  /// Taps a tab, scrolling the tab bar to it first. The bar is scrollable and holds more tabs
+  /// than fit at this width, so the last ones have to be brought into view exactly as the
+  /// Registrar brings them into view before clicking.
+  Future<void> tapTab(WidgetTester tester, String name) async {
+    final finder = tab(name);
+    await tester.ensureVisible(finder);
+    await tester.pumpAndSettle();
+    await tester.tap(finder);
+  }
+
   testWidgets('no student selected shows how to start', (tester) async {
     await pump(tester, selected: null);
     expect(find.text('Choose a student'), findsOneWidget);
@@ -218,7 +228,7 @@ void main() {
     expect(tab('Clearance'), findsOneWidget);
     expect(tab('Grade release'), findsNothing);
 
-    await tester.tap(tab('Clearance'));
+    await tapTab(tester, 'Clearance');
     await tester.pumpAndSettle();
 
     // And it says where the other gate is, rather than leaving it to be discovered.
@@ -227,7 +237,7 @@ void main() {
 
   testWidgets('Grades shows GWA per term and overall (dropped loads not counted)', (tester) async {
     await pump(tester);
-    await tester.tap(tab('Grades'));
+    await tapTab(tester, 'Grades');
     await tester.pumpAndSettle();
 
     // (3 × 1.5 + 1 × 3.5) / 4 = 2, shown as "2.0" -- one decimal always, a second only when
@@ -239,7 +249,7 @@ void main() {
 
   testWidgets('Evaluation: the summary folds away and the checklist zooms', (tester) async {
     await pump(tester);
-    await tester.tap(tab('Evaluation'));
+    await tapTab(tester, 'Evaluation');
     await tester.pumpAndSettle();
 
     // Collapsing hands the screen to the table: the standing card and the stats go, and a
@@ -271,7 +281,7 @@ void main() {
 
   testWidgets('Evaluation shows units earned and the checklist; "Left to take only" hides finished subjects', (tester) async {
     await pump(tester);
-    await tester.tap(tab('Evaluation'));
+    await tapTab(tester, 'Evaluation');
     await tester.pumpAndSettle();
 
     expect(find.descendant(of: find.byKey(const ValueKey('evaluation_earned')), matching: find.text('6')), findsOneWidget);
@@ -303,7 +313,7 @@ void main() {
     addTearDown(() => printPdf = original);
     await pump(tester);
 
-    await tester.tap(tab('Grades'));
+    await tapTab(tester, 'Grades');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('print_menu')));
     await tester.pumpAndSettle();
@@ -311,7 +321,7 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
     await tester.pumpAndSettle();
 
-    await tester.tap(tab('Evaluation'));
+    await tapTab(tester, 'Evaluation');
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('print_evaluation_button')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 1)));
@@ -326,7 +336,7 @@ void main() {
     printPdf = (bytes, name) async => printed.add(name);
     addTearDown(() => printPdf = original);
     await pump(tester);
-    await tester.tap(tab('Grades'));
+    await tapTab(tester, 'Grades');
     await tester.pumpAndSettle();
 
     Future<void> openMenu(String item) async {
@@ -368,7 +378,7 @@ void main() {
     // Taller screen: the Holds card sits above the details.
     await tester.binding.setSurfaceSize(const Size(1440, 1100));
     await tester.pumpAndSettle();
-    await tester.tap(tab('Details'));
+    await tapTab(tester, 'Details');
     await tester.pumpAndSettle();
 
     expect(find.textContaining('no online enrollment form'), findsOneWidget);
@@ -425,7 +435,7 @@ void main() {
   testWidgets('Evaluation shows irregular progress and marks the student regular after 6 back major units', (tester) async {
     standingSet = null;
     await pump(tester);
-    await tester.tap(tab('Evaluation'));
+    await tapTab(tester, 'Evaluation');
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('standing_card')), findsOneWidget);
@@ -503,7 +513,7 @@ void main() {
   testWidgets('Clearance lists terms; Study load jumps to that term; the switch sends a toggle', (tester) async {
     final bloc = await pump(tester);
 
-    await tester.tap(tab('Clearance'));
+    await tapTab(tester, 'Clearance');
     await tester.pumpAndSettle();
     expect(find.text('On hold'), findsOneWidget);
     expect(find.text('Released'), findsOneWidget);
@@ -519,10 +529,76 @@ void main() {
     expect(requests.any((r) => r.startsWith('/api/studyloads/student/u1') && r.contains('termId=t0')), isTrue);
   });
 
+  testWidgets('Enrollments tab lists this student\'s own terms and nobody else\'s', (tester) async {
+    getIt.registerSingleton<EnrollmentRepository>(EnrollmentRepository(getIt<AuthService>()));
+
+    await tester.binding.setSurfaceSize(const Size(1440, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final bloc = RecordingClearanceBloc(ClearanceStateData(
+      searchQuery: 'ana',
+      searchResults: const [_student],
+      selectedStudent: _student,
+      clearances: _clearances,
+    ));
+    addTearDown(bloc.close);
+
+    // Both repositories this tab uses go through the zone's client, so the tap has to happen
+    // inside it too -- the rows are fetched when the tab is opened, not when the page is built.
+    await http.runWithClient(() async {
+      await tester.pumpWidget(MaterialApp(
+        home: BlocProvider<ClearanceBloc>.value(value: bloc, child: const ClearanceView()),
+      ));
+      await tester.pumpAndSettle();
+      await tapTab(tester, 'Enrollments');
+      await tester.pumpAndSettle();
+    }, () => MockClient((req) async {
+          requests.add('${req.url.path}?${req.url.query}');
+          Object body = <Object>[];
+          if (req.url.path.endsWith('/api/AcademicTerms')) {
+            body = [
+              {'termID': 't0', 'schoolYear': '2025-2026', 'semester': 2, 'isActive': false},
+              {'termID': 't1', 'schoolYear': '2026-2027', 'semester': 1, 'isActive': true},
+            ];
+          } else if (req.url.path.endsWith('/api/EnrollmentApplications')) {
+            body = [
+              {
+                'applicationID': 'a2', 'responseID': 'r2', 'programID': 1, 'termID': 't1',
+                'status': 5, 'studentUserID': 'u1', 'isReturning': true,
+                'createdAt': '2026-11-10T02:00:00Z', 'confirmedAt': '2026-11-25T02:00:00Z',
+                'form': {'firstName': 'Ana', 'lastName': 'Cruz', 'yearLevel': 2},
+              },
+              {
+                'applicationID': 'a1', 'responseID': 'r1', 'programID': 1, 'termID': 't0',
+                'status': 6, 'studentUserID': 'u1', 'isReturning': false,
+                'createdAt': '2025-11-10T02:00:00Z', 'withdrawnAt': '2026-01-10T02:00:00Z',
+                'withdrawnReason': 'Family moved to Bohol',
+                'form': {'firstName': 'Ana', 'lastName': 'Cruz', 'yearLevel': 1},
+              },
+            ];
+          }
+          return http.Response(jsonEncode(body), 200);
+        }));
+
+    // Asked for this student's rows only -- not the whole Enrollment list, filtered afterwards.
+    expect(
+      requests.any((r) => r.startsWith('/api/EnrollmentApplications') && r.contains('studentUserID=u1')),
+      isTrue,
+    );
+
+    expect(find.text('2 enrollments on file'), findsOneWidget);
+    expect(find.text('1 confirmed'), findsOneWidget);
+    expect(find.textContaining('2026-2027'), findsWidgets);
+    expect(find.text('Confirmed'), findsOneWidget);
+    expect(find.text('Withdrawn'), findsOneWidget);
+    expect(find.text('Reason: Family moved to Bohol'), findsOneWidget);
+    expect(find.text('Old student'), findsOneWidget);
+    expect(find.text('New student'), findsOneWidget);
+  });
+
   testWidgets('History tab asks the log for this student only', (tester) async {
     await pump(tester);
 
-    await tester.tap(tab('History'));
+    await tapTab(tester, 'History');
     await tester.pumpAndSettle();
 
     expect(requests.any((r) => r.startsWith('/api/activity-log') && r.contains('studentId=u1')), isTrue);

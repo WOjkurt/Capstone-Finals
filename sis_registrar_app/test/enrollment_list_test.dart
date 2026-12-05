@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_registrar_app/blocs/applications_bloc.dart';
 import 'package:sis_registrar_app/models/enrollment_models.dart';
 import 'package:sis_registrar_app/models/setup_models.dart';
+import 'package:sis_registrar_app/utils/file_download.dart';
 import 'package:sis_registrar_app/views/applications_view.dart';
 
 /// Records the events the screen sends, so what a click asks for can be read back.
@@ -51,6 +52,7 @@ void main() {
     List<EnrollmentResponseModel> responses = const [],
     void Function(EnrollmentResponseModel)? onProcessResponse,
     void Function(String, String)? onCreateLogin,
+    void Function(String, String)? onOpenStudent,
   }) async {
     tester.view.physicalSize = const Size(2600, 1400);
     tester.view.devicePixelRatio = 1.0;
@@ -76,12 +78,128 @@ void main() {
             pendingResponses: responses,
             onProcessResponse: onProcessResponse,
             onCreateLogin: onCreateLogin,
+            onOpenStudent: onOpenStudent,
           ),
         ),
       ),
     );
     await tester.pumpAndSettle();
   }
+
+  // ── The list the office prints and hands over ─────────────────────────────
+
+  testWidgets('Export sends the rows on screen, with their filters named on the sheet',
+      (tester) async {
+    final downloads = <(String, String)>[];
+    final original = downloadFile;
+    downloadFile = (bytes, name, type) =>
+        downloads.add((name, String.fromCharCodes(bytes)));
+    addTearDown(() => downloadFile = original);
+
+    await pump(
+      tester,
+      [
+        row(id: 'a1', status: 5, confirmedAt: DateTime(2026, 11, 25), lastName: 'Cruz'),
+        row(id: 'a2', status: 6, lastName: 'Reyes'),
+      ],
+      filters: const EnrollmentListFilters(schoolYear: '2026-2027', semester: 2),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export_enrollment_csv')));
+    await tester.pumpAndSettle();
+
+    expect(downloads, hasLength(1));
+    final (name, csv) = downloads.single;
+    expect(name, 'enrollment-list.csv');
+    expect(csv, contains('Student,Program,Term,Status'));
+    expect(csv, contains('Ana Santos Cruz'));
+    expect(csv, contains('Ana Santos Reyes'));
+    // Dates go out sortable, not in the page's reading format.
+    expect(csv, contains('2026-11-25'));
+    // The term is named, not left as an id nobody can look up.
+    expect(csv, contains('BSIT'));
+  });
+
+  testWidgets('Export sends what the search box left, not the whole list', (tester) async {
+    final downloads = <String>[];
+    final original = downloadFile;
+    downloadFile = (bytes, name, type) => downloads.add(String.fromCharCodes(bytes));
+    addTearDown(() => downloadFile = original);
+
+    await pump(tester, [
+      row(id: 'a1', lastName: 'Cruz'),
+      row(id: 'a2', lastName: 'Reyes'),
+    ]);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Search by name, program, or status...'), 'reyes');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export_enrollment_csv')));
+    await tester.pumpAndSettle();
+
+    expect(downloads.single, contains('Reyes'));
+    expect(downloads.single, isNot(contains('Cruz')));
+  });
+
+  testWidgets('an empty list says so instead of downloading an empty sheet', (tester) async {
+    final downloads = <String>[];
+    final original = downloadFile;
+    downloadFile = (bytes, name, type) => downloads.add(name);
+    addTearDown(() => downloadFile = original);
+
+    await pump(tester, [row(id: 'a1', lastName: 'Cruz')]);
+    await tester.enterText(
+        find.widgetWithText(TextField, 'Search by name, program, or status...'), 'nobody');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('export_enrollment_csv')));
+    await tester.pumpAndSettle();
+
+    expect(downloads, isEmpty);
+    expect(find.text('Nothing to export. The list is empty.'), findsOneWidget);
+  });
+
+  // ── From a row to the student behind it ───────────────────────────────────
+
+  testWidgets('a name with an account opens that student\'s record', (tester) async {
+    final opened = <String>[];
+    await pump(
+      tester,
+      [row(id: 'a1', studentUserId: 's1', lastName: 'Cruz')],
+      onOpenStudent: (userId, name) => opened.add('$userId|$name'),
+    );
+
+    await tester.tap(find.byKey(const ValueKey('open_student_s1')));
+    await tester.pumpAndSettle();
+
+    expect(opened, ['s1|Ana Santos Cruz']);
+  });
+
+  testWidgets('a form with no login yet is not a record to open', (tester) async {
+    await pump(
+      tester,
+      [row(id: 'a1', status: 1, studentUserId: null, lastName: 'Newcomer')],
+      onOpenStudent: (_, _) {},
+    );
+
+    // The name is still there to read; it is simply not a link, because there is no student
+    // record behind it until the login is created.
+    expect(find.textContaining('Newcomer'), findsOneWidget);
+    expect(find.byKey(const ValueKey('open_student_null')), findsNothing);
+  });
+
+  testWidgets('without a way to navigate, the names are plain text', (tester) async {
+    await pump(tester, [row(id: 'a1', studentUserId: 's1')]);
+
+    expect(find.byKey(const ValueKey('open_student_s1')), findsNothing);
+    expect(find.textContaining('Cruz'), findsWidgets);
+  });
 
   // ── Paid, which is a hold and not an amount ───────────────────────────────
 
