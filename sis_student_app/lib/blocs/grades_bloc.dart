@@ -93,6 +93,9 @@ class GradesLoaded extends GradesState {
     List<GradeModel>? grades,
     bool? isTermGradesLoading,
     String? withheldMessage,
+    /// Null means "keep what is there", so clearing the notice needs its own flag -- and
+    /// clearing it is the normal case when the student moves to a term that is not held.
+    bool clearWithheldMessage = false,
   }) {
     return GradesLoaded(
       terms: terms ?? this.terms,
@@ -101,7 +104,7 @@ class GradesLoaded extends GradesState {
       clearances: clearances ?? this.clearances,
       grades: grades ?? this.grades,
       isTermGradesLoading: isTermGradesLoading ?? this.isTermGradesLoading,
-      withheldMessage: withheldMessage ?? this.withheldMessage,
+      withheldMessage: clearWithheldMessage ? withheldMessage : (withheldMessage ?? this.withheldMessage),
     );
   }
 }
@@ -141,8 +144,14 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
       final activeTerm = results[1] as AcademicTermModel?;
       final clearances = results[2] as List<GradeClearanceModel>;
 
+      // Refreshing keeps the term the student is looking at. It used to snap back to the
+      // active term and reload that instead, so pressing refresh while reading last year
+      // silently threw the selection away -- which reads as a button that does nothing.
+      final previous = state is GradesLoaded ? (state as GradesLoaded).selectedTerm : null;
       AcademicTermModel? selectedTerm;
-      if (activeTerm != null) {
+      if (previous != null && terms.any((t) => t.termId == previous.termId)) {
+        selectedTerm = terms.firstWhere((t) => t.termId == previous.termId);
+      } else if (activeTerm != null) {
         selectedTerm = terms.firstWhere(
           (t) => t.termId == activeTerm.termId,
           orElse: () => activeTerm,
@@ -156,9 +165,7 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         grades = await _repository.getGrades(event.userId, selectedTerm.termId);
       }
 
-      // Asked for only when the list came back empty: that is the one case where the student
-      // cannot tell "nothing entered yet" from "withheld", and the one case worth a round trip.
-      final withheld = grades.isEmpty ? await _repository.getGradeVisibilityMessage() : null;
+      final withheld = await _withheldMessageFor(selectedTerm, activeTerm, grades);
 
       emit(GradesLoaded(
         terms: terms,
@@ -171,6 +178,26 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
     } catch (e, st) {
       emit(GradesError(getFriendlyErrorMessage(e, st)));
     }
+  }
+
+  /// Why the student is seeing no grades for [selected], when the answer is not simply that
+  /// none have been entered.
+  ///
+  /// The server's hold is about the term that is ACTIVE -- it reads one hold with no term on it
+  /// -- so the notice only belongs to the active term. Shown against any other term it accuses
+  /// the Registrar of holding a year the student was cleared for long ago, which is how this
+  /// came back from testing.
+  Future<String?> _withheldMessageFor(
+    AcademicTermModel? selected,
+    AcademicTermModel? activeTerm,
+    List<GradeModel> grades,
+  ) async {
+    if (grades.isNotEmpty) return null;
+    if (selected == null || activeTerm == null) return null;
+    if (selected.termId != activeTerm.termId) return null;
+    // Asked for only when the list came back empty: that is the one case where the student
+    // cannot tell "nothing entered yet" from "withheld", and the one case worth a round trip.
+    return _repository.getGradeVisibilityMessage();
   }
 
   Future<void> _onSelectTerm(
@@ -196,6 +223,11 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         selectedTerm: event.term,
         grades: grades,
         isTermGradesLoading: false,
+        // Recomputed for the term just chosen. It used to carry over from whatever was loaded
+        // first, so picking a past term that simply has no grades in it showed the hold notice
+        // belonging to THIS term -- telling a student their cleared second year was on hold.
+        withheldMessage: await _withheldMessageFor(event.term, currentState.activeTerm, grades),
+        clearWithheldMessage: true,
       ));
     } catch (e, st) {
       emit(GradesError(getFriendlyErrorMessage(e, st)));

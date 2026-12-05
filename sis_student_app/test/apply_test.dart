@@ -15,7 +15,7 @@ import 'package:sis_student_app/views/login_view.dart';
 
 Map<String, dynamic> openStatus() => {
       'isOpen': true,
-      'termLabel': '2026-2027 (2nd Sem)',
+      'termLabel': '2026-2027 · 2nd Semester',
       'closesOn': '2026-11-28',
       'programs': [
         {'programId': 1, 'programCode': 'BSIT', 'programName': 'BS Information Technology'},
@@ -26,7 +26,7 @@ Map<String, dynamic> openStatus() => {
 Map<String, dynamic> receipt() => {
       'responseId': '3f2a9c14-0000-4000-8000-000000000001',
       'reference': '3F2A9C14',
-      'termLabel': '2026-2027 (2nd Sem)',
+      'termLabel': '2026-2027 · 2nd Semester',
       'submittedAt': '2026-11-24T02:00:00Z',
     };
 
@@ -59,7 +59,7 @@ void main() {
       final status = PublicEnrollmentStatus.fromJson(openStatus());
 
       expect(status.isOpen, true);
-      expect(status.termLabel, '2026-2027 (2nd Sem)');
+      expect(status.termLabel, '2026-2027 · 2nd Semester');
       expect(status.closesOn, DateTime(2026, 11, 28));
       expect(status.programs.map((p) => p.programCode), ['BSIT', 'BSCS']);
       expect(status.programs.first.label, 'BSIT — BS Information Technology');
@@ -227,7 +227,7 @@ void main() {
       await pump(tester);
 
       expect(find.byKey(const ValueKey('apply_open_banner')), findsOneWidget);
-      expect(find.textContaining('2026-2027 (2nd Sem)'), findsWidgets);
+      expect(find.textContaining('2026-2027 · 2nd Semester'), findsWidgets);
       expect(find.textContaining('Nov 28, 2026'), findsOneWidget);
       expect(find.byKey(const ValueKey('apply_submit_button')), findsOneWidget);
     });

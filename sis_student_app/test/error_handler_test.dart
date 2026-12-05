@@ -24,10 +24,12 @@ void main() {
         statusCode: 403,
         message: 'Failed to fetch user info: {"error":"account_not_registered"}',
       );
-      expect(
-        getFriendlyErrorMessage(error),
-        'Your school email is not registered yet. Please ask the Registrar to register it on your application, then sign in again.',
-      );
+      final message = getFriendlyErrorMessage(error);
+      expect(message, startsWith('Your school email is not registered yet.'));
+      // Testers were left with no idea WHEN they would get in, so the message has to answer
+      // that. There is no timer to quote -- a person does it -- and saying so is the answer.
+      expect(message, contains('office hours'));
+      expect(message, contains('Registrar'));
       // Must NOT say "session expired"
       expect(getFriendlyErrorMessage(error), isNot(contains('session')));
     });

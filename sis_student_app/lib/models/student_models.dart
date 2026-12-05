@@ -4,6 +4,11 @@ class StudentProfileModel {
   final String firstname;
   final String lastname;
   final String? lrn;
+
+  /// The school's own number for the student. Imported students were matched on it, so for most
+  /// of them this is the number they actually quote at a counter -- more useful to them than
+  /// the LRN, which plenty of records do not carry at all.
+  final String? studentId;
   final int? programId;
   final String? programCode;
   final String? programName;
@@ -18,6 +23,7 @@ class StudentProfileModel {
     required this.firstname,
     required this.lastname,
     this.lrn,
+    this.studentId,
     this.programId,
     this.programCode,
     this.programName,
@@ -34,6 +40,7 @@ class StudentProfileModel {
       firstname: json['firstname'] as String? ?? json['firstName'] as String? ?? '',
       lastname: json['lastname'] as String? ?? json['lastName'] as String? ?? '',
       lrn: json['lrn'] as String? ?? json['LRN'] as String?,
+      studentId: json['studentID'] as String? ?? json['studentId'] as String?,
       programId: (json['programID'] as num?)?.toInt() ?? (json['programId'] as num?)?.toInt(),
       programCode: json['programCode'] as String?,
       programName: json['programName'] as String?,

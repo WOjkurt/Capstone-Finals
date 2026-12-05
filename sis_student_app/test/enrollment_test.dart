@@ -23,7 +23,7 @@ Map<String, dynamic> readyStatus() => {
       'state': 'Ready',
       'reasons': <String>[],
       'termId': 't2',
-      'termLabel': '2026-2027 (2nd Sem)',
+      'termLabel': '2026-2027 · 2nd Semester',
       'opensOn': '2026-11-17',
       'closesOn': '2026-11-28',
       'programCode': 'BSIT',
@@ -31,7 +31,7 @@ Map<String, dynamic> readyStatus() => {
       'currentYearLevel': 2,
       'yearLevelChoices': [2, 3],
       'lockedFields': ['FirstName', 'MiddleName', 'LastName', 'Suffix', 'DateOfBirth', 'PlaceOfBirth', 'Sex', 'LRN'],
-      'filledFromTerm': '2026-2027 (1st Sem)',
+      'filledFromTerm': '2026-2027 · 1st Semester',
       'form': {
         'firstName': 'Juan', 'middleName': 'Santos', 'lastName': 'Dela Cruz', 'suffix': 'N/A',
         'dateOfBirth': '2006-03-14', 'placeOfBirth': 'Cebu City', 'sex': 'Male', 'civilStatus': 'Single',
@@ -71,7 +71,7 @@ void main() {
     }, () => MockClient((req) async {
           requests.add(req);
           if (req.method == 'POST') {
-            return http.Response(jsonEncode({'message': 'Your enrollment for 2026-2027 (2nd Sem) was sent to the Registrar.'}), 200);
+            return http.Response(jsonEncode({'message': 'Your enrollment for 2026-2027 · 2nd Semester was sent to the Registrar.'}), 200);
           }
           final next = answers.length > 1 ? answers.removeAt(0) : answers.first;
           return http.Response(jsonEncode(next), 200);
@@ -85,7 +85,7 @@ void main() {
     }, () => MockClient((req) async {
           requests.add(req);
           if (req.method == 'POST') {
-            return http.Response(jsonEncode({'message': 'Your enrollment for 2026-2027 (2nd Sem) was sent to the Registrar.'}), 200);
+            return http.Response(jsonEncode({'message': 'Your enrollment for 2026-2027 · 2nd Semester was sent to the Registrar.'}), 200);
           }
           final next = answers.length > 1 ? answers.removeAt(0) : answers.first;
           return http.Response(jsonEncode(next), 200);
@@ -100,8 +100,8 @@ void main() {
   testWidgets('on hold shows the reasons', (tester) async {
     await pump(tester, [
       {
-        'state': 'OnHold', 'termLabel': '2026-2027 (2nd Sem)', 'closesOn': '2026-11-28',
-        'reasons': ['You are not yet cleared for 2026-2027 (1st Sem).', 'You have a hold: Unpaid balance.', 'Please see the Registrar.'],
+        'state': 'OnHold', 'termLabel': '2026-2027 · 2nd Semester', 'closesOn': '2026-11-28',
+        'reasons': ['You are not yet cleared for 2026-2027 · 1st Semester.', 'You have a hold: Unpaid balance.', 'Please see the Registrar.'],
       }
     ]);
     expect(find.byKey(const ValueKey('enrollment_on_hold')), findsOneWidget);
@@ -112,7 +112,7 @@ void main() {
 
   testWidgets('submitted shows where it is', (tester) async {
     await pump(tester, [
-      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'}
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'}
     ]);
     expect(find.text('Waiting for the Registrar'), findsOneWidget);
     expect(find.textContaining('Sent on Nov 20, 2026'), findsOneWidget);
@@ -130,9 +130,9 @@ void main() {
     final status = readyStatus();
     await pump(tester, [
       status,
-      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
     ]);
-    expect(find.text('Enrollment for 2026-2027 (2nd Sem) is open'), findsOneWidget);
+    expect(find.text('Enrollment for 2026-2027 · 2nd Semester is open'), findsOneWidget);
     expect(find.textContaining('until Nov 28, 2026'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('start_enrollment_button')));
@@ -369,7 +369,7 @@ void main() {
   testWidgets('only the parents actually given are sent', (tester) async {
     await pump(tester, [
       firstFormStatus(),
-      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
     ]);
     await toContacts(tester);
 
@@ -413,7 +413,7 @@ void main() {
     status['lockedFields'] = ['FirstName', 'LastName'];
     await pump(tester, [
       status,
-      {'state': 'Submitted', 'termLabel': '2026-2027 (2nd Sem)', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
     ]);
     await toContacts(tester);
 

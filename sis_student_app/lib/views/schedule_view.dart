@@ -385,12 +385,11 @@ class _ScheduleViewState extends State<ScheduleView> {
                             height: 1.4,
                           ),
                         ),
-                        const SizedBox(height: 18),
-                        OutlinedButton.icon(
-                          onPressed: () => _loadSchedule(refresh: true),
-                          icon: const Icon(Icons.refresh_rounded, size: 16),
-                          label: const Text('Refresh Schedule'),
-                        ),
+                        // No refresh button here. The header carries one a few centimetres
+                        // above, and two of them on the same screen reads as two different
+                        // things to try. Nothing has failed in this state either -- there are
+                        // simply no classes yet -- so refreshing is not the next step.
+
                       ],
                     ),
                   ),

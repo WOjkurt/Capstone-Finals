@@ -158,7 +158,7 @@ void main() {
       expect(term.schoolYear, '2026-2027');
       expect(term.semester, 1);
       expect(term.isActive, isTrue);
-      expect(term.label, '2026-2027 (1st Sem)');
+      expect(term.label, '2026-2027 · 1st Semester');
 
       final inactiveJson = {
         'termId': 'term-inactive',
@@ -167,7 +167,7 @@ void main() {
       };
       final inactiveTerm = AcademicTermModel.fromJson(inactiveJson);
       expect(inactiveTerm.isActive, isFalse);
-      expect(inactiveTerm.label, '2025-2026 (2nd Sem)');
+      expect(inactiveTerm.label, '2025-2026 · 2nd Semester');
     });
   });
 
@@ -303,7 +303,7 @@ void main() {
           className: 'BSCS 1A',
           teacherName: 'Prof. Cruz',
           loadStatus: 'Enrolled',
-          termLabel: '2026-2027 (1st Sem)',
+          termLabel: '2026-2027 · 1st Semester',
           schedules: [
             ClassScheduleModel(
               scheduleId: 's-1',
@@ -324,7 +324,7 @@ void main() {
           className: 'BSCS 1A',
           teacherName: 'Ms. Reyes',
           loadStatus: 'Enrolled',
-          termLabel: '2026-2027 (1st Sem)',
+          termLabel: '2026-2027 · 1st Semester',
           schedules: [
             ClassScheduleModel(
               scheduleId: 's-2',
@@ -348,7 +348,7 @@ void main() {
 
       // Check header details
       expect(find.text('My Schedule'), findsOneWidget);
-      expect(find.text('2026-2027 (1st Sem)'), findsOneWidget);
+      expect(find.text('2026-2027 · 1st Semester'), findsOneWidget);
       expect(find.text('ACTIVE'), findsOneWidget);
       expect(find.text('2 Classes · 6 Units'), findsOneWidget);
 
@@ -384,9 +384,13 @@ void main() {
       await tester.pumpWidget(createTestWidget(bloc: bloc));
       await tester.pumpAndSettle();
 
-      expect(find.text('2026-2027 (1st Sem)'), findsOneWidget);
+      expect(find.text('2026-2027 · 1st Semester'), findsOneWidget);
       expect(find.text('You have no classes for this term'), findsOneWidget);
-      expect(find.text('Refresh Schedule'), findsOneWidget);
+      // One refresh on the screen, not two. The header carries it; a second button in the
+      // empty state read as a different thing to try, and nothing has failed here anyway --
+      // there are simply no classes yet.
+      expect(find.text('Refresh Schedule'), findsNothing);
+      expect(find.byTooltip('Refresh'), findsOneWidget);
 
       bloc.close();
     });
@@ -414,7 +418,7 @@ void main() {
           className: 'BSIT 3A - Day',
           teacherName: 'Prof. Long Instructor Name Here',
           loadStatus: 'Enrolled',
-          termLabel: '2026-2027 (2nd Sem)',
+          termLabel: '2026-2027 · 2nd Semester',
           schedules: [
             ClassScheduleModel(
               scheduleId: 's-m-1',
@@ -461,7 +465,7 @@ void main() {
         className: 'BSCS 1A',
         teacherName: 'Prof. Turing',
         loadStatus: 'Enrolled',
-        termLabel: '2026-2027 (1st Sem)',
+        termLabel: '2026-2027 · 1st Semester',
       );
 
       final pendingItem = const StudentScheduleItemModel(
@@ -473,7 +477,7 @@ void main() {
         className: 'BSCS 1B',
         teacherName: 'Prof. Gauss',
         loadStatus: 'Pending',
-        termLabel: '2026-2027 (1st Sem)',
+        termLabel: '2026-2027 · 1st Semester',
       );
 
       repository.activeTerm = term;
@@ -518,7 +522,7 @@ void main() {
         className: 'BSCS 1A',
         teacherName: 'Prof. Turing',
         loadStatus: 'Enrolled',
-        termLabel: '2026-2027 (1st Sem)',
+        termLabel: '2026-2027 · 1st Semester',
       );
 
       final rejectedItem = const StudentScheduleItemModel(
@@ -530,7 +534,7 @@ void main() {
         className: 'BSCS 1C',
         teacherName: 'Prof. Newton',
         loadStatus: 'Rejected',
-        termLabel: '2026-2027 (1st Sem)',
+        termLabel: '2026-2027 · 1st Semester',
       );
 
       expect(rejectedItem.isRejected, isTrue);
@@ -584,7 +588,7 @@ void main() {
             units: 3.0,
             className: 'BSCS 3A',
             loadStatus: 'Enrolled',
-            termLabel: '2026-2027 (1st Sem)',
+            termLabel: '2026-2027 · 1st Semester',
           ),
         ],
         'term-1': [
@@ -596,7 +600,7 @@ void main() {
             units: 3.0,
             className: 'BSCS 2A',
             loadStatus: 'Enrolled',
-            termLabel: '2025-2026 (2nd Sem)',
+            termLabel: '2025-2026 · 2nd Semester',
           ),
         ],
       };
@@ -612,7 +616,7 @@ void main() {
       // Pick the previous term from the dropdown
       await tester.tap(find.byType(TermDropdown));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('2025-2026 (2nd Sem)').last);
+      await tester.tap(find.text('2025-2026 · 2nd Semester').last);
       await tester.pumpAndSettle();
 
       expect(repository.lastTermIdPassed, 'term-1');

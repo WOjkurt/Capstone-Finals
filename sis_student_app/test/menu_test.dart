@@ -33,7 +33,7 @@ Future<http.Response> fakeApi(http.Request req) async {
   } else if (path.contains('/api/studyloads/student/')) {
     Map<String, Object?> load(String code, String title, String days, String room) => {
           'studyLoadId': code, 'classId': code, 'subjectCode': code, 'subjectTitle': title, 'units': 3, 'className': 'BTVTED 2A',
-          'teacherName': 'Maria Christina Dela Cruz-Santos', 'loadStatus': 'Enrolled', 'termLabel': '2026-2027 (1st Sem)',
+          'teacherName': 'Maria Christina Dela Cruz-Santos', 'loadStatus': 'Enrolled', 'termLabel': '2026-2027 · 1st Semester',
           'schedules': [{'scheduleID': 's$code', 'classID': code, 'daysOfWeek': days, 'startTime': '08:00:00', 'endTime': '09:30:00', 'room': room}],
         };
     body = [
@@ -42,18 +42,18 @@ Future<http.Response> fakeApi(http.Request req) async {
     ];
   } else if (path.contains('/api/gradeclearances/')) {
     body = [
-      {'clearanceID': 'c1', 'userID': 'u1', 'termID': 't1', 'termLabel': '2026-2027 (1st Sem)', 'isCleared': true, 'clearedByUserName': 'Rita Reg', 'clearedAt': '2026-10-20T02:00:00Z'},
-      {'clearanceID': 'c0', 'userID': 'u1', 'termID': 't0', 'termLabel': '2025-2026 (2nd Sem)', 'isCleared': false},
+      {'clearanceID': 'c1', 'userID': 'u1', 'termID': 't1', 'termLabel': '2026-2027 · 1st Semester', 'isCleared': true, 'clearedByUserName': 'Rita Reg', 'clearedAt': '2026-10-20T02:00:00Z'},
+      {'clearanceID': 'c0', 'userID': 'u1', 'termID': 't0', 'termLabel': '2025-2026 · 2nd Semester', 'isCleared': false},
     ];
   } else if (path.contains('/api/grades/student/')) {
     body = [
-      {'gradeId': 'g1', 'subjectCode': 'TED 305A', 'subjectTitle': 'The Teacher and the Community, School Culture and Organizational Leadership', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 1.75, 'finalGrade': 1.5, 'remarks': 1, 'remarksLabel': 'Passed', 'teacherName': 'Maria Christina Dela Cruz-Santos', 'termLabel': '2026-2027 (1st Sem)'},
-      {'gradeId': 'g2', 'subjectCode': 'FT 102', 'subjectTitle': 'Engineering Drawing', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 3.0, 'finalGrade': 5.0, 'remarks': 2, 'remarksLabel': 'Failed', 'termLabel': '2026-2027 (1st Sem)'},
+      {'gradeId': 'g1', 'subjectCode': 'TED 305A', 'subjectTitle': 'The Teacher and the Community, School Culture and Organizational Leadership', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 1.75, 'finalGrade': 1.5, 'remarks': 1, 'remarksLabel': 'Passed', 'teacherName': 'Maria Christina Dela Cruz-Santos', 'termLabel': '2026-2027 · 1st Semester'},
+      {'gradeId': 'g2', 'subjectCode': 'FT 102', 'subjectTitle': 'Engineering Drawing', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 3.0, 'finalGrade': 5.0, 'remarks': 2, 'remarksLabel': 'Failed', 'termLabel': '2026-2027 · 1st Semester'},
     ];
   } else if (path.endsWith('/api/me/reenrollment')) {
     body = {
-      'state': 'OnHold', 'termLabel': '2026-2027 (2nd Sem)', 'closesOn': '2026-11-28',
-      'reasons': ['You are not yet cleared for 2026-2027 (1st Sem) Bachelor of Technical-Vocational Teacher Education.', 'Please see the Registrar.'],
+      'state': 'OnHold', 'termLabel': '2026-2027 · 2nd Semester', 'closesOn': '2026-11-28',
+      'reasons': ['You are not yet cleared for 2026-2027 · 1st Semester Bachelor of Technical-Vocational Teacher Education.', 'Please see the Registrar.'],
     };
   } else if (path.endsWith('/api/userdetails/me')) {
     body = {

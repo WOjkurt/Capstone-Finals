@@ -155,8 +155,15 @@ class _ProfileViewState extends State<ProfileView> {
                   ),
                 ),
                 const SizedBox(height: 4),
-                if (profile.lrn != null && profile.lrn!.isNotEmpty)
-                  _inlineDetail('LRN', profile.lrn!),
+                // Shown even when empty. A student who has no LRN on file needs to know that
+                // -- it is a thing to go and fix at the Registrar's, not a line the page
+                // quietly leaves out so the profile looks complete.
+                if (profile.studentId != null && profile.studentId!.isNotEmpty)
+                  _inlineDetail('Student No.', profile.studentId!),
+                _inlineDetail(
+                  'LRN',
+                  (profile.lrn != null && profile.lrn!.isNotEmpty) ? profile.lrn! : 'Not on file',
+                ),
                 _statusChip(profile),
               ],
             ),

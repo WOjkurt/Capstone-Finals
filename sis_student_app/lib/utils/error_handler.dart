@@ -40,8 +40,17 @@ String getFriendlyErrorMessage(dynamic error, [StackTrace? stackTrace]) {
         return 'Please verify your email address, then sign in again.';
       }
       if (body.contains('account_not_registered')) {
-        // Student-specific: tell them exactly what to do.
-        return 'Your school email is not registered yet. Please ask the Registrar to register it on your application, then sign in again.';
+        // Student-specific: tell them what to do AND roughly when it happens.
+        //
+        // Testers said the notice was clear but left them with no idea when they would get in,
+        // so they had nothing to do but keep trying. No timer exists to quote: a person at the
+        // Registrar's Office creates the login by hand. Saying so is the honest answer to
+        // "when", and it is also the one that tells them it will not happen at 10pm.
+        return 'Your school email is not registered yet.\n\n'
+            'Someone at the Registrar\'s Office sets this up by hand when they approve your '
+            'enrollment, so it happens during office hours rather than straight away. '
+            'Try signing in again after that. If it has been more than a couple of working '
+            'days, follow it up with the Registrar.';
       }
       if (body.contains('account_inactive')) {
         return 'This account is inactive. Please contact the school administrator.';
