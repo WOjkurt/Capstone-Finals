@@ -37,7 +37,7 @@ class MockStudentRepository implements StudentRepository {
       [];
 
   @override
-  Future<List<GradeModel>> getGrades(String userId, String termId) async => [];
+  Future<List<GradeModel>> getGrades(String userId, [String? termId]) async => [];
 
   @override
   Future<List<StudentScheduleItemModel>> getMySchedule(

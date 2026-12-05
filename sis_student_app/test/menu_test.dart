@@ -47,8 +47,8 @@ Future<http.Response> fakeApi(http.Request req) async {
     ];
   } else if (path.contains('/api/grades/student/')) {
     body = [
-      {'gradeId': 'g1', 'subjectCode': 'TED 305A', 'subjectTitle': 'The Teacher and the Community, School Culture and Organizational Leadership', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 1.75, 'finalGrade': 1.5, 'remarks': 1, 'remarksLabel': 'Passed', 'teacherName': 'Maria Christina Dela Cruz-Santos', 'termLabel': '2026-2027 · 1st Semester'},
-      {'gradeId': 'g2', 'subjectCode': 'FT 102', 'subjectTitle': 'Engineering Drawing', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 3.0, 'finalGrade': 5.0, 'remarks': 2, 'remarksLabel': 'Failed', 'termLabel': '2026-2027 · 1st Semester'},
+      {'gradeId': 'g1', 'termId': 't1', 'subjectCode': 'TED 305A', 'subjectTitle': 'The Teacher and the Community, School Culture and Organizational Leadership', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 1.75, 'finalGrade': 1.5, 'remarks': 1, 'remarksLabel': 'Passed', 'teacherName': 'Maria Christina Dela Cruz-Santos', 'termLabel': '2026-2027 · 1st Semester'},
+      {'gradeId': 'g2', 'termId': 't1', 'subjectCode': 'FT 102', 'subjectTitle': 'Engineering Drawing', 'className': 'BTVTED 2A', 'units': 3, 'midtermGrade': 3.0, 'finalGrade': 5.0, 'remarks': 2, 'remarksLabel': 'Failed', 'termLabel': '2026-2027 · 1st Semester'},
     ];
   } else if (path.endsWith('/api/me/reenrollment')) {
     body = {

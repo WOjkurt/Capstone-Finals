@@ -42,6 +42,10 @@ class GradesLoaded extends GradesState {
   final AcademicTermModel? activeTerm;
   final List<GradeClearanceModel> clearances;
   final List<GradeModel> grades;
+
+  /// Every grade the student may see, across all terms. [grades] is this, narrowed to the
+  /// term on screen.
+  final List<GradeModel> allGrades;
   final bool isTermGradesLoading;
 
   /// Why this term's grades are withheld, when they are, in words meant for the student --
@@ -55,6 +59,7 @@ class GradesLoaded extends GradesState {
     required this.activeTerm,
     required this.clearances,
     required this.grades,
+    this.allGrades = const [],
     this.isTermGradesLoading = false,
     this.withheldMessage,
   });
@@ -62,10 +67,16 @@ class GradesLoaded extends GradesState {
   /// Evaluates whether grades are withheld for the currently selected term.
   /// Per the audit: If there is no clearance record for the term or isCleared == false,
   /// clearance is withheld.
+  /// True only when the Registrar has a clearance record for this term and it is NOT cleared.
+  ///
+  /// No record at all used to count as withheld. It is not: it means nobody has decided yet,
+  /// which is the normal state of a term the student has not finished -- including the term
+  /// they are in right now. So opening My Grades, which lands on the active term, told every
+  /// student their grades were being withheld pending a clearance nobody had been asked for.
   bool get isClearanceWithheld {
     if (selectedTerm == null) return false;
     final match = clearances.where((c) => c.termId == selectedTerm!.termId);
-    if (match.isEmpty) return true;
+    if (match.isEmpty) return false;
     return !match.any((c) => c.isCleared);
   }
 
@@ -91,6 +102,7 @@ class GradesLoaded extends GradesState {
     AcademicTermModel? activeTerm,
     List<GradeClearanceModel>? clearances,
     List<GradeModel>? grades,
+    List<GradeModel>? allGrades,
     bool? isTermGradesLoading,
     String? withheldMessage,
     /// Null means "keep what is there", so clearing the notice needs its own flag -- and
@@ -103,6 +115,7 @@ class GradesLoaded extends GradesState {
       activeTerm: activeTerm ?? this.activeTerm,
       clearances: clearances ?? this.clearances,
       grades: grades ?? this.grades,
+      allGrades: allGrades ?? this.allGrades,
       isTermGradesLoading: isTermGradesLoading ?? this.isTermGradesLoading,
       withheldMessage: clearWithheldMessage ? withheldMessage : (withheldMessage ?? this.withheldMessage),
     );
@@ -144,6 +157,10 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
       final activeTerm = results[1] as AcademicTermModel?;
       final clearances = results[2] as List<GradeClearanceModel>;
 
+      // The whole record in one call, so the screen can see which terms actually have marks
+      // before choosing which to open on.
+      final allGrades = await _repository.getGrades(event.userId);
+
       // Refreshing keeps the term the student is looking at. It used to snap back to the
       // active term and reload that instead, so pressing refresh while reading last year
       // silently threw the selection away -- which reads as a button that does nothing.
@@ -151,20 +168,15 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
       AcademicTermModel? selectedTerm;
       if (previous != null && terms.any((t) => t.termId == previous.termId)) {
         selectedTerm = terms.firstWhere((t) => t.termId == previous.termId);
-      } else if (activeTerm != null) {
-        selectedTerm = terms.firstWhere(
-          (t) => t.termId == activeTerm.termId,
-          orElse: () => activeTerm,
-        );
-      } else if (terms.isNotEmpty) {
-        selectedTerm = terms.first;
+      } else {
+        // Open where the student's marks are. Landing on the active term showed an empty
+        // screen to anyone whose current term has not been graded yet -- which is everyone,
+        // most of the year -- and left a full record sitting behind a dropdown nobody knew
+        // to touch. The active term wins only when it has marks of its own.
+        selectedTerm = _termWithGrades(terms, activeTerm, allGrades);
       }
 
-      List<GradeModel> grades = const [];
-      if (selectedTerm != null) {
-        grades = await _repository.getGrades(event.userId, selectedTerm.termId);
-      }
-
+      final grades = _gradesFor(selectedTerm, allGrades);
       final withheld = await _withheldMessageFor(selectedTerm, activeTerm, grades);
 
       emit(GradesLoaded(
@@ -173,6 +185,7 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         activeTerm: activeTerm,
         clearances: clearances,
         grades: grades,
+        allGrades: allGrades,
         withheldMessage: withheld,
       ));
     } catch (e, st) {
@@ -200,6 +213,49 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
     return _repository.getGradeVisibilityMessage();
   }
 
+  /// The grades belonging to one term.
+  ///
+  /// If NOTHING in the record carries a term, the whole record is shown rather than none of it.
+  /// The API does stamp every grade with its term, so this is for the case where a student's
+  /// app is newer than the server it is talking to -- the two deploy separately. Losing one
+  /// term's heading is a small wrong; a student seeing an empty record is the kind of wrong
+  /// that sends them to the Registrar's office.
+  static List<GradeModel> _gradesFor(AcademicTermModel? term, List<GradeModel> all) {
+    if (all.isNotEmpty && all.every((g) => g.termId == null)) return all;
+    return term == null ? const [] : all.where((g) => g.termId == term.termId).toList();
+  }
+
+  /// The term to open on: the most recent one the student actually has marks in.
+  ///
+  /// The active term wins when it has marks of its own, because that is what a student checking
+  /// mid-semester is after. Otherwise the newest term with anything in it, so a record is never
+  /// hidden behind a dropdown. With no marks anywhere, the active term, which is where the
+  /// explanation belongs.
+  static AcademicTermModel? _termWithGrades(
+    List<AcademicTermModel> terms,
+    AcademicTermModel? activeTerm,
+    List<GradeModel> all,
+  ) {
+    if (terms.isEmpty) return activeTerm;
+    final withGrades = all.map((g) => g.termId).whereType<String>().toSet();
+
+    if (activeTerm != null && withGrades.contains(activeTerm.termId)) {
+      return terms.firstWhere((t) => t.termId == activeTerm.termId, orElse: () => activeTerm);
+    }
+
+    final candidates = terms.where((t) => withGrades.contains(t.termId)).toList()
+      ..sort((a, b) {
+        final year = b.schoolYear.compareTo(a.schoolYear);
+        return year != 0 ? year : b.semester.compareTo(a.semester);
+      });
+    if (candidates.isNotEmpty) return candidates.first;
+
+    if (activeTerm != null) {
+      return terms.firstWhere((t) => t.termId == activeTerm.termId, orElse: () => activeTerm);
+    }
+    return terms.first;
+  }
+
   Future<void> _onSelectTerm(
     SelectTermEvent event,
     Emitter<GradesState> emit,
@@ -212,13 +268,9 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
       return;
     }
 
-    emit(currentState.copyWith(
-      selectedTerm: event.term,
-      isTermGradesLoading: true,
-    ));
-
+    // No round trip: the whole record is already here, so moving between terms is instant.
     try {
-      final grades = await _repository.getGrades(event.userId, event.term.termId);
+      final grades = _gradesFor(event.term, currentState.allGrades);
       emit(currentState.copyWith(
         selectedTerm: event.term,
         grades: grades,

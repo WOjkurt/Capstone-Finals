@@ -100,6 +100,10 @@ class GradeModel {
   final String? className;
   final double? units;
 
+  /// Which term this mark belongs to. The whole record is fetched in one go and sorted into
+  /// terms here, so each grade has to know its own.
+  final String? termId;
+
   const GradeModel({
     required this.gradeId,
     required this.studyLoadId,
@@ -116,6 +120,7 @@ class GradeModel {
     this.subjectCode,
     this.subjectTitle,
     this.className,
+    this.termId,
     this.units,
   });
 
@@ -138,6 +143,7 @@ class GradeModel {
       subjectCode: json['subjectCode'] as String?,
       subjectTitle: json['subjectTitle'] as String?,
       className: json['className'] as String?,
+      termId: json['termId'] as String? ?? json['termID'] as String?,
       units: (json['units'] as num?)?.toDouble(),
     );
   }

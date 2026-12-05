@@ -60,7 +60,7 @@ class FakeStudentRepository implements StudentRepository {
   Future<List<GradeClearanceModel>> getGradeClearances(String userId) async => [];
 
   @override
-  Future<List<GradeModel>> getGrades(String userId, String termId) async => [];
+  Future<List<GradeModel>> getGrades(String userId, [String? termId]) async => [];
 
   @override
   Future<StudentProfileModel> getMyProfile() async =>

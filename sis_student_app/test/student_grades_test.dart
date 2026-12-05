@@ -41,9 +41,14 @@ class MockStudentRepository implements StudentRepository {
   }
 
   @override
-  Future<List<GradeModel>> getGrades(String userId, String termId) async {
+  Future<List<GradeModel>> getGrades(String userId, [String? termId]) async {
     if (shouldThrow) throw Exception('Failed to load grades');
     lastRequestedTermId = termId;
+    // No term means the whole record, which is what the screen asks for now: it has to see
+    // which terms hold marks before it can open on one of them.
+    if (termId == null) {
+      return [for (final entry in gradesByTerm.entries) ...entry.value];
+    }
     return gradesByTerm[termId] ?? [];
   }
 
@@ -108,6 +113,7 @@ void main() {
       ];
       repo.gradesByTerm['term-2'] = [
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-1',
           studyLoadId: 'sl-1',
           midtermGrade: 1.75,
@@ -119,6 +125,7 @@ void main() {
           className: 'BSIT-3A',
         ),
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-2',
           studyLoadId: 'sl-2',
           midtermGrade: 2.25,
@@ -163,19 +170,17 @@ void main() {
       );
     });
 
-    test('SelectTermEvent switches term and updates grades without full reload', () async {
+    test('SelectTermEvent switches term from the record already loaded', () async {
       bloc.add(LoadGradesEvent(userId: 'user-1'));
       await bloc.stream.firstWhere((s) => s is GradesLoaded);
 
-      repo.gradesByTerm['term-1'] = [];
       bloc.add(SelectTermEvent(term: term1, userId: 'user-1'));
 
+      // One emission, and no loading state: the whole record came down on load, so moving
+      // between terms is a filter rather than a round trip.
       await expectLater(
         bloc.stream,
         emitsInOrder([
-          predicate<GradesLoaded>((state) =>
-              state.selectedTerm?.termId == 'term-1' &&
-              state.isTermGradesLoading == true),
           predicate<GradesLoaded>((state) =>
               state.selectedTerm?.termId == 'term-1' &&
               state.isTermGradesLoading == false &&
@@ -209,7 +214,10 @@ void main() {
         clearances: [],
         grades: [],
       );
-      expect(loadedNoRecord.isClearanceWithheld, isTrue);
+      // No record is NOT withheld. It means nobody has been asked to decide, which is the
+      // normal state of the term a student is currently in -- and treating it as withheld told
+      // every student their grades were held pending a clearance that did not exist.
+      expect(loadedNoRecord.isClearanceWithheld, isFalse);
 
       final loadedCleared = GradesLoaded(
         terms: [term2],
@@ -304,6 +312,7 @@ void main() {
       ];
       repo.gradesByTerm['term-2'] = [
         GradeModel(
+          termId: 'term-2',
           gradeId: 'g-1',
           studyLoadId: 'sl-1',
           midtermGrade: 1.75,
@@ -332,6 +341,7 @@ void main() {
       ];
       repo.gradesByTerm['term-2'] = [
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-1',
           studyLoadId: 'sl-1',
           midtermGrade: 1.75,
@@ -408,6 +418,7 @@ void main() {
       ];
       repo.gradesByTerm['term-2'] = [
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-1',
           studyLoadId: 'sl-1',
           midtermGrade: 1.75,
@@ -420,6 +431,7 @@ void main() {
           teacherName: 'Prof. Rizal',
         ),
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-2',
           studyLoadId: 'sl-2',
           midtermGrade: 2.25,
@@ -478,6 +490,7 @@ void main() {
       ];
       repo.gradesByTerm['term-2'] = [
         const GradeModel(
+          termId: 'term-2',
           gradeId: 'g-1',
           studyLoadId: 'sl-1',
           midtermGrade: 1.75,
