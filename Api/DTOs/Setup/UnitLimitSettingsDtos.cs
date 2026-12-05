@@ -73,3 +73,19 @@ public class SaveGradingSystemDto
 {
     public decimal PassingGrade { get; set; }
 }
+
+/// <summary>
+/// Setup → Limits &amp; Rules: whether an unpaid balance hides a student's grades for the
+/// active term.
+/// </summary>
+public class GradeWithholdingDto
+{
+    public bool WithholdOnUnpaidBalance { get; set; }
+    public string? UpdatedBy { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+
+public class SaveGradeWithholdingDto
+{
+    public bool WithholdOnUnpaidBalance { get; set; }
+}

@@ -43,7 +43,14 @@ public class MeController : ControllerBase
             return Ok(new { withheld = false, reason = (string?)null, message = (string?)null });
         }
 
-        bool unpaid = await _context.EnrollmentHolds.AsNoTracking()
+        // Same switch the read paths obey. Asked first, so that with the policy off a held
+        // student is told nothing about a hold they are no longer subject to.
+        bool policyOn = await _context.SchoolSettings.AsNoTracking()
+            .Where(x => x.SettingsID == SchoolSettings.SingleId)
+            .Select(x => (bool?)x.WithholdGradesOnUnpaidBalance)
+            .FirstOrDefaultAsync() ?? true;
+
+        bool unpaid = policyOn && await _context.EnrollmentHolds.AsNoTracking()
             .AnyAsync(h => h.UserID == userId
                         && h.Reason == EnrollmentHoldReasons.UnpaidBalance
                         && h.RemovedAt == null);

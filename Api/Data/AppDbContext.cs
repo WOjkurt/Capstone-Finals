@@ -44,6 +44,15 @@ public class AppDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        // ── SchoolSettings ───────────────────────────────────────────
+        modelBuilder.Entity<SchoolSettings>(entity =>
+        {
+            // Declared here as well as on the property so the database itself carries the
+            // default. Without it the model and the migration disagree, and the next migration
+            // generated would quietly propose dropping the default that keeps this policy on.
+            entity.Property(x => x.WithholdGradesOnUnpaidBalance).HasDefaultValue(true);
+        });
+
         // ── AcademicProgram ──────────────────────────────────────────
         modelBuilder.Entity<AcademicProgram>(entity =>
         {

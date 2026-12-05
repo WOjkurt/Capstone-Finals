@@ -76,6 +76,33 @@ public class SchoolSettingsController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Withholding grades over an unpaid balance is a school policy, not a technical setting.
+    /// Reading it is open to the offices that need to explain it; changing it is the
+    /// Registrar's or an Admin's, and every change is written to the activity log with a name
+    /// against it -- which is the whole point of it being a switch.
+    /// </summary>
+    [HttpGet("grade-withholding")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> GetGradeWithholding() => Ok(await _settings.GetGradeWithholdingAsync());
+
+    [HttpPut("grade-withholding")]
+    [RequireRegistrarOrAdmin]
+    public async Task<IActionResult> SaveGradeWithholding([FromBody] SaveGradeWithholdingDto dto)
+    {
+        if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });
+        var before = await _settings.GetGradeWithholdingAsync();
+        var saved = await _settings.SaveGradeWithholdingAsync(dto, callerId);
+        if (this.ActivityLog() is { } log)
+        {
+            await log.LogAsync(callerId, ActivityActions.SettingsChanged,
+                "Withholding grades over an unpaid balance: " +
+                $"{(before.WithholdOnUnpaidBalance ? "on" : "off")} -> " +
+                $"{(saved.WithholdOnUnpaidBalance ? "on" : "off")}");
+        }
+        return Ok(saved);
+    }
+
     [HttpGet("deans-list")]
     [RequireRegistrarCollegeHeadOrAdmin]
     public async Task<IActionResult> GetDeansListRules() => Ok(await _settings.GetDeansListRulesAsync());

@@ -191,6 +191,8 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
                 ),
                 const SizedBox(height: 24),
                 const DeansListRulesSection(),
+                const SizedBox(height: 24),
+                const GradeWithholdingSection(),
               ],
             ),
           ),
@@ -432,6 +434,148 @@ class _DeansListRulesSectionState extends State<DeansListRulesSection> {
       changed: changed,
       onSave: _save,
       onUndo: () => setState(() => _show(saved)),
+    );
+  }
+}
+
+/// Whether an unpaid balance hides a student's grades for the active term.
+///
+/// A switch rather than a number, and the only setting on this page that decides something
+/// about a student rather than about the school's arithmetic. It is here because it went live
+/// on an inference from a design conversation rather than a decision anyone recorded; a switch
+/// makes it a choice with a name and a date against it, and every change goes to the activity
+/// log.
+class GradeWithholdingSection extends StatefulWidget {
+  const GradeWithholdingSection({super.key});
+
+  @override
+  State<GradeWithholdingSection> createState() => _GradeWithholdingSectionState();
+}
+
+class _GradeWithholdingSectionState extends State<GradeWithholdingSection> {
+  GradeWithholding? _saved;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final r = await getIt<SchoolSettingsRepository>().getGradeWithholding();
+      if (mounted) setState(() => _saved = r);
+    } catch (e) {
+      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+    }
+  }
+
+  Future<void> _set(bool value) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _saving = true);
+    try {
+      final r = await getIt<SchoolSettingsRepository>().saveGradeWithholding(withhold: value);
+      if (!mounted) return;
+      setState(() => _saved = r);
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(value
+              ? 'An unpaid balance will hide this term\'s grades.'
+              : 'Grades are no longer hidden for an unpaid balance.'),
+          backgroundColor: AppColors.success,
+        ));
+    } catch (e) {
+      if (mounted) {
+        messenger
+          ..hideCurrentSnackBar()
+          ..showSnackBar(SnackBar(
+            content: Text(e is ApiException ? e.message : e.toString()),
+            backgroundColor: AppColors.error,
+          ));
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_error != null) {
+      return Row(
+        children: [
+          Expanded(child: Text(_error!, style: const TextStyle(color: AppColors.error))),
+          TextButton(onPressed: _load, child: const Text('Retry')),
+        ],
+      );
+    }
+    final saved = _saved;
+    if (saved == null) {
+      return const Padding(
+        padding: EdgeInsets.all(16),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.visibility_off_outlined, size: 20, color: AppColors.textSecondary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Withhold grades for an unpaid balance',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+              if (_saving)
+                const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              else
+                Switch(
+                  key: const ValueKey('grade_withholding_switch'),
+                  value: saved.withholdOnUnpaidBalance,
+                  onChanged: _set,
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'When this is on, a student the Accounting Office is holding cannot see their grades '
+            'for the term that is currently active. Terms they were already cleared for stay '
+            'readable, and the Registrar\'s own per-term clearance is a separate gate that this '
+            'does not touch.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
+          ),
+          const SizedBox(height: 8),
+          const Text(
+            'Turning it off does NOT let a student enrol again with a balance outstanding. That '
+            'block is older, separate, and stays.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary, height: 1.45),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            saved.updatedAt == null
+                ? 'Nobody has changed this; it is on, as it has been since the Accounting Office '
+                    'screen was added.'
+                : 'Last changed ${formatDateTime(saved.updatedAt!)}'
+                    '${saved.updatedBy != null ? ' by ${saved.updatedBy}' : ''}',
+            key: const ValueKey('grade_withholding_status'),
+            style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+          ),
+        ],
+      ),
     );
   }
 }

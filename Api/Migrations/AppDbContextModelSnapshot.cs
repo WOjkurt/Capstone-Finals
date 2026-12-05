@@ -901,6 +901,11 @@ namespace Api.Migrations
                     b.Property<Guid?>("UpdatedByUserID")
                         .HasColumnType("uuid");
 
+                    b.Property<bool>("WithholdGradesOnUnpaidBalance")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.HasKey("SettingsID");
 
                     b.ToTable("SchoolSettings");

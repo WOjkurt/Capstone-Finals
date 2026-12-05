@@ -13,6 +13,8 @@ public interface ISchoolSettingsService
     Task<GradingSystemDto> SaveGradingSystemAsync(SaveGradingSystemDto dto, Guid updatedBy);
     Task<DeansListRulesDto> GetDeansListRulesAsync();
     Task<DeansListRulesDto> SaveDeansListRulesAsync(SaveDeansListRulesDto dto, Guid updatedBy);
+    Task<GradeWithholdingDto> GetGradeWithholdingAsync();
+    Task<GradeWithholdingDto> SaveGradeWithholdingAsync(SaveGradeWithholdingDto dto, Guid updatedBy);
 }
 
 /// <summary>School-wide settings the Registrar can change, such as the summer unit limits.</summary>
@@ -133,6 +135,43 @@ public class SchoolSettingsService : ISchoolSettingsService
                 .FirstOrDefaultAsync();
         }
         return dto;
+    }
+
+    public async Task<GradeWithholdingDto> GetGradeWithholdingAsync()
+    {
+        var saved = await _context.SchoolSettings.AsNoTracking().FirstOrDefaultAsync();
+        return new GradeWithholdingDto
+        {
+            // No row yet means the school has never chosen, and the answer then is what the
+            // system has always done.
+            WithholdOnUnpaidBalance = saved?.WithholdGradesOnUnpaidBalance ?? true,
+            UpdatedAt = saved?.UpdatedAt,
+            UpdatedBy = saved?.UpdatedByUserID == null
+                ? null
+                : await _context.UserDetails.AsNoTracking()
+                    .Where(u => u.UserID == saved.UpdatedByUserID)
+                    .Select(u => u.Firstname + " " + u.Lastname)
+                    .FirstOrDefaultAsync(),
+        };
+    }
+
+    public async Task<GradeWithholdingDto> SaveGradeWithholdingAsync(SaveGradeWithholdingDto dto, Guid updatedBy)
+    {
+        var saved = await _context.SchoolSettings.FirstOrDefaultAsync();
+        if (saved == null)
+        {
+            saved = new SchoolSettings
+            {
+                SummerMaxUnits = StudyLoadService.SummerMaxUnits,
+                GraduatingSummerMaxUnits = StudyLoadService.GraduatingSummerMaxUnits,
+            };
+            _context.SchoolSettings.Add(saved);
+        }
+        saved.WithholdGradesOnUnpaidBalance = dto.WithholdOnUnpaidBalance;
+        saved.UpdatedByUserID = updatedBy;
+        saved.UpdatedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+        return await GetGradeWithholdingAsync();
     }
 
     public async Task<DeansListRulesDto> SaveDeansListRulesAsync(SaveDeansListRulesDto dto, Guid updatedBy)

@@ -50,6 +50,24 @@ public class SchoolSettings
     /// together. Null means <see cref="Services.SubjectService.DefaultMaxSubjectHours"/>.</summary>
     public decimal? MaxSubjectHours { get; set; }
 
+    /// <summary>
+    /// Whether an unpaid balance hides a student's grades for the ACTIVE term.
+    ///
+    /// <para>
+    /// True is what the system has done since role 7 arrived (2026-11-23). It is a switch rather
+    /// than a constant because withholding a student's grades over money is a school policy with
+    /// real consequences for them, and it was inferred from a design conversation rather than
+    /// written down by anyone who can decide it. A switch makes it a recorded decision with a
+    /// name and a date against it, and makes reversing it one click instead of a deployment.
+    /// </para>
+    /// <para>
+    /// It does NOT touch the re-enrollment block, which pre-dates this and is uncontroversial:
+    /// an unpaid balance still stops a student enrolling again. Nor does it touch the
+    /// Registrar's own per-term <c>GradeClearance</c>, which is a separate gate.
+    /// </para>
+    /// </summary>
+    public bool WithholdGradesOnUnpaidBalance { get; set; } = true;
+
     public Guid? UpdatedByUserID { get; set; }
     public DateTime UpdatedAt { get; set; }
 }

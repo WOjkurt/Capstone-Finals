@@ -60,6 +60,27 @@ class DeansListRules {
 }
 
 
+/// Setup → Limits & Rules: whether an unpaid balance hides a student's grades.
+class GradeWithholding {
+  final bool withholdOnUnpaidBalance;
+  final String? updatedBy;
+  final DateTime? updatedAt;
+
+  const GradeWithholding({
+    required this.withholdOnUnpaidBalance,
+    this.updatedBy,
+    this.updatedAt,
+  });
+
+  factory GradeWithholding.fromJson(Map<String, dynamic> j) => GradeWithholding(
+        // Missing means the school has never chosen, and the answer then is what the system
+        // has always done -- never "off because the server said nothing".
+        withholdOnUnpaidBalance: j['withholdOnUnpaidBalance'] as bool? ?? true,
+        updatedBy: j['updatedBy'] as String?,
+        updatedAt: DateTime.tryParse(j['updatedAt'] as String? ?? '')?.toLocal(),
+      );
+}
+
 /// The school's grading system: what marks exist and which of them pass.
 class GradingSystem {
   final double minGrade;
@@ -120,6 +141,12 @@ class SchoolSettingsRepository {
 
   Future<DeansListRules> saveDeansListRules({required double maxGwa, required double worstGrade}) async =>
       DeansListRules.fromJson(await _raw('deans-list', {'maxGwa': maxGwa, 'worstGrade': worstGrade}));
+
+  Future<GradeWithholding> getGradeWithholding() async =>
+      GradeWithholding.fromJson(await _raw('grade-withholding', null));
+
+  Future<GradeWithholding> saveGradeWithholding({required bool withhold}) async =>
+      GradeWithholding.fromJson(await _raw('grade-withholding', {'withholdOnUnpaidBalance': withhold}));
 
   Future<GradingSystem> getGradingSystem() async => GradingSystem.fromJson(await _raw('grading-system', null));
 

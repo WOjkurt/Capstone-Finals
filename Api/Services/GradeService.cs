@@ -408,6 +408,15 @@ public class GradeService : IGradeService
     /// </summary>
     private async Task<bool> WithheldForUnpaidBalanceAsync(Guid studentId, Guid termId)
     {
+        // The school's own switch, and the cheapest question to ask: when it is off, nothing
+        // below matters and no hold is read at all.
+        bool policyOn = await _context.SchoolSettings
+            .AsNoTracking()
+            .Where(x => x.SettingsID == SchoolSettings.SingleId)
+            .Select(x => (bool?)x.WithholdGradesOnUnpaidBalance)
+            .FirstOrDefaultAsync() ?? true;
+        if (!policyOn) return false;
+
         bool isActiveTerm = await _context.AcademicTerms
             .AsNoTracking()
             .AnyAsync(t => t.TermID == termId && t.IsActive);
