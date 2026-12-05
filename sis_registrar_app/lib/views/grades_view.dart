@@ -14,6 +14,7 @@ import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
 import 'widgets/page_header.dart';
 import 'widgets/student_grades_dialog.dart';
+import 'widgets/table_style.dart';
 
 /// Everything the Registrar does with grades, in one place.
 ///
@@ -46,8 +47,7 @@ class GradesView extends StatefulWidget {
   State<GradesView> createState() => _GradesViewState();
 }
 
-class _GradesViewState extends State<GradesView>
-    with SingleTickerProviderStateMixin {
+class _GradesViewState extends State<GradesView> with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
 
   @override
@@ -80,22 +80,22 @@ class _GradesViewState extends State<GradesView>
   /// term and correcting a mark are one workflow and share these tabs, but a page that calls
   /// itself "Grades" whichever heading you clicked is how two menu items start looking identical.
   String get _headingTitle => switch (_heading) {
-        'Grade Sheets Verification' => 'Grade Sheets Verification',
-        'Grade Releasing' => 'Grade Releasing',
-        'Grade Modification' => 'Grade Modification',
-        'Grade Sheets' => 'Grade Sheets',
-        _ => 'Grades',
-      };
+    'Grade Sheets Verification' => 'Grade Sheets Verification',
+    'Grade Releasing' => 'Grade Releasing',
+    'Grade Modification' => 'Grade Modification',
+    'Grade Sheets' => 'Grade Sheets',
+    _ => 'Grades',
+  };
 
   String get _headingSubtitle => switch (_heading) {
-        'Grade Sheets Verification' =>
-          'Sheets still waiting to be checked. A sheet is verified by somebody other than whoever entered the marks.',
-        'Grade Releasing' =>
-          'Let a term\'s results out to students, once the sheets behind them have been checked.',
-        'Grade Modification' => 'Find a student and correct a mark that was recorded wrongly.',
-        'Grade Sheets' => 'Every class of the term, with its totals and whether the sheet has been checked.',
-        _ => 'Check the sheets behind a term, correct a mark, and release the results to students.',
-      };
+    'Grade Sheets Verification' =>
+      'Sheets still waiting to be checked. A sheet is verified by somebody other than whoever entered the marks.',
+    'Grade Releasing' =>
+      'Let a term\'s results out to students, once the sheets behind them have been checked.',
+    'Grade Modification' => 'Find a student and correct a mark that was recorded wrongly.',
+    'Grade Sheets' => 'Every class of the term, with its totals and whether the sheet has been checked.',
+    _ => 'Check the sheets behind a term, correct a mark, and release the results to students.',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -104,10 +104,7 @@ class _GradesViewState extends State<GradesView>
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          PageHeader(
-            title: _headingTitle,
-            subtitle: _headingSubtitle,
-          ),
+          PageHeader(title: _headingTitle, subtitle: _headingSubtitle),
           Container(
             color: Colors.white,
             padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -228,14 +225,11 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
         content: Text(
           release
               ? 'Students will be able to see their grades for ${term.label}.'
-                  '${unchecked > 0 ? '\n\n$unchecked of ${_sheets?.length ?? 0} grade sheet(s) have not been verified yet. You can still release.' : ''}'
+                    '${unchecked > 0 ? '\n\n$unchecked of ${_sheets?.length ?? 0} grade sheet(s) have not been verified yet. You can still release.' : ''}'
               : 'Students will stop seeing their grades for ${term.label} until you release them again.',
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
           FilledButton(
             key: const ValueKey('confirm_grades_release'),
             onPressed: () => Navigator.of(ctx).pop(true),
@@ -248,31 +242,35 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
 
     setState(() => _releasing = true);
     try {
-      final updated =
-          await getIt<AcademicSetupRepository>().setGradeRelease(term.termId, release);
+      final updated = await getIt<AcademicSetupRepository>().setGradeRelease(term.termId, release);
       if (!mounted) return;
       setState(() {
         _fresher = updated;
         _releasing = false;
       });
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor:
-            release && unchecked > 0 ? AppColors.warning : AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        content: Text(release
-            ? unchecked > 0
-                ? 'Grades released for ${term.label} — $unchecked sheet(s) had not been verified.'
-                : 'Grades released for ${term.label}.'
-            : 'Grades withheld for ${term.label}.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: release && unchecked > 0 ? AppColors.warning : AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            release
+                ? unchecked > 0
+                      ? 'Grades released for ${term.label} — $unchecked sheet(s) had not been verified.'
+                      : 'Grades released for ${term.label}.'
+                : 'Grades withheld for ${term.label}.',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _releasing = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        content: Text(e is ApiException ? e.message : e.toString()),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          content: Text(e is ApiException ? e.message : e.toString()),
+        ),
+      );
     }
   }
 
@@ -285,24 +283,29 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
   Future<void> _toggleVerified(GradeSheet sheet) async {
     setState(() => _verifying.add(sheet.classId));
     try {
-      await getIt<ReportRepository>()
-          .setGradeSheetVerified(sheet.classId, !sheet.isVerified);
+      await getIt<ReportRepository>().setGradeSheetVerified(sheet.classId, !sheet.isVerified);
       await _load();
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.success,
-        behavior: SnackBarBehavior.floating,
-        content: Text(sheet.isVerified
-            ? 'Verification taken off ${sheet.subjectCode} ${sheet.className}.'
-            : 'Verified ${sheet.subjectCode} ${sheet.className}.'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+          content: Text(
+            sheet.isVerified
+                ? 'Verification taken off ${sheet.subjectCode} ${sheet.className}.'
+                : 'Verified ${sheet.subjectCode} ${sheet.className}.',
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
-        behavior: SnackBarBehavior.floating,
-        content: Text(e is ApiException ? e.message : e.toString()),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          behavior: SnackBarBehavior.floating,
+          content: Text(e is ApiException ? e.message : e.toString()),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _verifying.remove(sheet.classId));
     }
@@ -312,8 +315,10 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
   Widget build(BuildContext context) {
     if (currentTerm.isLoaded && currentTerm.terms.isEmpty) {
       return const Center(
-        child: Text('No academic terms yet. Add one in Setup.',
-            style: TextStyle(color: AppColors.textSecondary)),
+        child: Text(
+          'No academic terms yet. Add one in Setup.',
+          style: TextStyle(color: AppColors.textSecondary),
+        ),
       );
     }
     if (_loading && _sheets == null) {
@@ -365,8 +370,11 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
       ),
       child: Row(
         children: [
-          Icon(released ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
-              color: released ? AppColors.success : AppColors.warning, size: 28),
+          Icon(
+            released ? Icons.lock_open_rounded : Icons.lock_outline_rounded,
+            color: released ? AppColors.success : AppColors.warning,
+            size: 28,
+          ),
           const SizedBox(width: 14),
           Expanded(
             child: Column(
@@ -377,9 +385,10 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
                       ? 'Students can see their grades for ${term?.label ?? ''}'
                       : 'Grades for ${term?.label ?? ''} are withheld from students',
                   style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.textPrimary),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -397,8 +406,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
           ),
           const SizedBox(width: 16),
           if (_releasing)
-            const SizedBox(
-                width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
           else if (released)
             OutlinedButton.icon(
               key: const ValueKey('grades_release_button'),
@@ -428,8 +436,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
           borderRadius: BorderRadius.circular(10),
         ),
         child: const Center(
-          child: Text('No classes in this term.',
-              style: TextStyle(color: AppColors.textSecondary)),
+          child: Text('No classes in this term.', style: TextStyle(color: AppColors.textSecondary)),
         ),
       );
     }
@@ -448,11 +455,10 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
             child: Row(
               children: [
                 const Expanded(
-                  child: Text('Grade sheets',
-                      style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary)),
+                  child: Text(
+                    'Grade sheets',
+                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
+                  ),
                 ),
                 FilterChip(
                   key: const ValueKey('unverified_only_chip'),
@@ -492,51 +498,60 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: DataTable(
-              headingRowColor: WidgetStateProperty.all(AppColors.borderSubtle),
-              columns: const [
-                DataColumn(label: Text('Subject')),
-                DataColumn(label: Text('Class')),
-                DataColumn(label: Text('Instructor')),
-                DataColumn(label: Text('Passed'), numeric: true),
-                DataColumn(label: Text('Failed'), numeric: true),
-                DataColumn(label: Text('No final yet'), numeric: true),
-                DataColumn(label: Text('Verified')),
-              ],
-              rows: [
-                for (final s in sheets)
-                  DataRow(
-                    key: ValueKey('grade_sheet_row_${s.classId}'),
-                    cells: [
-                      DataCell(Text(s.subjectCode,
-                          style: const TextStyle(fontWeight: FontWeight.w600))),
-                      DataCell(ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 220),
-                        child: Text(s.className,
-                            maxLines: 1, overflow: TextOverflow.ellipsis),
-                      )),
-                      DataCell(Text(
-                        s.teacherName?.isNotEmpty == true ? s.teacherName! : 'No teacher',
-                        style: TextStyle(
-                            color: s.teacherName?.isNotEmpty == true
-                                ? AppColors.textPrimary
-                                : AppColors.textMuted),
-                      )),
-                      DataCell(Text('${s.passed}')),
-                      DataCell(Text('${s.failed}')),
-                      DataCell(Text(
-                        '${s.noFinalYet}',
-                        style: TextStyle(
-                            color: s.noFinalYet > 0
-                                ? AppColors.warning
-                                : AppColors.textSecondary,
-                            fontWeight:
-                                s.noFinalYet > 0 ? FontWeight.w700 : FontWeight.w400),
-                      )),
-                      DataCell(_verifiedCell(s)),
+                child: CompactTableButtons(
+                  child: DataTable(
+                    horizontalMargin: TableStyle.horizontalMargin,
+                    columnSpacing: TableStyle.columnSpacing,
+                    headingRowColor: WidgetStateProperty.all(AppColors.borderSubtle),
+                    columns: const [
+                      DataColumn(label: Text('Subject')),
+                      DataColumn(label: Text('Class')),
+                      DataColumn(label: Text('Instructor')),
+                      DataColumn(label: Text('Passed'), numeric: true),
+                      DataColumn(label: Text('Failed'), numeric: true),
+                      DataColumn(label: Text('No final yet'), numeric: true),
+                      DataColumn(label: Text('Verified')),
+                    ],
+                    rows: [
+                      for (final s in sheets)
+                        DataRow(
+                          key: ValueKey('grade_sheet_row_${s.classId}'),
+                          cells: [
+                            DataCell(
+                              Text(s.subjectCode, style: const TextStyle(fontWeight: FontWeight.w600)),
+                            ),
+                            DataCell(
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 220),
+                                child: Text(s.className, maxLines: 1, overflow: TextOverflow.ellipsis),
+                              ),
+                            ),
+                            DataCell(
+                              Text(
+                                s.teacherName?.isNotEmpty == true ? s.teacherName! : 'No teacher',
+                                style: TextStyle(
+                                  color: s.teacherName?.isNotEmpty == true
+                                      ? AppColors.textPrimary
+                                      : AppColors.textMuted,
+                                ),
+                              ),
+                            ),
+                            DataCell(Text('${s.passed}')),
+                            DataCell(Text('${s.failed}')),
+                            DataCell(
+                              Text(
+                                '${s.noFinalYet}',
+                                style: TextStyle(
+                                  color: s.noFinalYet > 0 ? AppColors.warning : AppColors.textSecondary,
+                                  fontWeight: s.noFinalYet > 0 ? FontWeight.w700 : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                            DataCell(_verifiedCell(s)),
+                          ],
+                        ),
                     ],
                   ),
-              ],
                 ),
               ),
             ),
@@ -549,8 +564,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
 
   Widget _verifiedCell(GradeSheet s) {
     if (_verifying.contains(s.classId)) {
-      return const SizedBox(
-          width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2));
+      return const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2));
     }
 
     if (s.isVerified) {
@@ -565,8 +579,10 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
               children: [
                 const Icon(Icons.verified_rounded, size: 15, color: AppColors.success),
                 const SizedBox(width: 6),
-                Text(_day.format(s.verifiedAt!.toLocal()),
-                    style: const TextStyle(color: AppColors.accentGreenDark)),
+                Text(
+                  _day.format(s.verifiedAt!.toLocal()),
+                  style: const TextStyle(color: AppColors.accentGreenDark),
+                ),
               ],
             ),
           ),
@@ -590,7 +606,8 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
     if (s.encodedByCaller) {
       return Tooltip(
         key: ValueKey('own_work_${s.classId}'),
-        message: 'You entered or corrected these marks, so somebody else has to verify '
+        message:
+            'You entered or corrected these marks, so somebody else has to verify '
             'this sheet.',
         child: const Row(
           mainAxisSize: MainAxisSize.min,
@@ -658,8 +675,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
       _historyError = null;
     });
     try {
-      final page = await getIt<ActivityLogRepository>()
-          .search(action: 'GRADE_MODIFIED', pageSize: 25);
+      final page = await getIt<ActivityLogRepository>().search(action: 'GRADE_MODIFIED', pageSize: 25);
       if (!mounted) return;
       setState(() => _history = page.items);
     } catch (e) {
@@ -711,7 +727,8 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
         children: [
           _card(
             title: 'Correct a grade',
-            help: 'Find the student, open their grades, and use the pencil on the mark. '
+            help:
+                'Find the student, open their grades, and use the pencil on the mark. '
                 'A reason is required, and the change is kept on the record.',
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -743,10 +760,8 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                 if (_searching) ...[
                   const SizedBox(height: 16),
                   const Center(
-                      child: SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2))),
+                    child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
                 ],
                 if (_searchError != null) ...[
                   const SizedBox(height: 12),
@@ -754,8 +769,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                 ],
                 if (!_searching && _results.isEmpty && _search.text.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  const Text('No student matched that.',
-                      style: TextStyle(color: AppColors.textSecondary)),
+                  const Text('No student matched that.', style: TextStyle(color: AppColors.textSecondary)),
                 ],
                 for (final s in _results) ...[
                   const Divider(height: 20, color: AppColors.borderSubtle),
@@ -765,18 +779,20 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(s.fullName,
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.textPrimary)),
+                            Text(
+                              s.fullName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
                             Text(
                               [
                                 if (s.studentId?.isNotEmpty == true) s.studentId!,
                                 if (s.programCode?.isNotEmpty == true) s.programCode!,
                                 if (s.yearLevel != null) 'Year ${s.yearLevel}',
                               ].join(' · '),
-                              style: const TextStyle(
-                                  fontSize: 12, color: AppColors.textSecondary),
+                              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                             ),
                           ],
                         ),
@@ -796,7 +812,8 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
           const SizedBox(height: 16),
           _card(
             title: 'Corrections already made',
-            help: 'The last 25 changes to a recorded mark, newest first. '
+            help:
+                'The last 25 changes to a recorded mark, newest first. '
                 'The full history is in Reports → Activity log.',
             action: IconButton(
               key: const ValueKey('grade_corrections_refresh'),
@@ -818,12 +835,11 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
     }
     if (_history == null) {
       return const Center(
-          child: SizedBox(
-              width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)));
+        child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+      );
     }
     if (_history!.isEmpty) {
-      return const Text('No grade has been corrected yet.',
-          style: TextStyle(color: AppColors.textSecondary));
+      return const Text('No grade has been corrected yet.', style: TextStyle(color: AppColors.textSecondary));
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -840,8 +856,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(e.summary,
-                          style: const TextStyle(color: AppColors.textPrimary)),
+                      Text(e.summary, style: const TextStyle(color: AppColors.textPrimary)),
                       const SizedBox(height: 2),
                       Text(
                         [
@@ -849,8 +864,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                           if (e.actorName.isNotEmpty) e.actorName,
                           if (e.termLabel?.isNotEmpty == true) e.termLabel!,
                         ].join(' · '),
-                        style:
-                            const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                       ),
                     ],
                   ),
@@ -858,19 +872,13 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
               ],
             ),
           ),
-          if (e != _history!.last)
-            const Divider(height: 1, color: AppColors.borderSubtle),
+          if (e != _history!.last) const Divider(height: 1, color: AppColors.borderSubtle),
         ],
       ],
     );
   }
 
-  Widget _card({
-    required String title,
-    String? help,
-    Widget? action,
-    required Widget child,
-  }) {
+  Widget _card({required String title, String? help, Widget? action, required Widget child}) {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -887,16 +895,17 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary)),
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
                     if (help != null) ...[
                       const SizedBox(height: 4),
-                      Text(help,
-                          style: const TextStyle(
-                              fontSize: 12, color: AppColors.textSecondary)),
+                      Text(help, style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     ],
                   ],
                 ),

@@ -529,7 +529,8 @@ class _GradesViewState extends State<GradesView> {
             child: DataTable(
               dataRowMinHeight: 52,
               dataRowMaxHeight: 68,
-              columnSpacing: 24,
+              horizontalMargin: 16,
+              columnSpacing: 14,
               columns: const [
                 DataColumn(label: Text('CODE')),
                 DataColumn(label: Text('SUBJECT')),

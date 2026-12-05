@@ -18,6 +18,7 @@ import 'widgets/graduation_candidates_report.dart';
 import 'widgets/missing_sex_dialog.dart';
 import 'widgets/page_header.dart';
 import '../utils/numbers.dart';
+import 'widgets/table_style.dart';
 
 /// The four term reports. Each tab shows a table and can be downloaded as CSV (opens in Excel).
 enum ReportKind { enrollment, statistics, classSizes, failed, deansList, teacherLoads, gradeSheets }
@@ -758,14 +759,14 @@ class _ReportDataTable extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               child: ConstrainedBox(
                 constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: DataTable(
+                child: CompactTableButtons(child: DataTable(
                   key: const ValueKey('report_table'),
                   headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
                   headingRowHeight: 44,
                   dataRowMinHeight: 40,
                   dataRowMaxHeight: 48,
-                  horizontalMargin: 20,
-                  columnSpacing: 32,
+                  horizontalMargin: TableStyle.horizontalMargin,
+                  columnSpacing: TableStyle.columnSpacing,
                   columns: [
                     for (final (i, h) in table.headers.indexed)
                       DataColumn(
@@ -786,7 +787,7 @@ class _ReportDataTable extends StatelessWidget {
                         ],
                       ),
                   ],
-                ),
+                )),
               ),
             ),
           ),
@@ -959,7 +960,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
         ),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: DataTable(
+          child: CompactTableButtons(child: DataTable(
             key: const ValueKey('transferees_table'),
             headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
             columns: [
@@ -977,7 +978,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
                   cells: [for (final c in r) DataCell(Text('${c ?? ''}'))],
                 ),
             ],
-          ),
+          )),
         ),
       ),
     );

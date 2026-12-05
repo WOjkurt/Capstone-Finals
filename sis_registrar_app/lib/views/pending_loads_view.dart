@@ -10,6 +10,7 @@ import '../utils/error_handler.dart';
 import 'widgets/page_header.dart';
 import 'widgets/overload_badge.dart';
 import 'widgets/student_study_load_dialog.dart';
+import 'widgets/table_style.dart';
 
 class PendingLoadsView extends StatefulWidget {
   const PendingLoadsView({super.key});
@@ -316,9 +317,9 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: DataTable(
-                  horizontalMargin: 24,
-                  columnSpacing: 20,
+                child: CompactTableButtons(child: DataTable(
+                  horizontalMargin: TableStyle.horizontalMargin,
+                  columnSpacing: TableStyle.columnSpacing,
                   headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                   headingTextStyle: const TextStyle(
                     fontSize: 12,
@@ -487,7 +488,7 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
                       ],
                     );
                   }).toList(),
-                ),
+                )),
               ),
             ),
         ],

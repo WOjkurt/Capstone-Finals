@@ -9,6 +9,7 @@ import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import '../utils/formatters.dart';
 import '../utils/phone_zip.dart';
+import 'widgets/table_style.dart';
 
 class ResponsesView extends StatefulWidget {
   /// False inside the Enrollment page, whose tabs already name this page.
@@ -287,11 +288,11 @@ class _ResponsesViewState extends State<ResponsesView> {
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: DataTable(
+                  child: CompactTableButtons(child: DataTable(
                     headingRowColor:
                         WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                    horizontalMargin: 24,
-                    columnSpacing: 32,
+                    horizontalMargin: TableStyle.horizontalMargin,
+                    columnSpacing: TableStyle.columnSpacing,
                     columns: const [
                       DataColumn(
                         label: Text('Applicant Email',
@@ -345,7 +346,7 @@ class _ResponsesViewState extends State<ResponsesView> {
                         ],
                       );
                     }).toList(),
-                  ),
+                  )),
                 ),
               );
             },

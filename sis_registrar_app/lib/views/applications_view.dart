@@ -14,6 +14,7 @@ import '../utils/enrollment_export.dart';
 import '../utils/enrollment_pdf.dart';
 import '../utils/file_download.dart';
 import '../utils/formatters.dart';
+import 'widgets/table_style.dart';
 
 class ApplicationsView extends StatefulWidget {
   /// What the header calls this page. The Enrollment page names itself; standing alone it is
@@ -477,41 +478,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 scrollDirection: Axis.horizontal,
                 child: ConstrainedBox(
                   constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  // Every button inside a row is compact. The row actions are the widest thing
-                  // in the table, and buttons at page size are what pushed it past the window
-                  // and made the office drag sideways to reach them.
-                  child: Theme(
-                    data: Theme.of(context).copyWith(
-                      outlinedButtonTheme: OutlinedButtonThemeData(
-                        style: OutlinedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      elevatedButtonTheme: ElevatedButtonThemeData(
-                        style: ElevatedButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 10),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      textButtonTheme: TextButtonThemeData(
-                        style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          minimumSize: const Size(0, 32),
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                    ),
+                  child: CompactTableButtons(
                     child: DataTable(
-                      headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
+                      headingRowColor: TableStyle.headingRowColor,
                       // Tight enough that nine columns fit a laptop without scrolling sideways.
                       // A table you have to drag is a table whose last column -- here, the one
                       // with the buttons -- is invisible until you go looking for it.

@@ -12,6 +12,7 @@ import 'widgets/enye_button.dart';
 import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import '../utils/formatters.dart';
+import 'widgets/table_style.dart';
 
 class StaffManagementView extends StatefulWidget {
   const StaffManagementView({super.key});
@@ -1029,10 +1030,10 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                       scrollDirection: Axis.horizontal,
                                       child: ConstrainedBox(
                                         constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                                        child: DataTable(
+                                        child: CompactTableButtons(child: DataTable(
                                           headingRowColor:
                                               WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                                          horizontalMargin: 24,
+                                          horizontalMargin: TableStyle.horizontalMargin,
                                           columns: const [
                                             DataColumn(
                                               label: Text('Staff Member',
@@ -1197,7 +1198,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                               ],
                                             );
                                           }).toList(),
-                                        ),
+                                        )),
                                       ),
                                     );
                                   },

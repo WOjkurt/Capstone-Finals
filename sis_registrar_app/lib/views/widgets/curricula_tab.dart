@@ -9,6 +9,7 @@ import 'curriculum_view_page.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/file_pick.dart';
 import 'status_badge.dart';
+import 'table_style.dart';
 
 String _message(Object e) => e is ApiException ? e.message : e.toString();
 
@@ -190,9 +191,9 @@ class _CurriculaTabState extends State<CurriculaTab> {
                               scrollDirection: Axis.horizontal,
                               child: ConstrainedBox(
                                 constraints: BoxConstraints(minWidth: box.maxWidth),
-                                child: DataTable(
+                                child: CompactTableButtons(child: DataTable(
                                   headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                                  columnSpacing: 20,
+                                  columnSpacing: TableStyle.columnSpacing,
                                   columns: const [
                                     DataColumn(label: Text('Program', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(label: Text('Curriculum', style: TextStyle(fontWeight: FontWeight.w700))),
@@ -269,7 +270,7 @@ class _CurriculaTabState extends State<CurriculaTab> {
                                         ],
                                       ),
                                   ],
-                                ),
+                                )),
                               ),
                             ),
                           ),

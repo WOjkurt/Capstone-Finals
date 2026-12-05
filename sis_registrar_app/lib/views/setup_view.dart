@@ -21,6 +21,7 @@ import '../utils/report_pdf.dart';
 import '../utils/study_load_pdf.dart' show loadSchoolLogo, printPdf;
 import '../services/current_term.dart';
 import '../utils/numbers.dart';
+import 'widgets/table_style.dart';
 
 
 /// How wide the Subjects table's Title column may get. Without a cap the column grows to
@@ -331,12 +332,12 @@ class _ProgramsTabState extends State<_ProgramsTab> {
                     child: ConstrainedBox(
                       constraints:
                           BoxConstraints(minWidth: constraints.maxWidth),
-                      child: DataTable(
+                      child: CompactTableButtons(child: DataTable(
                         headingRowColor:
                             WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                        horizontalMargin: 24,
+                        horizontalMargin: TableStyle.horizontalMargin,
                         // Tighter than the default 56, to make room for worded actions.
-                        columnSpacing: 24,
+                        columnSpacing: TableStyle.columnSpacing,
                         dataRowMinHeight: 56,
                         dataRowMaxHeight: 64,
                         columns: const [
@@ -406,7 +407,7 @@ class _ProgramsTabState extends State<_ProgramsTab> {
                             ],
                           );
                         }).toList(),
-                      ),
+                      )),
                     ),
                   );
                 },
@@ -561,10 +562,10 @@ class _TermsTab extends StatelessWidget {
                     child: ConstrainedBox(
                       constraints:
                           BoxConstraints(minWidth: constraints.maxWidth),
-                      child: DataTable(
+                      child: CompactTableButtons(child: DataTable(
                         headingRowColor:
                             WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                        horizontalMargin: 24,
+                        horizontalMargin: TableStyle.horizontalMargin,
                         columns: const [
                           DataColumn(
                             label: Text('Term',
@@ -730,7 +731,7 @@ class _TermsTab extends StatelessWidget {
                             ],
                           );
                         }).toList(),
-                      ),
+                      )),
                     ),
                   );
                 },
@@ -1091,12 +1092,12 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                   minWidth: constraints.maxWidth),
                               child: SingleChildScrollView(
                                 scrollDirection: Axis.vertical,
-                                child: DataTable(
+                                child: CompactTableButtons(child: DataTable(
                                   showCheckboxColumn: false,
                                   headingRowColor:
                                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
-                                  horizontalMargin: 16,
-                                  columnSpacing: 16,
+                                  horizontalMargin: TableStyle.horizontalMargin,
+                                  columnSpacing: TableStyle.columnSpacing,
                                   columns: const [
                                     DataColumn(label: Text('Code', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(
@@ -1210,7 +1211,7 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                       ],
                                     );
                                   }).toList(),
-                                ),
+                                )),
                               ),
                             ),
                           );
@@ -2397,10 +2398,10 @@ class _ClassesTabState extends State<_ClassesTab> {
                       child: ConstrainedBox(
                         constraints:
                             BoxConstraints(minWidth: constraints.maxWidth),
-                        child: DataTable(
+                        child: CompactTableButtons(child: DataTable(
                           headingRowColor: WidgetStateProperty.all(
                               const Color(0xFFF8FAFC)),
-                          horizontalMargin: 24,
+                          horizontalMargin: TableStyle.horizontalMargin,
                           columns: const [
                             DataColumn(
                               label: Text('Subject',
@@ -2613,7 +2614,7 @@ class _ClassesTabState extends State<_ClassesTab> {
                               ],
                             );
                           }).toList(),
-                        ),
+                        )),
                       ),
                     );
                   },
