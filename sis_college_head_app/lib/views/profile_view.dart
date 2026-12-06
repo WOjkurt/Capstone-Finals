@@ -32,10 +32,11 @@ class ProfileView extends StatelessWidget {
         Expanded(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(Space.page),
-            child: Align(
-              alignment: Alignment.topLeft,
+            // One centred column, so the page is balanced on a wide screen rather than leaving
+            // the right half empty.
+            child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
+                constraints: const BoxConstraints(maxWidth: 720),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -90,7 +91,10 @@ class ProfileView extends StatelessWidget {
                 ),
                 const SizedBox(height: Space.sm),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 3,
+                  ),
                   decoration: BoxDecoration(
                     color: AppColors.primaryLight,
                     borderRadius: BorderRadius.circular(20),
@@ -132,24 +136,31 @@ class ProfileView extends StatelessWidget {
           const Divider(height: 1, color: AppColors.borderSubtle),
           _detail('Role', auth.roleName),
           const SizedBox(height: Space.md),
+          // Two buttons of equal width, filling the card edge to edge.
           Row(
             children: [
-              OutlinedButton.icon(
-                key: const ValueKey('change_password_button'),
-                icon: const Icon(Icons.lock_reset_rounded, size: 18),
-                label: const Text('Change password'),
-                onPressed: () => confirmChangePassword(context, auth.email),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('change_password_button'),
+                  icon: const Icon(Icons.lock_reset_rounded, size: 18),
+                  label: const Text('Change password'),
+                  onPressed: () => confirmChangePassword(context, auth.email),
+                ),
               ),
               const SizedBox(width: Space.md),
-              OutlinedButton.icon(
-                key: const ValueKey('sign_out_button'),
-                icon: const Icon(Icons.logout_rounded, size: 18),
-                label: const Text('Sign out'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF991B1B),
-                  side: BorderSide(color: const Color(0xFF991B1B).withValues(alpha: 0.4)),
+              Expanded(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('sign_out_button'),
+                  icon: const Icon(Icons.logout_rounded, size: 18),
+                  label: const Text('Sign out'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: const Color(0xFF991B1B),
+                    side: BorderSide(
+                      color: const Color(0xFF991B1B).withValues(alpha: 0.4),
+                    ),
+                  ),
+                  onPressed: () => confirmSignOut(context),
                 ),
-                onPressed: () => confirmSignOut(context),
               ),
             ],
           ),
@@ -165,7 +176,11 @@ class ProfileView extends StatelessWidget {
         children: [
           SizedBox(width: 130, child: Text(label, style: AppText.meta)),
           Expanded(
-            child: Text(value, textAlign: TextAlign.right, style: AppText.metaStrong),
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: AppText.metaStrong,
+            ),
           ),
         ],
       ),
