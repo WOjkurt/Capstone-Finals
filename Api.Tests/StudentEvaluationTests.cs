@@ -66,10 +66,10 @@ public class StudentEvaluationTests : IDisposable
         _subjects[code] = s;
     }
 
-    private async Task Take(string code, Guid term, int status, decimal? final = null)
+    private async Task Take(string code, Guid term, int status, decimal? final = null, int? yearLevel = null)
     {
         var cls = new Class { ClassID = Guid.NewGuid(), SubjectID = _subjects[code].SubjectID, TermID = term, ClassName = code + " A", CreatedAt = DateTime.UtcNow };
-        var load = new StudyLoad { StudyLoadID = Guid.NewGuid(), UserID = _student, ClassID = cls.ClassID, LoadStatus = status, CreatedAt = DateTime.UtcNow };
+        var load = new StudyLoad { StudyLoadID = Guid.NewGuid(), UserID = _student, ClassID = cls.ClassID, LoadStatus = status, CreatedAt = DateTime.UtcNow, YearLevel = yearLevel };
         _context.Classes.Add(cls);
         _context.StudyLoads.Add(load);
         if (final.HasValue)
@@ -459,6 +459,19 @@ public class StudentEvaluationTests : IDisposable
         var after = await _records.GetPreviousProgramSubjectsAsync(_student);
         Assert.True(after.Single(r => r.SubjectCode == "IT 101").AlreadyCredited);
         Assert.Equal("IT 101", after.Last().SubjectCode);   // already done goes last
+    }
+
+    [Fact]
+    public async Task GradeRows_CarryTheYearTheStudentWasInThatTerm()
+    {
+        // Stamped on the enrollment: that wins, even over first-year subjects.
+        await Take("IT 101", _sem1, StudyLoadStatus.Enrolled, 2.5m, yearLevel: 2);
+        // Imported, so nothing stamped: read off the subjects' curriculum year.
+        await Take("IT 103", _sem2, StudyLoadStatus.Enrolled, 2.0m);
+
+        var rows = await _records.GetGradeRowsAsync(_student);
+
+        Assert.Equal(new int?[] { 2, 1 }, rows.Select(r => r.YearLevel));
     }
 
     [Fact]

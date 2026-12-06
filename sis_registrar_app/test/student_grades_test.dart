@@ -220,8 +220,8 @@ void main() {
       ];
       await pump(tester);
 
-      final sem2 = tester.getTopLeft(find.text('2025-2026 (Sem 2)')).dy;
-      final sem1 = tester.getTopLeft(find.text('2025-2026 (Sem 1)')).dy;
+      final sem2 = tester.getTopLeft(find.text('2nd Semester - SY 2025-2026')).dy;
+      final sem1 = tester.getTopLeft(find.text('1st Semester - SY 2025-2026')).dy;
       expect(sem2, lessThan(sem1));
       expect(find.byKey(const ValueKey('retake_summary')), findsOneWidget);
       expect(find.textContaining('Not yet passed (retake needed): IT 101'), findsOneWidget);

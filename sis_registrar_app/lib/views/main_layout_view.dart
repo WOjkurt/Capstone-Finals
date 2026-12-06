@@ -12,6 +12,7 @@ import 'clearance_view.dart';
 import 'dashboard_view.dart';
 import 'grades_view.dart';
 import 'grade_certification_view.dart';
+import 'residency_view.dart';
 import 'grading_system_view.dart';
 import 'pending_loads_view.dart';
 import 'profile_view.dart';
@@ -84,6 +85,8 @@ class MainLayoutView extends StatefulWidget {
       {'title': 'Grade Sheets Final Report', 'icon': Icons.summarize_outlined, 'activeIcon': Icons.summarize, 'child': true},
       {'title': 'Grade Releasing', 'icon': Icons.lock_open_outlined, 'activeIcon': Icons.lock_open_rounded, 'child': true},
       {'title': 'Grade Certification', 'icon': Icons.workspace_premium_outlined, 'activeIcon': Icons.workspace_premium, 'child': true},
+      // The old system's "Residency Status Monitoring": one student's record, read on screen.
+      {'title': 'Residency', 'icon': Icons.history_edu_outlined, 'activeIcon': Icons.history_edu, 'child': true},
       {'title': 'Grade Sheets Verification', 'icon': Icons.fact_check_outlined, 'activeIcon': Icons.fact_check, 'child': true},
       {'title': 'Grade Modification', 'icon': Icons.edit_note_outlined, 'activeIcon': Icons.edit_note, 'child': true},
       {
@@ -270,6 +273,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         return const GradingSystemView();
       case 'Grade Certification':
         return const GradeCertificationView();
+      case 'Residency':
+        return const ResidencyView();
       case 'Grade Sheets Final Report':
         return ReportsView(tab: _reportsTab, reportKind: _reportKind);
       case 'Reports':

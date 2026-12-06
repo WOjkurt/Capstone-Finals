@@ -279,6 +279,11 @@ public class StudentGradeRowDto
     public string SchoolYear { get; set; } = string.Empty;
     public int Semester { get; set; }
     public string TermLabel { get; set; } = string.Empty;
+    /// <summary>
+    /// The year the student was in that term: stamped on the enrollment, or read off the subjects
+    /// for imported records. Null when there is nothing to go on.
+    /// </summary>
+    public int? YearLevel { get; set; }
     /// <summary>1 Enrolled, 2 Dropped, 3 Withdrawn.</summary>
     public int LoadStatus { get; set; }
     public string? TeacherName { get; set; }

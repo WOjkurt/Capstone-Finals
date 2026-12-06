@@ -22,6 +22,9 @@ class RecordStudentInfo {
   final double? unitsRequired;
   final double? unitsEarned;
 
+  /// Regular or irregular, when the standing has been loaded; left off the sheet otherwise.
+  final bool? isRegular;
+
   const RecordStudentInfo({
     required this.name,
     this.lrn,
@@ -30,6 +33,7 @@ class RecordStudentInfo {
     this.yearLevel,
     this.unitsRequired,
     this.unitsEarned,
+    this.isRegular,
   });
 }
 
@@ -47,6 +51,24 @@ String curriculumSectionTitle(int year, int semester) {
   const years = {1: 'FIRST', 2: 'SECOND', 3: 'THIRD', 4: 'FOURTH', 5: 'FIFTH'};
   const sems = {1: 'FIRST SEMESTER', 2: 'SECOND SEMESTER', 3: 'SUMMER'};
   return '${years[year] ?? 'YEAR $year'} YEAR ${sems[semester] ?? 'SEMESTER $semester'}';
+}
+
+String _ordinal(int n) => switch (n % 100) {
+      11 || 12 || 13 => '${n}th',
+      _ => switch (n % 10) { 1 => '${n}st', 2 => '${n}nd', 3 => '${n}rd', _ => '${n}th' },
+    };
+
+/// The heading over one term of the residency record: the year the student was in, the
+/// semester, and the school year, e.g. "1st Year - 1st Semester - SY 2020-2021". The year is
+/// left out when the server could not tell it, rather than guessed from where they are now.
+String residencyTermTitle(StudentGradeModel g) {
+  final sem = switch (g.semester) { 1 => '1st Semester', 2 => '2nd Semester', 3 => 'Summer', _ => null };
+  final parts = [
+    if (g.yearLevel != null) '${_ordinal(g.yearLevel!)} Year',
+    ?sem,
+    if (g.schoolYear?.isNotEmpty == true) 'SY ${g.schoolYear}',
+  ];
+  return parts.isEmpty ? (g.termLabel ?? 'Unknown term') : parts.join(' - ');
 }
 
 String evaluationRemark(String status) => switch (status) {
@@ -337,8 +359,10 @@ Future<Uint8List> buildResidencyPdf(
   };
   final body = <pw.Widget>[];
   for (final t in terms.entries) {
+    // Every row of a term carries the same year; take one that knows it.
+    final heading = t.value.firstWhere((g) => g.yearLevel != null, orElse: () => t.value.first);
     body.add(pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: [
-      _sectionTitle(t.key.toUpperCase()),
+      _sectionTitle(residencyTermTitle(heading).toUpperCase()),
       _table(
         headers: gradeHeaders,
         rows: [for (final g in t.value) gradeCells(g)],
@@ -383,8 +407,8 @@ Future<Uint8List> buildResidencyPdf(
   // The standing summary the Registrar reads first: what the course asks for, what has been
   // earned, the average, and whether the student is regular. It goes at the top because that is
   // the question the sheet is usually pulled to answer; the subject tables are the evidence.
-  if (student.unitsRequired != null || student.unitsEarned != null) {
-    final parts = residencySummaryParts(student, overall);
+  final parts = residencySummaryParts(student, overall);
+  if (student.unitsRequired != null || student.unitsEarned != null || student.isRegular != null) {
     body.insert(
       0,
       pw.Container(
@@ -422,6 +446,7 @@ extension on String {
 /// What the standing summary says, as a list of parts, so the decision of what to include can
 /// be read without rendering a PDF. Anything unknown is left out: a zero would read as a fact.
 List<String> residencySummaryParts(RecordStudentInfo student, double? gwa) => [
+      if (student.isRegular != null) 'Status: ${student.isRegular! ? 'Regular' : 'Irregular'}',
       if (student.unitsRequired != null) 'Units required: ${_num(student.unitsRequired!)}',
       if (student.unitsEarned != null) 'Credit earned: ${_num(student.unitsEarned!)}',
       if (gwa != null) 'GWA: ${averageText(gwa)}',

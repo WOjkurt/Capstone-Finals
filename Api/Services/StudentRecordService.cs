@@ -755,6 +755,9 @@ public class StudentRecordService : IStudentRecordService
         var teachers = await _context.UserDetails.AsNoTracking()
             .Where(u => teacherIds.Contains(u.UserID))
             .ToDictionaryAsync(u => u.UserID, u => $"{u.Firstname} {u.Lastname}".Trim());
+        // The same derivation the student app shows, so the residency record and My Grades never
+        // name a different year for the same term.
+        var termYears = await new TermYearLevelService(_context).GetByTermAsync(userId);
 
         return loads
             .OrderBy(l => l.SchoolYear, StringComparer.Ordinal).ThenBy(l => l.Semester).ThenBy(l => l.SubjectCode, StringComparer.Ordinal)
@@ -776,6 +779,7 @@ public class StudentRecordService : IStudentRecordService
                     SchoolYear = l.SchoolYear,
                     Semester = l.Semester,
                     TermLabel = TermLabel.Format(l.SchoolYear, l.Semester),
+                    YearLevel = termYears.TryGetValue(l.TermID, out var y) ? y : null,
                     LoadStatus = l.LoadStatus,
                     TeacherName = l.TeacherId.HasValue ? teachers.GetValueOrDefault(l.TeacherId.Value) : null,
                     ModifiedAt = g?.ModifiedAt,

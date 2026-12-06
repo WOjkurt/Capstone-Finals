@@ -214,6 +214,10 @@ class StudentGradeModel {
   final String? schoolYear;
   final int? semester;
   final String? termLabel;
+
+  /// The year the student was in that term (from the enrollment, or the subjects for imported
+  /// records). Null when the server had nothing to go on.
+  final int? yearLevel;
   final int? loadStatus; // 1 Enrolled, 2 Dropped, 3 Withdrawn, 4 Pending, 5 Rejected
   final String? teacherName;
 
@@ -236,6 +240,7 @@ class StudentGradeModel {
     this.schoolYear,
     this.semester,
     this.termLabel,
+    this.yearLevel,
     this.loadStatus,
     this.teacherName,
     this.modifiedAt,
@@ -259,6 +264,7 @@ class StudentGradeModel {
       schoolYear: json['schoolYear'] as String?,
       semester: (json['semester'] as num?)?.toInt(),
       termLabel: json['termLabel'] as String?,
+      yearLevel: (json['yearLevel'] as num?)?.toInt(),
       loadStatus: (json['loadStatus'] as num?)?.toInt(),
       teacherName: json['teacherName'] as String?,
       modifiedAt: DateTime.tryParse(json['modifiedAt']?.toString() ?? ''),

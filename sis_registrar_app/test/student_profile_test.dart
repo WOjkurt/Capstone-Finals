@@ -202,13 +202,13 @@ void main() {
     expect(find.byKey(const ValueKey('student_tabs')), findsNothing);
   });
 
-  testWidgets('profile shows the header chips and seven tabs; Study load opens on the active term', (tester) async {
+  testWidgets('profile shows the header chips and its tabs; Study load opens on the active term', (tester) async {
     await pump(tester);
 
     expect(find.text('LRN 123456789012'), findsOneWidget);
     expect(find.text('BSIT'), findsWidgets);
     expect(find.text('Year 1'), findsWidgets);
-    for (final t in ['Study load', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History']) {
+    for (final t in ['Study load', 'Grades', 'Residency', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History']) {
       expect(tab(t), findsOneWidget, reason: t);
     }
     expect(requests.any((r) => r.startsWith('/api/studyloads/student/u1') && r.contains('termId=t1')), isTrue);
@@ -245,6 +245,17 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('overall_gwa')), matching: find.text('2.0')), findsOneWidget);
     expect(find.byKey(const ValueKey('term_gwa_2025-2026 (2nd Sem)')), findsOneWidget);
     expect(find.text('GWA 2.0'), findsOneWidget);
+  });
+
+  testWidgets('Residency sits beside Grades and shows the record on screen', (tester) async {
+    await pump(tester);
+    await tapTab(tester, 'Residency');
+    await tester.pumpAndSettle();
+
+    // The mock gives no year for this term, so the heading leaves it out rather than guess.
+    expect(find.text('2nd Semester - SY 2025-2026'), findsWidgets);
+    expect(find.byKey(const ValueKey('residency_status')), findsOneWidget);
+    expect(find.byKey(const ValueKey('residency_print')), findsOneWidget);
   });
 
   testWidgets('Evaluation: the summary folds away and the checklist zooms', (tester) async {

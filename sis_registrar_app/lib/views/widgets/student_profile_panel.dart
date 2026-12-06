@@ -21,6 +21,7 @@ import 'student_curriculum_chip.dart';
 import 'student_details_tab.dart';
 import 'student_enrollments_tab.dart';
 import 'student_evaluation_tab.dart';
+import 'residency_record.dart';
 import 'student_grades_dialog.dart';
 import 'student_study_load_dialog.dart';
 import '../../utils/formatters.dart';
@@ -42,7 +43,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   // Releasing, and this tab is the other gate entirely -- whether this one student is cleared.
   // A student sees a term's grades only when both have happened, and two tabs called release
   // meaning different things is how that gets misread.
-  static const _tabs = ['Study load', 'Enrollments', 'Grades', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History'];
+  static const _tabs = ['Study load', 'Enrollments', 'Grades', 'Residency', 'Evaluation', 'Credits', 'Details', 'Clearance', 'History'];
 
   late final TabController _tabController = TabController(length: _tabs.length, vsync: this);
   int? _yearLevel;
@@ -310,6 +311,18 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
                   studentId: _studentId,
                   embedded: true,
                 )),
+                // The same record as the Residency page, so the two never disagree.
+                SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: ResidencyRecord(
+                    key: ValueKey('residency_${_student.userId}'),
+                    userId: _student.userId,
+                    studentName: _student.fullName,
+                    studentId: _studentId,
+                    lrn: _student.lrn,
+                    yearLevel: _yearLevel,
+                  ),
+                ),
                 _padded(StudentEvaluationTab(key: ValueKey('evaluation_${_student.userId}_${_student.programId}'), userId: _student.userId, studentName: _student.fullName)),
                 _padded(CreditedSubjectsDialog(
                   key: ValueKey('credits_${_student.userId}_${_student.programId}'),

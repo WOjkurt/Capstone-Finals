@@ -175,16 +175,16 @@ void main() {
         'Dashboard', 'Enrollment', 'Students', 'Pending loads',
         'Grades',
         'Grading System', 'Grade Sheets', 'Grade Sheets Final Report', 'Grade Releasing',
-        'Grade Certification', 'Grade Sheets Verification', 'Grade Modification',
+        'Grade Certification', 'Residency', 'Grade Sheets Verification', 'Grade Modification',
         // The Registrar reads what Accounting entered on the same screen Accounting uses,
         // so there is one record rather than a copy that drifts.
         'Reports', 'Student accounts', 'Setup',
       ]);
       expect(items.firstWhere((i) => i['title'] == 'Grades')['group'], isTrue);
-      expect(items.where((i) => i['child'] == true).length, 7);
+      expect(items.where((i) => i['child'] == true).length, 8);
 
-      // The group starts closed, so its seven headings are not on screen until it is opened.
-      // That is the point of a group: the sidebar is not seven items longer on every sign-in.
+      // The group starts closed, so its eight headings are not on screen until it is opened.
+      // That is the point of a group: the sidebar is not eight items longer on every sign-in.
       final children = items.where((i) => i['child'] == true).map((i) => i['title']).toSet();
       for (final t in titles.where((t) => !children.contains(t))) {
         expect(find.byKey(ValueKey('nav_$t')), findsOneWidget, reason: t);

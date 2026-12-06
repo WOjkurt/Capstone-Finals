@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../injection.dart';
-import '../../models/document_models.dart';
-import '../../repositories/document_repository.dart';
 import '../../models/grading_models.dart';
 import '../../models/record_models.dart';
 import '../../repositories/grading_repository.dart';
@@ -10,10 +8,10 @@ import '../../repositories/student_record_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/student_record_pdf.dart';
-import '../../utils/study_load_pdf.dart' show loadSchoolLogo, printPdf;
 import '../../utils/certificate_pdf.dart' show CertificateKind;
 import 'record_print_dialogs.dart';
 import 'record_table.dart';
+import 'residency_record.dart';
 import '../../utils/numbers.dart';
 import 'table_style.dart';
 
@@ -97,11 +95,17 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
       try {
         evaluation = await getIt<StudentRecordRepository>().evaluation(widget.userId);
       } catch (_) {}
+      // Regular or irregular, for the same sheet; left off it if this fails.
+      Standing? standing;
+      try {
+        standing = await getIt<StudentRecordRepository>().standing(widget.userId);
+      } catch (_) {}
       if (mounted) {
         setState(() {
           _grades = grades;
           _credits = credits;
-        _evaluation = evaluation;
+          _evaluation = evaluation;
+          _standing = standing;
         });
       }
     } catch (e) {
@@ -139,14 +143,13 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
     }
     setState(() => _printing = true);
     try {
-      final bytes = await buildResidencyPdf(
-        grades,
+      await printResidencyRecord(
+        userId: widget.userId,
+        studentName: widget.studentName,
+        grades: grades,
         credits: _credits,
-        student: _info,
-        logo: await loadSchoolLogo(),
+        info: _info,
       );
-      await printPdf(bytes, 'Residency_${widget.studentName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf');
-      await getIt<DocumentRepository>().recordPrinted(widget.userId, documentKind: DocumentKinds.residencySheet);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -162,6 +165,7 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
   /// and what has been earned. Null if it fails: the sheet drops the summary rather than
   /// printing a zero that reads like a fact.
   StudentEvaluation? _evaluation;
+  Standing? _standing;
 
   RecordStudentInfo get _info => RecordStudentInfo(
         name: widget.studentName,
@@ -170,6 +174,7 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
         yearLevel: widget.yearLevel,
         unitsRequired: _evaluation?.totalUnits,
         unitsEarned: _evaluation?.earnedUnits,
+        isRegular: _standing?.isRegular,
       );
 
   /// Residency record, grade sheet (one semester or subject) and Transcript of Records.
@@ -437,7 +442,8 @@ class _StudentGradesDialogState extends State<StudentGradesDialog> {
             child: Row(
               children: [
                 Expanded(
-                  child: Text(term.key,
+                  // The year they were in and the school year, as the residency record reads.
+                  child: Text(residencyTermTitle(term.value.firstWhere((g) => g.yearLevel != null, orElse: () => term.value.first)),
                       style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
