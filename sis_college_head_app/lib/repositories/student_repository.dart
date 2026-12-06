@@ -48,6 +48,22 @@ class StudentRepository {
         .toList();
   }
 
+  /// Every student in the college, in one call, for a list that is filtered on screen. The API
+  /// answers 20 rows unless asked for more; 2000 is its ceiling.
+  Future<List<UserSearchResultModel>> getAllStudents() async {
+    final headers = await _auth.getAuthHeaders();
+    final uri = Uri.parse('$baseUrl/api/students/search')
+        .replace(queryParameters: {'limit': '2000'});
+    final res = await _client.get(uri, headers: headers);
+    if (res.statusCode != 200) {
+      throw ApiException(
+          statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+    return (jsonDecode(res.body) as List)
+        .map((e) => UserSearchResultModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
   /// Students on irregular standing across the whole college, with their
   /// progress back to regular. Read-only here: only the Registrar may change
   /// a student's standing.

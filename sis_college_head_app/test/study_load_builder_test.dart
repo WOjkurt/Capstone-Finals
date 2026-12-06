@@ -230,6 +230,46 @@ void main() {
     });
   });
 
+  group('how a row looks', () {
+    Color fillOf(WidgetTester tester, String code) {
+      final box = tester.widget<Container>(find.byKey(ValueKey('builder_row_$code')));
+      return (box.decoration as BoxDecoration).color!;
+    }
+
+    testWidgets('a passed subject fills the whole row green, a back subject yellow, with no tag',
+        (tester) async {
+      api.items = [
+        _item(subjectCode: 'IT101', alreadyPassed: true),
+        _item(subjectCode: 'MATH102', category: 'back_subject'),
+        _item(subjectCode: 'IT211'),
+      ];
+      await pumpBuilder(tester);
+
+      expect(fillOf(tester, 'IT101'), const Color(0xFFDCFCE7));
+      expect(fillOf(tester, 'MATH102'), const Color(0xFFFEF9C3));
+      expect(fillOf(tester, 'IT211'), isNot(const Color(0xFFDCFCE7)));
+      // The legend names the colours once; the rows carry no "Already passed" tag.
+      expect(find.text('Already passed'), findsOneWidget);
+    });
+
+    testWidgets('units sit centred in a column of their own', (tester) async {
+      api.items = [
+        _item(subjectCode: 'IT211'),
+        _item(subjectCode: 'PE1', units: 1, category: 'back_subject'),
+      ];
+      await pumpBuilder(tester);
+
+      final units = tester.widget<Text>(find.byKey(const ValueKey('units_IT211')));
+      expect(units.data, '3 units');
+      expect(units.textAlign, TextAlign.center);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('units_PE1'))).data, '1 unit');
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('units_IT211'))).dx,
+        closeTo(tester.getCenter(find.byKey(const ValueKey('units_PE1'))).dx, 0.5),
+      );
+    });
+  });
+
   group('what a College Head is allowed to do', () {
     testWidgets('only Save as pending is offered, never Enroll now',
         (tester) async {

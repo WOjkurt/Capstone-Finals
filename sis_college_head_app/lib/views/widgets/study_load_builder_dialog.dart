@@ -7,6 +7,7 @@ import '../../repositories/class_repository.dart';
 import '../../repositories/setup_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/numbers.dart';
+import 'ui.dart';
 
 class StudyLoadBuilderDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -50,6 +51,11 @@ class StudyLoadBuilderDialog extends StatefulWidget {
 }
 
 class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
+  static const _passedFill = Color(0xFFDCFCE7);
+  static const _passedEdge = Color(0xFF86EFAC);
+  static const _backFill = Color(0xFFFEF9C3);
+  static const _backEdge = Color(0xFFFDE047);
+
   late String _selectedTermId;
   List<AcademicTermModel> _terms = [];
   bool _isLoadingTerms = false;
@@ -900,38 +906,14 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
             ],
           ),
         ),
-        // Term selector
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.border),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: _terms.any((t) => t.termId == _selectedTermId)
-                  ? _selectedTermId
-                  : null,
-              hint: Text(_selectedTermId.isNotEmpty
-                  ? widget.initialTermLabel
-                  : 'Select Term'),
-              items: _terms.map((t) {
-                return DropdownMenuItem<String>(
-                  value: t.termId,
-                  child: Text(
-                    t.label,
-                    style: const TextStyle(fontSize: 12),
-                  ),
-                );
-              }).toList(),
-              onChanged: (newTermId) {
-                if (newTermId != null && newTermId != _selectedTermId) {
-                  setState(() => _selectedTermId = newTermId);
-                  _fetchProposedBlock();
-                }
-              },
-            ),
-          ),
+        TermPicker(
+          key: const ValueKey('builder_term_picker'),
+          terms: _terms,
+          selectedTermId: _selectedTermId,
+          onChanged: (newTermId) {
+            setState(() => _selectedTermId = newTermId);
+            _fetchProposedBlock();
+          },
         ),
         const SizedBox(width: 8),
         IconButton(
@@ -959,6 +941,17 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
 
     return ListView(
       children: [
+        // The key to the row colours, which replaced the "Already passed" tag.
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.md),
+          child: Wrap(
+            spacing: Space.lg,
+            children: [
+              _legend(_passedFill, _passedEdge, 'Already passed'),
+              _legend(_backFill, _backEdge, 'Back subject'),
+            ],
+          ),
+        ),
         if (regularItems.isNotEmpty) ...[
           _buildSectionHeader(
             title: 'Regular',
@@ -973,7 +966,6 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
             title: 'Retake candidates',
             count: retakeItems.length,
             color: AppColors.accentAmber,
-            subtitle: 'Subjects previously failed and eligible for retake',
           ),
           ...retakeItems.map((it) => _buildRow(it)),
           const SizedBox(height: 16),
@@ -982,8 +974,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
           _buildSectionHeader(
             title: 'Back subjects',
             count: backSubjectItems.length,
-            color: const Color(0xFF6B7280),
-            subtitle: 'Earlier-year subjects never taken or withdrawn',
+            color: const Color(0xFFB45309),
           ),
           ...backSubjectItems.map((it) => _buildRow(it)),
           const SizedBox(height: 16),
@@ -991,6 +982,23 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
       ],
     );
   }
+
+  Widget _legend(Color fill, Color edge, String label) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 14,
+            height: 14,
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(4),
+              border: Border.all(color: edge),
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          Text(label, style: AppText.meta),
+        ],
+      );
 
   Widget _buildSectionHeader({
     required String title,
@@ -1056,17 +1064,23 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
         item.alreadyPassed ||
         item.alreadyEnrolledThisTerm;
 
+    // The whole row says what the subject is: green once passed, yellow for a back subject.
+    // A small tag on the row was easy to miss in a long list. Ticking it still shows in blue.
+    final (Color fill, Color edge) = item.alreadyPassed
+        ? (_passedFill, _passedEdge)
+        : item.isBackSubject
+            ? (_backFill, _backEdge)
+            : (Colors.white, AppColors.border);
     return Container(
       key: ValueKey('builder_row_${item.subjectCode}'),
-      margin: const EdgeInsets.symmetric(vertical: 3),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      margin: const EdgeInsets.symmetric(vertical: Space.xs),
+      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.md),
       decoration: BoxDecoration(
-        color: isChecked ? AppColors.primaryLight.withValues(alpha: 0.3) : Colors.white,
-        borderRadius: BorderRadius.circular(8),
+        color: isChecked ? AppColors.primaryLight : fill,
+        borderRadius: BorderRadius.circular(10),
         border: Border.all(
-          color: isChecked
-              ? AppColors.primary.withValues(alpha: 0.5)
-              : AppColors.border,
+          color: isChecked ? AppColors.primary.withValues(alpha: 0.6) : edge,
+          width: isChecked ? 1.5 : 1,
         ),
       ),
       child: Row(
@@ -1107,18 +1121,9 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Text(
-                      '${unitsText(item.units)} units',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 // Badges & Section selector row
                 Wrap(
                   spacing: 6,
@@ -1140,7 +1145,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         child: Text(
                           'Last grade: ${gradeText(item.lastGrade!)}${item.lastGradeTerm != null ? ' (${item.lastGradeTerm})' : ''}',
                           style: const TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w700,
                             color: Color(0xFFB45309),
                           ),
@@ -1169,7 +1174,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                                     ? item.prerequisiteMessages.first
                                     : 'Prerequisite unmet',
                                 style: const TextStyle(
-                                  fontSize: 10,
+                                  fontSize: 11,
                                   fontWeight: FontWeight.bold,
                                   color: Color(0xFFDC2626),
                                 ),
@@ -1191,7 +1196,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         child: const Text(
                           'Standing unmet',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: Color(0xFFDC2626),
                           ),
@@ -1210,7 +1215,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                           child: Text(
                             'Coreq: ${c.subjectCode}',
                             style: const TextStyle(
-                              fontSize: 10,
+                              fontSize: 11,
                               fontWeight: FontWeight.w600,
                               color: AppColors.primary,
                             ),
@@ -1229,27 +1234,9 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         child: const Text(
                           'Not offered this term',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ),
-                    // Already passed badge
-                    if (item.alreadyPassed)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: AppColors.accentGreenLight,
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: const Text(
-                          'Already passed',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.accentGreenDark,
                           ),
                         ),
                       ),
@@ -1265,7 +1252,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         child: const Text(
                           'Enrolled this term',
                           style: TextStyle(
-                            fontSize: 10,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold,
                             color: AppColors.primaryDark,
                           ),
@@ -1276,7 +1263,23 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
               ],
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: Space.md),
+          // Units in their own fixed column, centred on the row like the section beside them,
+          // so the figures line up down the list.
+          SizedBox(
+            width: 72,
+            child: Text(
+              '${unitsText(item.units)} ${item.units == 1 ? 'unit' : 'units'}',
+              key: ValueKey('units_${item.subjectCode}'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.md),
           // Section dropdown or single class name
           if (!item.isNoClassOffered) ...[
             if (item.options.length > 1)
@@ -1338,11 +1341,10 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
             OutlinedButton.icon(
               key: ValueKey('force_button_${item.subjectCode}'),
               icon: const Icon(Icons.bolt, size: 14, color: AppColors.accentAmber),
-              label: const Text('Force', style: TextStyle(fontSize: 11)),
+              label: const Text('Force'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: const Color(0xFFB45309),
                 side: const BorderSide(color: AppColors.accentAmber),
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               ),
               onPressed: () => _openForceSingleDialog(item),
             ),

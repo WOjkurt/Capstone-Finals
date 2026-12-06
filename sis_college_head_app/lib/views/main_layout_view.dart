@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/auth_bloc.dart';
+import '../blocs/faculty_bloc.dart';
 import '../theme/app_theme.dart';
-import 'faculty_view.dart';
+import 'assign_teachers_view.dart';
 import 'pending_loads_view.dart';
+import 'profile_view.dart';
 import 'students_view.dart';
-import 'widgets/password_reset.dart';
+import 'teaching_staff_view.dart';
 
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
@@ -17,7 +19,9 @@ class MainLayoutView extends StatefulWidget {
     return [
       {'title': 'Students', 'icon': Icons.school_outlined, 'activeIcon': Icons.school_rounded},
       {'title': 'Pending loads', 'icon': Icons.pending_actions_outlined, 'activeIcon': Icons.pending_actions_rounded},
-      {'title': 'Faculty', 'icon': Icons.groups_outlined, 'activeIcon': Icons.groups_rounded},
+      {'title': 'Teaching staff', 'icon': Icons.groups_outlined, 'activeIcon': Icons.groups_rounded},
+      {'title': 'Assign teachers', 'icon': Icons.assignment_ind_outlined, 'activeIcon': Icons.assignment_ind_rounded},
+      {'title': 'Profile', 'icon': Icons.person_outline_rounded, 'activeIcon': Icons.person_rounded, 'gapBefore': true},
     ];
   }
 
@@ -36,41 +40,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     });
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text(
-          "You'll need to sign in again to access the College Head portal.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: const Color(0xFF991B1B),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      context.read<AuthBloc>().add(LogoutRequested());
-    }
-  }
-
   static const double _compactBelow = 1280;
 
   /// Looked up by menu title rather than by position, so the nav list and the
@@ -81,8 +50,12 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         return const StudentsView();
       case 'Pending loads':
         return const PendingLoadsView();
-      case 'Faculty':
-        return const FacultyView();
+      case 'Teaching staff':
+        return const TeachingStaffView();
+      case 'Assign teachers':
+        return const AssignTeachersView();
+      case 'Profile':
+        return ProfileView(auth: widget.auth);
       default:
         return const SizedBox.shrink();
     }
@@ -100,11 +73,20 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         children: [
           _buildSidebar(navItems, currentIndex, compact: compact),
           Expanded(
-            child: IndexedStack(
-              index: currentIndex,
-              children: [
-                for (final item in navItems) _pageFor(item['title'] as String),
-              ],
+            // Said here, once: both faculty tabs are alive at the same time, and each saying
+            // "Teacher assigned" would show it twice.
+            child: BlocListener<FacultyBloc, FacultyState>(
+              listenWhen: (prev, curr) =>
+                  curr.successMessage != null && curr.successMessage != prev.successMessage,
+              listener: (context, state) => ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.successMessage!), backgroundColor: AppColors.success),
+              ),
+              child: IndexedStack(
+                index: currentIndex,
+                children: [
+                  for (final item in navItems) _pageFor(item['title'] as String),
+                ],
+              ),
             ),
           ),
         ],
@@ -132,20 +114,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     final initial = widget.auth.displayName.isNotEmpty
         ? widget.auth.displayName[0].toUpperCase()
         : 'C';
-    final signOut = IconButton(
-      key: const ValueKey('sign_out_button'),
-      tooltip: 'Sign out',
-      icon: const Icon(Icons.logout_rounded, size: 20),
-      color: AppColors.sidebarTextMuted,
-      onPressed: () => _confirmLogout(context),
-    );
-    final changePassword = IconButton(
-      key: const ValueKey('change_password_button'),
-      tooltip: 'Change password',
-      icon: const Icon(Icons.lock_reset_rounded, size: 20),
-      color: AppColors.sidebarTextMuted,
-      onPressed: () => confirmChangePassword(context, widget.auth.email),
-    );
     final avatar = CircleAvatar(
       radius: 17,
       backgroundColor: AppColors.sidebarBorder,
@@ -229,9 +197,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                             '${widget.auth.displayName} (${widget.auth.roleName})',
                         child: avatar,
                       ),
-                      const SizedBox(height: 6),
-                      changePassword,
-                      signOut,
                     ],
                   )
                 : Row(
@@ -262,8 +227,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                           ],
                         ),
                       ),
-                      changePassword,
-                      signOut,
                     ],
                   ),
           ),

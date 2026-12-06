@@ -18,6 +18,24 @@ class PendingLoadsTermSelected extends PendingLoadsEvent {
 
 class PendingLoadsRefreshed extends PendingLoadsEvent {}
 
+/// Narrows the list on screen; nothing is fetched again.
+class PendingLoadsFiltered extends PendingLoadsEvent {
+  final String? query;
+  final String? programCode;
+  final bool clearProgram;
+  final int? yearLevel;
+  final bool clearYear;
+  final bool? overloadedOnly;
+  PendingLoadsFiltered({
+    this.query,
+    this.programCode,
+    this.clearProgram = false,
+    this.yearLevel,
+    this.clearYear = false,
+    this.overloadedOnly,
+  });
+}
+
 // State
 
 class PendingLoadsState {
@@ -27,6 +45,10 @@ class PendingLoadsState {
   final bool isLoading;
   final List<PendingStudyLoadSummaryModel> pending;
   final String? errorMessage;
+  final String query;
+  final String? programCode;
+  final int? yearLevel;
+  final bool overloadedOnly;
 
   const PendingLoadsState({
     this.terms = const [],
@@ -35,7 +57,37 @@ class PendingLoadsState {
     this.isLoading = false,
     this.pending = const [],
     this.errorMessage,
+    this.query = '',
+    this.programCode,
+    this.yearLevel,
+    this.overloadedOnly = false,
   });
+
+  List<String> get programCodes => {
+        for (final p in pending)
+          if (p.programCode != null && p.programCode!.isNotEmpty) p.programCode!,
+      }.toList()
+        ..sort();
+
+  List<int> get yearLevels => {
+        for (final p in pending)
+          if (p.yearLevel != null) p.yearLevel!,
+      }.toList()
+        ..sort();
+
+  /// The pending loads under the search box and filters, by name.
+  List<PendingStudyLoadSummaryModel> get visible {
+    final needle = query.trim().toLowerCase();
+    return pending.where((p) {
+      if (programCode != null && p.programCode != programCode) return false;
+      if (yearLevel != null && p.yearLevel != yearLevel) return false;
+      if (overloadedOnly && !p.isOverloaded) return false;
+      if (needle.isEmpty) return true;
+      return p.fullName.toLowerCase().contains(needle) ||
+          (p.lrn ?? '').toLowerCase().contains(needle);
+    }).toList()
+      ..sort((a, b) => a.fullName.toLowerCase().compareTo(b.fullName.toLowerCase()));
+  }
 
   AcademicTermModel? get selectedTerm {
     for (final t in terms) {
@@ -59,6 +111,12 @@ class PendingLoadsState {
     List<PendingStudyLoadSummaryModel>? pending,
     String? errorMessage,
     bool clearError = false,
+    String? query,
+    String? programCode,
+    bool clearProgram = false,
+    int? yearLevel,
+    bool clearYear = false,
+    bool? overloadedOnly,
   }) {
     return PendingLoadsState(
       terms: terms ?? this.terms,
@@ -67,6 +125,10 @@ class PendingLoadsState {
       isLoading: isLoading ?? this.isLoading,
       pending: pending ?? this.pending,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
+      query: query ?? this.query,
+      programCode: clearProgram ? null : (programCode ?? this.programCode),
+      yearLevel: clearYear ? null : (yearLevel ?? this.yearLevel),
+      overloadedOnly: overloadedOnly ?? this.overloadedOnly,
     );
   }
 }
@@ -82,6 +144,14 @@ class PendingLoadsBloc extends Bloc<PendingLoadsEvent, PendingLoadsState> {
     on<PendingLoadsStarted>(_onStarted);
     on<PendingLoadsTermSelected>(_onTermSelected);
     on<PendingLoadsRefreshed>(_onRefreshed);
+    on<PendingLoadsFiltered>((e, emit) => emit(state.copyWith(
+          query: e.query,
+          programCode: e.programCode,
+          clearProgram: e.clearProgram,
+          yearLevel: e.yearLevel,
+          clearYear: e.clearYear,
+          overloadedOnly: e.overloadedOnly,
+        )));
   }
 
   Future<void> _onStarted(

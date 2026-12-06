@@ -96,31 +96,33 @@ void main() {
       addTearDown(() => tester.view.resetPhysicalSize());
     }
 
-    testWidgets('shows the Students, Pending loads and Faculty tabs', (tester) async {
+    testWidgets('shows one Students tab, separate staff and assignment tabs, then Profile',
+        (tester) async {
       setDesktopSize(tester);
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
 
       expect(MainLayoutView.buildNavItems().map((i) => i['title']),
-          ['Students', 'Pending loads', 'Faculty']);
-      expect(find.text('College Head'), findsWidgets);
-      expect(find.text('Pending loads'), findsWidgets);
-      // Still no registrar-only pages.
+          ['Students', 'Pending loads', 'Teaching staff', 'Assign teachers', 'Profile']);
+      expect(find.text('Irregular students'), findsNothing);
       expect(find.text('Setup'), findsNothing);
     });
 
-    testWidgets('the menu shows who is signed in, and only icons on a laptop-size screen', (tester) async {
+    testWidgets('the menu shows who is signed in, with no account buttons, and only icons on a '
+        'laptop-size screen', (tester) async {
       setDesktopSize(tester);
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('full_sidebar')), findsOneWidget);
       expect(find.text('Carla Head'), findsOneWidget);
-      expect(find.byKey(const ValueKey('change_password_button')), findsOneWidget);
+      // Password and sign-out live on the Profile page now.
+      expect(find.byKey(const ValueKey('change_password_button')), findsNothing);
+      expect(find.byKey(const ValueKey('sign_out_button')), findsNothing);
 
       tester.view.physicalSize = const Size(1200, 800);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('compact_sidebar')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('nav_Faculty')));
+      await tester.tap(find.byKey(const ValueKey('nav_Teaching staff')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('page_refresh_button')), findsOneWidget);
     });
@@ -129,25 +131,29 @@ void main() {
       expect(AuthenticatedState(email: 'a@x.com', role: 6, roleName: 'College Head', userId: 'u').displayName, 'a@x.com');
     });
 
-    testWidgets('switching to Faculty shows the faculty page', (tester) async {
-      setDesktopSize(tester);
-      await tester.pumpWidget(buildSubject());
-      await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Faculty').first);
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text('Assign teachers to minor subjects, and to majors as a backup, across all programs.'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('Log out confirmation mentions the College Head portal and dispatches LogoutRequested',
+    testWidgets('Assign teachers opens the class list, with no line of help under the title',
         (tester) async {
       setDesktopSize(tester);
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('nav_Assign teachers')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('class_search_field')), findsOneWidget);
+      expect(find.textContaining('Assign teachers to minor subjects'), findsNothing);
+    });
+
+    testWidgets('Profile shows the account, and signing out asks first then dispatches '
+        'LogoutRequested', (tester) async {
+      setDesktopSize(tester);
+      await tester.pumpWidget(buildSubject());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('nav_Profile')));
+      await tester.pumpAndSettle();
+      expect(find.text('test.collegehead@dbtc-cebu.edu.ph'), findsOneWidget);
+      expect(find.byKey(const ValueKey('change_password_button')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('sign_out_button')));
       await tester.pumpAndSettle();
@@ -156,7 +162,7 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.tap(find.text('Log out'));
+      await tester.tap(find.byKey(const ValueKey('confirm_sign_out')));
       await tester.pumpAndSettle();
       expect(authBloc.recordedEvents.whereType<LogoutRequested>(), hasLength(1));
     });

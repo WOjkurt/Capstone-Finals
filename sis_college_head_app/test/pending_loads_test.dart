@@ -19,12 +19,16 @@ Map<String, Object?> _pendingRow(
   int count = 2,
   double units = 6,
   bool overloaded = false,
+  String program = 'BSIT',
+  int year = 2,
+  String? lrn,
 }) =>
     {
       'userId': 'u-$name',
       'fullName': name,
-      'programCode': 'BSIT',
-      'yearLevel': 2,
+      'programCode': program,
+      'yearLevel': year,
+      'lrn': ?lrn,
       'pendingCount': count,
       'pendingUnits': units,
       'termUnits': overloaded ? 27 : 21,
@@ -180,6 +184,35 @@ void main() {
 
       expect(bloc.state.pending, isEmpty);
       expect(bloc.state.errorMessage, isNull);
+    });
+
+    test('search, program, year and over-the-limit narrow the list without refetching',
+        () async {
+      api.rows = [
+        _pendingRow('Dela Cruz, Ana', lrn: '123456789012'),
+        _pendingRow('Reyes, Mark', program: 'BSME', year: 3, overloaded: true),
+        _pendingRow('Santos, Ben', year: 1),
+      ];
+      bloc.add(PendingLoadsStarted());
+      await Future.delayed(const Duration(milliseconds: 20));
+      expect(bloc.state.programCodes, ['BSIT', 'BSME']);
+      expect(bloc.state.yearLevels, [1, 2, 3]);
+
+      Future<List<String>> after(PendingLoadsFiltered e) async {
+        bloc.add(e);
+        await Future.delayed(const Duration(milliseconds: 10));
+        return bloc.state.visible.map((p) => p.fullName).toList();
+      }
+
+      expect(await after(PendingLoadsFiltered(query: 'reyes')), ['Reyes, Mark']);
+      expect(await after(PendingLoadsFiltered(query: '1234567')), ['Dela Cruz, Ana']);
+      expect(await after(PendingLoadsFiltered(query: '')), hasLength(3));
+      expect(await after(PendingLoadsFiltered(programCode: 'BSME')), ['Reyes, Mark']);
+      expect(await after(PendingLoadsFiltered(clearProgram: true, yearLevel: 1)),
+          ['Santos, Ben']);
+      expect(await after(PendingLoadsFiltered(clearYear: true, overloadedOnly: true)),
+          ['Reyes, Mark']);
+      expect(api.requestedTermIds, ['t2']);
     });
   });
 }

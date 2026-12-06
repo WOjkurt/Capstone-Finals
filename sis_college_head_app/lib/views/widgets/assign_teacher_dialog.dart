@@ -399,14 +399,8 @@ class _AssignTeacherDialogState extends State<AssignTeacherDialog> {
                     onPressed: () => _handleRemove(context),
                     icon: const Icon(Icons.person_remove_rounded,
                         size: 15, color: Color(0xFFDC2626)),
-                    label: const Text(
-                      'Remove Assignment',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Color(0xFFDC2626),
-                      ),
-                    ),
+                    label: const Text('Remove assignment',
+                        style: TextStyle(color: Color(0xFFDC2626))),
                     style: OutlinedButton.styleFrom(
                       visualDensity: VisualDensity.compact,
                       side: const BorderSide(color: Color(0xFFFCA5A5)),

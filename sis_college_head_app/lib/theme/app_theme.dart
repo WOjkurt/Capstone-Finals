@@ -97,13 +97,58 @@ class AppTheme {
           color: Color(0xFF475569),
         ),
       ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primary,
-          foregroundColor: Colors.white,
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      // Every text field and dropdown: white, rounded, the same padding, so a filter bar is
+      // one height across all pages.
+      inputDecorationTheme: InputDecorationTheme(
+        isDense: true,
+        filled: true,
+        fillColor: Colors.white,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        labelStyle: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
+        floatingLabelStyle: const TextStyle(fontSize: 13, color: AppColors.primary),
+        hintStyle: const TextStyle(fontSize: 14, color: AppColors.textMuted),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.border),
         ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(8),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
+        ),
+      ),
+      // One button size and shape for all four kinds.
+      elevatedButtonTheme: ElevatedButtonThemeData(style: _button(filled: true)),
+      filledButtonTheme: FilledButtonThemeData(style: _button(filled: true)),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: _button().merge(OutlinedButton.styleFrom(
+          foregroundColor: AppColors.primary,
+          side: const BorderSide(color: Color(0xFFCBD5E1)),
+        )),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: _button().merge(TextButton.styleFrom(foregroundColor: AppColors.primary)),
       ),
     );
   }
+
+  static ButtonStyle _button({bool filled = false}) => ButtonStyle(
+        minimumSize: const WidgetStatePropertyAll(Size(0, 40)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16)),
+        shape: WidgetStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+        ),
+        textStyle: const WidgetStatePropertyAll(
+          TextStyle(fontFamily: fontFamily, fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+        backgroundColor: filled
+            ? WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.disabled)
+                ? const Color(0xFFCBD5E1)
+                : AppColors.primary)
+            : null,
+        foregroundColor: filled ? const WidgetStatePropertyAll(Colors.white) : null,
+      );
 }

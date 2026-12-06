@@ -102,6 +102,60 @@ Future<void> _registerRepos(http.Client client) async {
       StudentRepository(MockAuthService(), client));
 }
 
+Map<String, Object?> _studentRow(String id, String first, String last,
+        {String program = 'BSIT', int year = 2, String? lrn, String? studentId,
+        String standing = 'Studying'}) =>
+    {
+      'userID': id,
+      'firstname': first,
+      'lastname': last,
+      'email': '${first.toLowerCase()}@dbtc-cebu.edu.ph',
+      'programCode': program,
+      'yearLevel': year,
+      'lrn': lrn,
+      'studentID': studentId,
+      'standing': standing,
+    };
+
+/// A college of four: Ada (regular), Ana (irregular, ready), Ben (irregular, BSME) and Grace
+/// (graduated).
+MockClient _college({
+  void Function(Map<String, String> query)? onSearch,
+  void Function(Uri url)? onLoads,
+  bool irregularFails = false,
+  bool studentsFail = false,
+}) {
+  return MockClient((req) async {
+    switch (req.url.path) {
+      case '/api/AcademicTerms':
+        return http.Response(jsonEncode(_termsJson), 200);
+      case '/api/students/search':
+        onSearch?.call(req.url.queryParameters);
+        if (studentsFail) return http.Response('{"message":"down"}', 500);
+        return http.Response(
+            jsonEncode([
+              _studentRow('usr-1', 'Ada', 'Lovelace', lrn: '123456789012'),
+              _studentRow('u-ana', 'Ana', 'Cruz', year: 3, studentId: '23017834'),
+              _studentRow('u-ben', 'Ben', 'Santos', program: 'BSME', year: 1),
+              _studentRow('u-grad', 'Grace', 'Hopper', standing: 'Graduated'),
+            ]),
+            200);
+      case '/api/student-records/irregular':
+        if (irregularFails) return http.Response('{"message":"down"}', 500);
+        return http.Response(
+            jsonEncode([
+              _irregularJson('Ana Cruz', userId: 'u-ana', backUnits: 6, ready: true),
+              _irregularJson('Ben Santos', userId: 'u-ben', program: 'BSME'),
+            ]),
+            200);
+      case '/api/studyloads/student/usr-1':
+        onLoads?.call(req.url);
+        return http.Response(jsonEncode([_load('IT211', 'Enrolled')]), 200);
+    }
+    return http.Response('[]', 200);
+  });
+}
+
 void _setDesktopSize(WidgetTester tester) {
   tester.view.physicalSize = const Size(1440, 900);
   tester.view.devicePixelRatio = 1.0;
@@ -125,6 +179,20 @@ void main() {
       expect(results.single.fullName, 'Ada Lovelace');
       expect(results.single.lrn, '123456789012');
     });
+
+    test('getAllStudents asks for the whole college in one call', () async {
+      Uri? captured;
+      final client = MockClient((req) async {
+        captured = req.url;
+        return http.Response(jsonEncode([{..._studentJson, 'studentID': '23017834'}]), 200);
+      });
+
+      final all = await StudentRepository(MockAuthService(), client).getAllStudents();
+
+      expect(captured!.path, '/api/students/search');
+      expect(captured!.queryParameters, {'limit': '2000'});
+      expect(all.single.studentId, '23017834');
+    });
   });
 
   group('StudentsBloc', () {
@@ -133,309 +201,128 @@ void main() {
           AcademicSetupRepository(MockAuthService(), client),
         );
 
-    test('StudentsStarted loads terms newest first and selects the active term', () async {
-      final bloc = buildBloc(MockClient((req) async =>
-          http.Response(jsonEncode(_termsJson), 200)));
+    Future<StudentsBloc> started(http.Client client) async {
+      final bloc = buildBloc(client);
       addTearDown(bloc.close);
-
       bloc.add(StudentsStarted());
-      await bloc.stream.firstWhere((s) => !s.isLoadingTerms);
+      await bloc.stream.firstWhere((s) => !s.isLoading);
+      return bloc;
+    }
 
-      expect(bloc.state.terms.map((t) => t.termId),
-          ['term-next', 'term-active', 'term-old']);
+    test('loads the terms newest first, on the active one, and every student in one call',
+        () async {
+      final searches = <Map<String, String>>[];
+      final bloc = await started(_college(onSearch: searches.add));
+
+      expect(bloc.state.terms.map((t) => t.termId), ['term-next', 'term-active', 'term-old']);
       expect(bloc.state.selectedTermId, 'term-active');
+      expect(searches, [
+        {'limit': '2000'}
+      ]);
+      expect(bloc.state.students.length, 4);
     });
 
     test('refreshing keeps the chosen term while it still exists', () async {
-      final bloc = buildBloc(MockClient((req) async => http.Response(jsonEncode(_termsJson), 200)));
-      addTearDown(bloc.close);
-      bloc.add(StudentsStarted());
-      await bloc.stream.firstWhere((s) => !s.isLoadingTerms);
+      final bloc = await started(_college());
       bloc.add(StudentsTermSelected('term-old'));
       await bloc.stream.firstWhere((s) => s.selectedTermId == 'term-old');
 
       bloc.add(StudentsStarted());
-      await bloc.stream.firstWhere((s) => s.isLoadingTerms);
-      await bloc.stream.firstWhere((s) => !s.isLoadingTerms);
+      await bloc.stream.firstWhere((s) => !s.isLoading);
 
       expect(bloc.state.selectedTermId, 'term-old');
     });
 
-    test('StudentsStarted selects the newest term when none is active', () async {
-      final noActive = _termsJson
-          .map((t) => {...t, 'isActive': false})
-          .toList();
-      final bloc = buildBloc(MockClient((req) async =>
-          http.Response(jsonEncode(noActive), 200)));
-      addTearDown(bloc.close);
+    test('opens on students still studying, by surname', () async {
+      final bloc = await started(_college());
 
-      bloc.add(StudentsStarted());
-      await bloc.stream.firstWhere((s) => !s.isLoadingTerms);
-
-      expect(bloc.state.selectedTermId, 'term-next');
+      expect(bloc.state.standing, StudentStandings.studying);
+      expect(bloc.state.visible.map((s) => s.lastname), ['Cruz', 'Lovelace', 'Santos']);
     });
 
-    test('empty search does not call the API and clears results', () async {
-      var calls = 0;
-      final bloc = buildBloc(MockClient((req) async {
-        calls++;
-        return http.Response('[]', 200);
-      }));
-      addTearDown(bloc.close);
+    test('irregular students are part of the one list, with their progress', () async {
+      final bloc = await started(_college());
 
-      bloc.add(StudentsSearchRequested('   '));
-      await Future<void>.delayed(Duration.zero);
-
-      expect(calls, 0);
-      expect(bloc.state.hasSearched, isFalse);
-      expect(bloc.state.results, isEmpty);
+      expect(bloc.state.irregularFor('u-ana')!.readyToBeRegular, isTrue);
+      expect(bloc.state.irregularFor('u-ben')!.progressLabel, '3/6 units');
+      expect(bloc.state.irregularFor('usr-1'), isNull);
     });
 
-    test('search failure shows a message and no results', () async {
-      final bloc = buildBloc(MockClient((req) async =>
-          http.Response(jsonEncode({'message': 'Access denied.'}), 403)));
-      addTearDown(bloc.close);
+    test('the type filter picks regular, irregular, or ready to be regular', () async {
+      final bloc = await started(_college());
 
-      bloc.add(StudentsSearchRequested('Ada'));
-      await bloc.stream.firstWhere((s) => s.hasSearched);
+      Future<List<String>> pick(StudentType t) async {
+        bloc.add(StudentsTypeSelected(t));
+        await bloc.stream.firstWhere((s) => s.type == t);
+        return bloc.state.visible.map((s) => s.userId).toList();
+      }
 
-      expect(bloc.state.results, isEmpty);
-      expect(bloc.state.errorMessage, isNotNull);
-    });
-  });
-
-  group('StudentsBloc student-type filter', () {
-    StudentsBloc buildBloc(http.Client client) => StudentsBloc(
-          StudentRepository(MockAuthService(), client),
-          AcademicSetupRepository(MockAuthService(), client),
-        );
-
-    MockClient api(
-      List<Map<String, Object?>> irregular, {
-      List<Map<String, dynamic>> searchResults = const [],
-      bool irregularFails = false,
-    }) =>
-        MockClient((req) async {
-          switch (req.url.path) {
-            case '/api/AcademicTerms':
-              return http.Response(jsonEncode(_termsJson), 200);
-            case '/api/student-records/irregular':
-              return irregularFails
-                  ? http.Response(
-                      jsonEncode({'message': 'Server exploded'}), 500)
-                  : http.Response(jsonEncode(irregular), 200);
-            case '/api/students/search':
-              return http.Response(jsonEncode(searchResults), 200);
-          }
-          return http.Response('[]', 200);
-        });
-
-    Future<StudentsBloc> started(MockClient client) async {
-      final bloc = buildBloc(client);
-      bloc.add(StudentsStarted());
-      await bloc.stream
-          .firstWhere((s) => !s.isLoadingTerms && !s.isLoadingIrregular);
-      return bloc;
-    }
-
-    test('the irregular list loads with the terms, sorted by name', () async {
-      final bloc = await started(api([
-        _irregularJson('Santos, Ben', userId: 'u-ben'),
-        _irregularJson('Cruz, Ana', userId: 'u-ana'),
-      ]));
-      addTearDown(bloc.close);
-
-      expect(bloc.state.irregular.map((s) => s.studentName),
-          ['Cruz, Ana', 'Santos, Ben']);
-      expect(bloc.state.type, StudentType.all);
-      expect(bloc.state.standing, isNull);
-      expect(bloc.state.selectedTermId, 'term-active');
+      expect(await pick(StudentType.regular), ['usr-1']);
+      expect(await pick(StudentType.irregular), ['u-ana', 'u-ben']);
+      expect(await pick(StudentType.ready), ['u-ana']);
     });
 
-    test('splits those ready to be regular from those still short', () async {
-      final bloc = await started(api([
-        _irregularJson('Cruz, Ana', userId: 'u-ana', backUnits: 6, ready: true),
-        _irregularJson('Santos, Ben', userId: 'u-ben'),
-        _irregularJson('Lim, Grace', userId: 'u-grace', backUnits: 0),
-      ]));
-      addTearDown(bloc.close);
-
-      expect(bloc.state.ready.map((s) => s.studentName), ['Cruz, Ana']);
-      expect(bloc.state.stillShort.map((s) => s.studentName),
-          ['Lim, Grace', 'Santos, Ben']);
-    });
-
-    test('offers the programs present and filters the irregular list by one',
-        () async {
-      final bloc = await started(api([
-        _irregularJson('Cruz, Ana', userId: 'u-ana'),
-        _irregularJson('Santos, Ben', userId: 'u-ben', program: 'BSME'),
-        _irregularJson('Lim, Grace', userId: 'u-grace'),
-      ]));
-      addTearDown(bloc.close);
-
-      expect(bloc.state.programCodes, ['BSIT', 'BSME']);
-      expect(bloc.state.visibleIrregular, hasLength(3));
+    test('program, year and standing narrow on screen, with no further API call', () async {
+      final searches = <Map<String, String>>[];
+      final bloc = await started(_college(onSearch: searches.add));
 
       bloc.add(StudentsProgramFiltered('BSME'));
-      await bloc.stream.firstWhere((s) => s.irregularProgramCode == 'BSME');
-      expect(bloc.state.visibleIrregular.map((s) => s.studentName),
-          ['Santos, Ben']);
+      await bloc.stream.firstWhere((s) => s.programCode == 'BSME');
+      expect(bloc.state.visible.map((s) => s.userId), ['u-ben']);
 
       bloc.add(StudentsProgramFiltered(null));
-      await bloc.stream.firstWhere((s) => s.irregularProgramCode == null);
-      expect(bloc.state.visibleIrregular, hasLength(3));
-    });
+      bloc.add(StudentsYearFiltered(3));
+      await bloc.stream.firstWhere((s) => s.yearLevel == 3 && s.programCode == null);
+      expect(bloc.state.visible.map((s) => s.userId), ['u-ana']);
 
-    test('typing narrows the irregular list by name or LRN, no API call',
-        () async {
-      var searches = 0;
-      final client = MockClient((req) async {
-        switch (req.url.path) {
-          case '/api/AcademicTerms':
-            return http.Response(jsonEncode(_termsJson), 200);
-          case '/api/student-records/irregular':
-            return http.Response(
-                jsonEncode([
-                  _irregularJson('Cruz, Ana',
-                      userId: 'u-ana', lrn: '123456789012'),
-                  _irregularJson('Santos, Ben', userId: 'u-ben'),
-                ]),
-                200);
-          case '/api/students/search':
-            searches++;
-            return http.Response('[]', 200);
-        }
-        return http.Response('[]', 200);
-      });
-      final bloc = buildBloc(client);
-      addTearDown(bloc.close);
-      bloc.add(StudentsStarted());
-      await bloc.stream
-          .firstWhere((s) => !s.isLoadingTerms && !s.isLoadingIrregular);
+      bloc.add(StudentsYearFiltered(null));
+      bloc.add(StudentsStandingSelected(StudentStandings.graduated));
+      await bloc.stream.firstWhere((s) => s.standing == StudentStandings.graduated);
+      expect(bloc.state.visible.map((s) => s.userId), ['u-grad']);
 
-      bloc.add(StudentsQueryChanged('ana'));
-      await bloc.stream.firstWhere((s) => s.query == 'ana');
-      expect(bloc.state.visibleIrregular.map((s) => s.studentName),
-          ['Cruz, Ana']);
-
-      bloc.add(StudentsQueryChanged('123456789012'));
-      await bloc.stream.firstWhere((s) => s.query == '123456789012');
-      expect(bloc.state.visibleIrregular.map((s) => s.studentName),
-          ['Cruz, Ana']);
-      expect(searches, 0);
-    });
-
-    test('Regular only holds back search results that are irregular', () async {
-      final client = api(
-        [_irregularJson('Lovelace, Ada', userId: 'usr-1')],
-        searchResults: [
-          _studentJson,
-          {..._studentJson, 'userID': 'usr-2', 'firstname': 'Grace'},
-        ],
-      );
-      final bloc = await started(client);
-      addTearDown(bloc.close);
-
-      bloc.add(StudentsSearchRequested('a'));
-      await bloc.stream.firstWhere((s) => s.hasSearched);
-
-      // Every match is shown until the filter asks otherwise.
-      expect(bloc.state.visibleResults, hasLength(2));
-      expect(bloc.state.isIrregular(bloc.state.results.first), isTrue);
-
-      bloc.add(StudentsTypeSelected(StudentType.regular));
-      await bloc.stream.firstWhere((s) => s.type == StudentType.regular);
-      expect(bloc.state.visibleResults.map((r) => r.userId), ['usr-2']);
-
-      bloc.add(StudentsTypeSelected(StudentType.irregular));
-      await bloc.stream.firstWhere((s) => s.type == StudentType.irregular);
-      expect(bloc.state.visibleIrregular, hasLength(1));
-    });
-
-    test('a standing sends the API filter and runs the search again', () async {
-      final asked = <String?>[];
-      final client = MockClient((req) async {
-        switch (req.url.path) {
-          case '/api/AcademicTerms':
-            return http.Response(jsonEncode(_termsJson), 200);
-          case '/api/students/search':
-            asked.add(req.url.queryParameters['standing']);
-            return http.Response(
-                jsonEncode([
-                  {..._studentJson, 'standing': 'Graduated'},
-                ]),
-                200);
-        }
-        return http.Response('[]', 200);
-      });
-      final bloc = await started(client);
-      addTearDown(bloc.close);
-
-      bloc.add(StudentsSearchRequested('Ada'));
-      await bloc.stream.firstWhere((s) => s.hasSearched);
-      expect(asked, [null]);
-
-      bloc.add(StudentsStandingSelected('Graduated'));
-      await bloc.stream.firstWhere((s) => s.standing == 'Graduated');
-      await bloc.stream.firstWhere((s) => !s.isSearching);
-
-      expect(asked, [null, 'Graduated']);
-      expect(bloc.state.results.single.standing, 'Graduated');
-
-      // Back to every standing, which drops the parameter rather than
-      // sending an empty one.
       bloc.add(StudentsStandingSelected(null));
       await bloc.stream.firstWhere((s) => s.standing == null);
-      await bloc.stream.firstWhere((s) => !s.isSearching);
-      expect(asked, [null, 'Graduated', null]);
+      expect(bloc.state.visible.length, 4);
+      expect(searches.length, 1);
     });
 
-    test('choosing a standing before any search does not call the API',
-        () async {
-      var searches = 0;
-      final client = MockClient((req) async {
-        if (req.url.path == '/api/students/search') searches++;
-        if (req.url.path == '/api/AcademicTerms') {
-          return http.Response(jsonEncode(_termsJson), 200);
-        }
-        return http.Response('[]', 200);
-      });
-      final bloc = await started(client);
-      addTearDown(bloc.close);
+    test('the search matches name, student number, LRN or email', () async {
+      final bloc = await started(_college());
 
-      bloc.add(StudentsStandingSelected('Left'));
-      await bloc.stream.firstWhere((s) => s.standing == 'Left');
+      Future<List<String>> search(String q) async {
+        bloc.add(StudentsQueryChanged(q));
+        await bloc.stream.firstWhere((s) => s.query == q);
+        return bloc.state.visible.map((s) => s.userId).toList();
+      }
 
-      expect(searches, 0);
-      expect(bloc.state.hasSearched, isFalse);
+      expect(await search('love'), ['usr-1']);
+      expect(await search('23017834'), ['u-ana']);
+      expect(await search('1234567890'), ['usr-1']);
+      expect(await search('ben@'), ['u-ben']);
+      expect(await search('nobody'), isEmpty);
     });
 
-    test('a search result defaults to Studying when the API omits it', () {
-      expect(UserSearchResultModel.fromJson(_studentJson).standing, 'Studying');
-      expect(
-          UserSearchResultModel.fromJson({..._studentJson, 'standing': 'Left'})
-              .standing,
-          'Left');
+    test('offers the programs and years present', () async {
+      final bloc = await started(_college());
+
+      expect(bloc.state.programCodes, ['BSIT', 'BSME']);
+      expect(bloc.state.yearLevels, [1, 2, 3]);
     });
 
-    test('a failed irregular load keeps the terms and the search working',
-        () async {
-      final bloc = await started(api([], irregularFails: true));
-      addTearDown(bloc.close);
+    test('a failed irregular load still lists everyone, and says no one is marked', () async {
+      final bloc = await started(_college(irregularFails: true));
 
+      expect(bloc.state.students.length, 4);
+      expect(bloc.state.irregular, isEmpty);
       expect(bloc.state.irregularError, isNotNull);
-      expect(bloc.state.irregular, isEmpty);
-      expect(bloc.state.errorMessage, isNull);
-      expect(bloc.state.selectedTermId, 'term-active');
     });
 
-    test('no irregular students is not an error', () async {
-      final bloc = await started(api([]));
-      addTearDown(bloc.close);
+    test('a failed student load is reported', () async {
+      final bloc = await started(_college(studentsFail: true));
 
-      expect(bloc.state.irregular, isEmpty);
-      expect(bloc.state.irregularError, isNull);
+      expect(bloc.state.students, isEmpty);
+      expect(bloc.state.errorMessage, isNotNull);
+      expect(bloc.state.terms, isNotEmpty);
     });
   });
 
@@ -484,159 +371,89 @@ void main() {
   });
 
   group('StudentsView', () {
-    testWidgets('searching shows results and Open shows the student load for the selected term',
-        (tester) async {
+    Future<void> pumpView(WidgetTester tester, http.Client client) async {
       _setDesktopSize(tester);
-      String? loadsTermId;
-      final client = MockClient((req) async {
-        switch (req.url.path) {
-          case '/api/AcademicTerms':
-            return http.Response(jsonEncode(_termsJson), 200);
-          case '/api/students/search':
-            return http.Response(jsonEncode([_studentJson]), 200);
-          case '/api/studyloads/student/usr-1':
-            loadsTermId = req.url.queryParameters['termId'];
-            return http.Response(jsonEncode([_load('IT211', 'Enrolled')]), 200);
-        }
-        return http.Response('[]', 200);
-      });
       await _registerRepos(client);
       final bloc = StudentsBloc(getIt<StudentRepository>(), getIt<AcademicSetupRepository>());
       addTearDown(bloc.close);
-
       await tester.pumpWidget(MaterialApp(
         home: Scaffold(
-          body: BlocProvider<StudentsBloc>.value(
-            value: bloc,
-            child: const StudentsView(),
-          ),
+          body: BlocProvider<StudentsBloc>.value(value: bloc, child: const StudentsView()),
         ),
       ));
       await tester.pumpAndSettle();
+    }
 
-      expect(find.text('Type an LRN or name and press Search.'), findsOneWidget);
+    testWidgets('lists every student at once, irregular ones marked with their progress',
+        (tester) async {
+      await pumpView(tester, _college());
 
-      await tester.enterText(
-          find.byKey(const ValueKey('student_search_field')), '123456789012');
-      await tester.tap(find.byKey(const ValueKey('student_search_button')));
+      expect(find.text('3 students'), findsOneWidget);
+      expect(find.text('Ada Lovelace'), findsOneWidget);
+      expect(find.text('Ready to be regular'), findsWidgets);
+      expect(find.text('Irregular · 3/6 units'), findsOneWidget);
+      // One list: no separate search button and no second roster.
+      expect(find.text('Search'), findsNothing);
+    });
+
+    testWidgets('typing narrows the list as you go', (tester) async {
+      await pumpView(tester, _college());
+
+      await tester.enterText(find.byKey(const ValueKey('student_search_field')), 'santos');
       await tester.pumpAndSettle();
 
-      expect(find.text('Ada Lovelace'), findsOneWidget);
+      expect(find.text('1 student'), findsOneWidget);
+      expect(find.text('Ben Santos'), findsOneWidget);
+      expect(find.text('Ada Lovelace'), findsNothing);
+    });
 
-      await tester.tap(find.text('Open'));
+    testWidgets('the type filter shows only irregular students', (tester) async {
+      await pumpView(tester, _college());
+
+      await tester.tap(find.byKey(const ValueKey('student_type_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Irregular').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('2 students'), findsOneWidget);
+      expect(find.text('Ada Lovelace'), findsNothing);
+    });
+
+    testWidgets('a graduate is badged once the standing filter lets them in', (tester) async {
+      await pumpView(tester, _college());
+      expect(find.text('Grace Hopper'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('standing_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Any standing').last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Grace Hopper'), findsOneWidget);
+      expect(find.text('Graduated'), findsOneWidget);
+    });
+
+    testWidgets('Open shows the student load for the chosen term', (tester) async {
+      String? loadsTermId;
+      await pumpView(
+        tester,
+        _college(onLoads: (url) => loadsTermId = url.queryParameters['termId']),
+      );
+
+      await tester.tap(find.descendant(
+        of: find.byKey(const ValueKey('student_row_usr-1')),
+        matching: find.text('Open'),
+      ));
       await tester.pumpAndSettle();
 
       expect(loadsTermId, 'term-active');
       expect(find.text('IT211 - IT211 title'), findsOneWidget);
     });
 
-    testWidgets('a graduate is badged and the standing filter reaches the API',
-        (tester) async {
-      _setDesktopSize(tester);
-      final asked = <String?>[];
-      final client = MockClient((req) async {
-        switch (req.url.path) {
-          case '/api/AcademicTerms':
-            return http.Response(jsonEncode(_termsJson), 200);
-          case '/api/students/search':
-            asked.add(req.url.queryParameters['standing']);
-            return http.Response(
-                jsonEncode([
-                  {..._studentJson, 'standing': 'Graduated'},
-                ]),
-                200);
-        }
-        return http.Response('[]', 200);
-      });
-      await _registerRepos(client);
-      final bloc = StudentsBloc(
-          getIt<StudentRepository>(), getIt<AcademicSetupRepository>());
-      addTearDown(bloc.close);
+    testWidgets('the term picker says which term it is on', (tester) async {
+      await pumpView(tester, _college());
 
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: BlocProvider<StudentsBloc>.value(
-              value: bloc, child: const StudentsView()),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      await tester.enterText(
-          find.byKey(const ValueKey('student_search_field')), 'Ada');
-      await tester.tap(find.byKey(const ValueKey('student_search_button')));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Graduated'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('standing_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Left').last);
-      await tester.pumpAndSettle();
-
-      expect(asked, [null, 'Left']);
-    });
-
-    testWidgets('Irregular only shows the roster with its progress, and Open builds a load',
-        (tester) async {
-      _setDesktopSize(tester);
-      String? loadsUserId;
-      final client = MockClient((req) async {
-        switch (req.url.path) {
-          case '/api/AcademicTerms':
-            return http.Response(jsonEncode(_termsJson), 200);
-          case '/api/student-records/irregular':
-            return http.Response(
-                jsonEncode([
-                  _irregularJson('Cruz, Ana',
-                      userId: 'u-ana', backUnits: 6, ready: true),
-                  _irregularJson('Santos, Ben', userId: 'u-ben'),
-                ]),
-                200);
-          case '/api/studyloads/student/u-ana':
-            loadsUserId = 'u-ana';
-            return http.Response(jsonEncode([_load('IT211', 'Pending')]), 200);
-        }
-        return http.Response('[]', 200);
-      });
-      await _registerRepos(client);
-      final bloc = StudentsBloc(
-          getIt<StudentRepository>(), getIt<AcademicSetupRepository>());
-      addTearDown(bloc.close);
-
-      await tester.pumpWidget(MaterialApp(
-        home: Scaffold(
-          body: BlocProvider<StudentsBloc>.value(
-            value: bloc,
-            child: const StudentsView(),
-          ),
-        ),
-      ));
-      await tester.pumpAndSettle();
-
-      // The search half is what opens; the irregular list is one filter away.
-      expect(find.text('Type an LRN or name and press Search.'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey('student_type_dropdown')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Irregular only').last);
-      await tester.pumpAndSettle();
-
-      expect(find.text('Ready to be regular (1)'), findsOneWidget);
-      expect(find.text('Still earning back units (1)'), findsOneWidget);
-      expect(find.text('6/6 units'), findsOneWidget);
-      expect(find.byKey(const ValueKey('program_filter')), findsOneWidget);
-      expect(find.byKey(const ValueKey('student_search_button')), findsNothing);
-
-      await tester.enterText(
-          find.byKey(const ValueKey('student_search_field')), 'ana');
-      await tester.pumpAndSettle();
-      expect(find.text('Santos, Ben'), findsNothing);
-
-      await tester.tap(find.byKey(const ValueKey('irregular_row_u-ana')));
-      await tester.pumpAndSettle();
-
-      expect(loadsUserId, 'u-ana');
-      expect(find.text('IT211 - IT211 title'), findsOneWidget);
+      expect(find.byKey(const ValueKey('term_picker')), findsOneWidget);
+      expect(find.textContaining('2026-2027'), findsWidgets);
     });
   });
 

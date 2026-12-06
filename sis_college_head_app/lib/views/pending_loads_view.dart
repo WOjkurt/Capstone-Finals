@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/pending_loads_bloc.dart';
 import '../models/class_models.dart';
+import '../models/grading_models.dart';
 import '../theme/app_theme.dart';
 import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
+import 'widgets/student_load_dialog.dart';
+import 'widgets/ui.dart';
 
-/// What this College Head has sent to the Registrar and is still waiting on.
-/// Read-only: only the Registrar can finalize or reject a pending load.
+/// What this College Head has sent to the Registrar and is still waiting on. Only the
+/// Registrar can finalize or reject a pending load; opening a row shows the load itself.
 class PendingLoadsView extends StatefulWidget {
   const PendingLoadsView({super.key});
 
@@ -16,6 +19,8 @@ class PendingLoadsView extends StatefulWidget {
 }
 
 class _PendingLoadsViewState extends State<PendingLoadsView> {
+  final _searchCtrl = TextEditingController();
+
   @override
   void initState() {
     super.initState();
@@ -23,148 +28,150 @@ class _PendingLoadsViewState extends State<PendingLoadsView> {
   }
 
   @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  void _open(PendingLoadsState state, PendingStudyLoadSummaryModel p) {
+    final term = state.selectedTerm;
+    if (term == null) return;
+    final parts = p.fullName.trim().split(RegExp(r'\s+'));
+    StudentLoadDialog.show(
+      context,
+      student: UserSearchResultModel(
+        userId: p.userId,
+        firstname: parts.isEmpty ? '' : parts.first,
+        lastname: parts.length > 1 ? parts.sublist(1).join(' ') : '',
+        email: '',
+        programCode: p.programCode,
+        yearLevel: p.yearLevel,
+        role: 5,
+        lrn: p.lrn,
+      ),
+      termId: term.termId,
+      termLabel: term.label,
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
     return BlocBuilder<PendingLoadsBloc, PendingLoadsState>(
       builder: (context, state) {
+        final bloc = context.read<PendingLoadsBloc>();
+        final visible = state.visible;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             PageHeader(
               title: 'Pending loads',
-              subtitle:
-                  'Study loads you saved that the Registrar has not finalized yet.',
-              onRefresh: () =>
-                  context.read<PendingLoadsBloc>().add(PendingLoadsRefreshed()),
+              onRefresh: () => bloc.add(PendingLoadsRefreshed()),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(32, 20, 32, 16),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  SizedBox(width: 300, child: _buildTermDropdown(state)),
-                  if (!state.isLoading && state.pending.isNotEmpty)
-                    _summary(state),
-                ],
+            FilterBar(children: [
+              TermPicker(
+                terms: state.terms,
+                selectedTermId: state.selectedTermId,
+                onChanged: (id) => bloc.add(PendingLoadsTermSelected(id)),
               ),
-            ),
-            Expanded(child: _buildBody(state)),
+              SearchBox(
+                key: const ValueKey('pending_search_field'),
+                controller: _searchCtrl,
+                hint: 'Name or LRN',
+                onChanged: (v) => bloc.add(PendingLoadsFiltered(query: v)),
+              ),
+              FilterDropdown<String?>(
+                key: const ValueKey('pending_program_filter'),
+                label: 'Program',
+                width: 160,
+                value: state.programCode,
+                options: [
+                  (null, 'All programs'),
+                  for (final c in state.programCodes) (c, c),
+                ],
+                onChanged: (v) => bloc.add(
+                    PendingLoadsFiltered(programCode: v, clearProgram: v == null)),
+              ),
+              FilterDropdown<int?>(
+                key: const ValueKey('pending_year_filter'),
+                label: 'Year',
+                width: 130,
+                value: state.yearLevel,
+                options: [
+                  (null, 'All years'),
+                  for (final y in state.yearLevels) (y, 'Year $y'),
+                ],
+                onChanged: (v) =>
+                    bloc.add(PendingLoadsFiltered(yearLevel: v, clearYear: v == null)),
+              ),
+              FilterDropdown<bool>(
+                key: const ValueKey('pending_units_filter'),
+                label: 'Units',
+                width: 170,
+                value: state.overloadedOnly,
+                options: const [
+                  (false, 'Any load'),
+                  (true, 'Over the limit'),
+                ],
+                onChanged: (v) => bloc.add(PendingLoadsFiltered(overloadedOnly: v)),
+              ),
+              if (!state.isLoading && state.pending.isNotEmpty) CountLabel(_summary(state)),
+            ]),
+            Expanded(child: _buildBody(state, visible)),
           ],
         );
       },
     );
   }
 
-  Widget _buildTermDropdown(PendingLoadsState state) {
-    if (state.isLoadingTerms) {
-      return const LinearProgressIndicator();
-    }
-    return DropdownButtonFormField<String>(
-      key: const ValueKey('term_dropdown'),
-      initialValue: state.selectedTermId,
-      isExpanded: true,
-      decoration: const InputDecoration(
-        labelText: 'Term',
-        isDense: true,
-        border: OutlineInputBorder(),
-      ),
-      items: state.terms
-          .map((t) => DropdownMenuItem(
-                value: t.termId,
-                child: Text(t.isActive ? '${t.label} (active)' : t.label,
-                    overflow: TextOverflow.ellipsis),
-              ))
-          .toList(),
-      onChanged: (v) {
-        if (v != null) {
-          context.read<PendingLoadsBloc>().add(PendingLoadsTermSelected(v));
-        }
-      },
-    );
-  }
+  String _summary(PendingLoadsState state) => [
+        '${state.studentCount} student${state.studentCount == 1 ? '' : 's'}',
+        '${state.subjectCount} subject${state.subjectCount == 1 ? '' : 's'}',
+        if (state.overloadedCount > 0) '${state.overloadedCount} over the limit',
+      ].join(' · ');
 
-  Widget _summary(PendingLoadsState state) {
-    final parts = [
-      '${state.studentCount} student${state.studentCount == 1 ? '' : 's'}',
-      '${state.subjectCount} subject${state.subjectCount == 1 ? '' : 's'}',
-      if (state.overloadedCount > 0) '${state.overloadedCount} over the limit',
-    ];
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Text(
-        parts.join(' · '),
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-          color: AppColors.textPrimary,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildBody(PendingLoadsState state) {
-    if (state.isLoading) {
+  Widget _buildBody(PendingLoadsState state, List<PendingStudyLoadSummaryModel> visible) {
+    if (state.isLoading || state.isLoadingTerms) {
       return const Center(child: CircularProgressIndicator());
     }
-
     if (state.errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            state.errorMessage!,
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 13, color: AppColors.error),
-          ),
-        ),
+      return EmptyState(
+        icon: Icons.error_outline_rounded,
+        message: state.errorMessage!,
+        color: AppColors.error,
       );
     }
-
     if (state.selectedTermId == null) {
-      return const Center(
-        child: Text(
-          'Pick a term to see what is waiting with the Registrar.',
-          style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-        ),
+      return const EmptyState(
+        icon: Icons.calendar_month_rounded,
+        message: 'Pick a term to see what is waiting with the Registrar.',
       );
     }
-
     if (state.pending.isEmpty) {
-      return const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: Text(
-            'Nothing is waiting for the Registrar this term.',
-            key: ValueKey('pending_empty'),
-            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-          ),
-        ),
+      return const EmptyState(
+        key: ValueKey('pending_empty'),
+        icon: Icons.inbox_rounded,
+        message: 'Nothing is waiting for the Registrar this term.',
       );
     }
-
+    if (visible.isEmpty) {
+      return const EmptyState(
+        icon: Icons.filter_alt_off_rounded,
+        message: 'No pending loads match these filters.',
+      );
+    }
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(32, 0, 32, 24),
-      itemCount: state.pending.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
-      itemBuilder: (_, i) => _row(state.pending[i]),
+      padding: const EdgeInsets.fromLTRB(Space.page, 0, Space.page, Space.xl),
+      itemCount: visible.length,
+      separatorBuilder: (_, _) => const SizedBox(height: Space.sm),
+      itemBuilder: (_, i) => _row(state, visible[i]),
     );
   }
 
-  Widget _row(PendingStudyLoadSummaryModel p) {
-    return Container(
+  Widget _row(PendingLoadsState state, PendingStudyLoadSummaryModel p) {
+    void open() => _open(state, p);
+    return AppCard(
       key: ValueKey('pending_row_${p.userId}'),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: AppColors.border),
-      ),
+      onTap: open,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -174,81 +181,49 @@ class _PendingLoadsViewState extends State<PendingLoadsView> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(p.fullName, style: AppText.rowTitle),
+                    const SizedBox(height: Space.xs),
                     Text(
-                      p.fullName,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      [
-                        if (p.programCode != null && p.programCode!.isNotEmpty)
-                          p.programCode!,
+                      detailsLine([
+                        p.programCode,
                         if (p.yearLevel != null) 'Year ${p.yearLevel}',
                         if (p.lrn != null && p.lrn!.isNotEmpty) 'LRN ${p.lrn}',
-                      ].join(' · '),
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
+                      ]),
+                      style: AppText.meta,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: Space.md),
               Text(
                 '${p.pendingCount} subject${p.pendingCount == 1 ? '' : 's'} · ${p.pendingUnitsLabel} units',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
+                style: AppText.metaStrong,
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: Space.md),
               StatusBadge.pending(label: 'Waiting'),
+              const SizedBox(width: Space.md),
+              OutlinedButton(onPressed: open, child: const Text('Open')),
             ],
           ),
           if (p.isOverloaded) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: Space.md),
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
               decoration: BoxDecoration(
                 color: const Color(0xFFFFFBEB),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(color: const Color(0xFFFDE68A)),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'Over the limit — ${p.termUnitsLabel} units',
-                    style: const TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: Color(0xFFB45309),
-                    ),
-                  ),
-                  if (p.overloadReason != null &&
-                      p.overloadReason!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      [
-                        p.overloadReason!,
-                        if (p.overloadApprovedBy != null &&
-                            p.overloadApprovedBy!.isNotEmpty)
-                          '— ${p.overloadApprovedBy}',
-                      ].join(' '),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: Color(0xFF78350F),
-                      ),
-                    ),
-                  ],
-                ],
+              child: Text(
+                [
+                  'Over the limit: ${p.termUnitsLabel} units.',
+                  if (p.overloadReason != null && p.overloadReason!.isNotEmpty)
+                    p.overloadReason!,
+                  if (p.overloadApprovedBy != null && p.overloadApprovedBy!.isNotEmpty)
+                    '(${p.overloadApprovedBy})',
+                ].join(' '),
+                style: const TextStyle(fontSize: 13, color: Color(0xFF92400E)),
               ),
             ),
           ],

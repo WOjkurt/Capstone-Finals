@@ -54,8 +54,10 @@ class TeacherRepository {
       throw ApiException(
           statusCode: res.statusCode, message: _extractMessage(res.body));
     }
+    // Stamped with the role that was asked for: the staff list filters on it, and the
+    // response does not always carry it.
     return (jsonDecode(res.body) as List)
-        .map((e) => UserSearchResultModel.fromJson(e as Map<String, dynamic>))
+        .map((e) => UserSearchResultModel.fromJson(e as Map<String, dynamic>).copyWith(role: role))
         .toList();
   }
 }

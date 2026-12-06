@@ -29,6 +29,9 @@ class UserSearchResultModel {
   final String? lrn;
   final bool? hasLrn;
 
+  /// The school's own student number, e.g. 23017834.
+  final String? studentId;
+
   /// "Studying", "Graduated" or "Left", as the API derives it from the
   /// graduated/left dates. Shown on the row so a list narrowed to one standing
   /// cannot be mistaken for the whole list.
@@ -47,6 +50,7 @@ class UserSearchResultModel {
     this.roleName,
     this.lrn,
     this.hasLrn,
+    this.studentId,
     this.standing = StudentStandings.studying,
   });
 
@@ -78,6 +82,7 @@ class UserSearchResultModel {
       roleName: json['roleName'] as String?,
       lrn: rawLrn,
       hasLrn: rawHasLrn ?? (rawLrn != null && rawLrn.isNotEmpty),
+      studentId: json['studentID'] as String? ?? json['studentId'] as String?,
       standing: json['standing'] as String? ?? StudentStandings.studying,
     );
   }
@@ -113,6 +118,7 @@ class UserSearchResultModel {
       roleName: roleName ?? this.roleName,
       lrn: clearLrn ? null : (lrn ?? this.lrn),
       hasLrn: hasLrn ?? this.hasLrn,
+      studentId: studentId,
       standing: standing ?? this.standing,
     );
   }
