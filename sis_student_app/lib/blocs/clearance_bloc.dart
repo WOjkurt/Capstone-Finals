@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../models/grading_models.dart';
+import '../models/payment_models.dart';
 import '../repositories/student_repository.dart';
 import '../utils/error_handler.dart';
 
@@ -28,9 +29,20 @@ class ClearanceLoading extends ClearanceState {}
 class ClearanceLoaded extends ClearanceState {
   final List<GradeClearanceModel> clearances;
 
+  /// What Accounting has recorded, by term id. Empty when they have recorded nothing, and also
+  /// when the lookup failed -- the clearance list is the point of this screen and still shows.
+  final Map<String, StudentPaymentStatusModel> payments;
+
   ClearanceLoaded({
     required this.clearances,
+    this.payments = const {},
   });
+
+  /// What Accounting recorded for [termId], or null if nothing worth showing.
+  StudentPaymentStatusModel? paymentFor(String termId) {
+    final p = payments[termId];
+    return (p != null && p.hasAnything) ? p : null;
+  }
 
   int get totalTerms => clearances.length;
 
@@ -63,12 +75,22 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     }
 
     try {
-      final list = await _repository.getGradeClearances(event.userId);
+      // Both at once: the payment lookup soft-fails on its own, so it cannot delay or break
+      // the clearance list it sits beside.
+      final results = await Future.wait([
+        _repository.getGradeClearances(event.userId),
+        _repository.getMyPaymentStatuses(),
+      ]);
+      final list = results[0] as List<GradeClearanceModel>;
+      final paid = results[1] as List<StudentPaymentStatusModel>;
 
       // Backend orders ascending (older terms first); reverse so most recent is first
       final recentFirst = list.reversed.toList();
 
-      emit(ClearanceLoaded(clearances: recentFirst));
+      emit(ClearanceLoaded(
+        clearances: recentFirst,
+        payments: {for (final p in paid) p.termId: p},
+      ));
     } catch (e, st) {
       emit(ClearanceError(getFriendlyErrorMessage(e, st)));
     }

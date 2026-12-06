@@ -433,7 +433,7 @@ public class GradeReleaseTests : IDisposable
         var http = new DefaultHttpContext();
         http.Items["user_id"] = _student;
         http.Items["role"] = RoleUtils.Student;
-        return new MeController(new UserDetailsRepository(_context), _context) { ControllerContext = new ControllerContext { HttpContext = http } };
+        return new MeController(new UserDetailsRepository(_context), _context, new PaymentStatusService(_context), new TermYearLevelService(_context)) { ControllerContext = new ControllerContext { HttpContext = http } };
     }
 
     private static (bool Withheld, string? Reason, string? Message) Read(IActionResult result)

@@ -2,6 +2,7 @@ using Api.Auth;
 using Api.Data;
 using Api.Domain.Enrollment;
 using Api.Repositories;
+using Api.Services;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,11 +14,19 @@ public class MeController : ControllerBase
 {
     private readonly IUserDetailsRepository _userDetails;
     private readonly AppDbContext _context;
+    private readonly IPaymentStatusService _paymentStatus;
+    private readonly ITermYearLevelService _termYearLevels;
 
-    public MeController(IUserDetailsRepository userDetails, AppDbContext context)
+    public MeController(
+        IUserDetailsRepository userDetails,
+        AppDbContext context,
+        IPaymentStatusService paymentStatus,
+        ITermYearLevelService termYearLevels)
     {
         _userDetails = userDetails;
         _context = context;
+        _paymentStatus = paymentStatus;
+        _termYearLevels = termYearLevels;
     }
 
     /// <summary>
@@ -95,6 +104,57 @@ public class MeController : ControllerBase
         }
 
         return Ok(new { withheld = false, reason = (string?)null, message = (string?)null });
+    }
+
+    /// <summary>
+    /// What Accounting has recorded for each of the student's own terms, newest first.
+    ///
+    /// <para>
+    /// Takes no user id: it answers for whoever is signed in, so there is no id to tamper with
+    /// and no way to ask about somebody else. The matching row-level policy
+    /// (rls_09_student_payment_read.sql) was widened in the same change, which is the rule
+    /// rls_08 set down -- a policy must never be widened ahead of the endpoint that needs it.
+    /// </para>
+    /// <para>
+    /// This is NOT a list of payments, because none are stored. It is the office's per-term
+    /// status: how the term was paid, whether in full or by installment, and whether the
+    /// enrollment fee is settled. No amount exists anywhere in this system, so nothing here
+    /// proves a zero balance -- which is why the app says so on the screen rather than letting
+    /// a student infer it.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// Which year level the student was in, per term, so the term pickers can say so.
+    ///
+    /// <para>
+    /// Sent as a map keyed by term id rather than folded into each term, because the term list
+    /// is shared by the whole school and a year level belongs to one student's enrollment in it.
+    /// A term the student was never enrolled in is simply absent.
+    /// </para>
+    /// </summary>
+    [HttpGet("term-year-levels")]
+    [RequireStudent]
+    public async Task<IActionResult> GetOwnTermYearLevels()
+    {
+        if (!HttpContext.Items.TryGetValue("user_id", out var idObj) || idObj is not Guid userId)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        var map = await _termYearLevels.GetByTermAsync(userId);
+        return Ok(map.ToDictionary(kv => kv.Key.ToString(), kv => kv.Value));
+    }
+
+    [HttpGet("payment-statuses")]
+    [RequireStudent]
+    public async Task<IActionResult> GetOwnPaymentStatuses()
+    {
+        if (!HttpContext.Items.TryGetValue("user_id", out var idObj) || idObj is not Guid userId)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        return Ok(await _paymentStatus.GetOwnAsync(userId));
     }
 
     [HttpGet]

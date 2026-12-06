@@ -407,6 +407,9 @@ public class StudyLoadService : IStudyLoadService
             }
 
             // Pass 2: save the accepted classes.
+            // Read once, not per class: every load in this batch belongs to the same student in
+            // the same term, so they all carry the same year level.
+            int? batchYearLevel = await GetCurrentYearLevelAsync(dto.UserId);
             foreach (var (classId, result, _, _) in accepted)
             {
                 var studyLoad = new StudyLoad
@@ -416,7 +419,8 @@ public class StudyLoadService : IStudyLoadService
                     ClassID = classId,
                     LoadStatus = targetStatus,
                     CreatedAt = DateTime.UtcNow,
-                    CreatedByUserID = createdByUserId
+                    CreatedByUserID = createdByUserId,
+                    YearLevel = batchYearLevel
                 };
 
                 await _studyLoadRepository.AddAsync(studyLoad);
@@ -605,6 +609,7 @@ public class StudyLoadService : IStudyLoadService
             LoadStatus = targetStatus,
             CreatedAt = DateTime.UtcNow,
             CreatedByUserID = createdByUserId,
+            YearLevel = await GetCurrentYearLevelAsync(dto.UserId),
             IsForced = isForced,
             ForcedByUserID = isForced ? createdByUserId : null,
             ForcedReason = isForced ? trimmedReason : null
@@ -1349,6 +1354,24 @@ public class StudyLoadService : IStudyLoadService
         var updated = await _studyLoadRepository.GetByIdAsync(studyLoadId);
         int effectiveRole = callerRole ?? RoleUtils.Registrar;
         return await MapToDtoAsync(updated!, callerRole: effectiveRole);
+    }
+
+    /// <summary>
+    /// The student's year level right now, to be stamped onto a load as it is created.
+    ///
+    /// <para>
+    /// Null when the student has no year level on file, which is left as null rather than
+    /// defaulted to 1: a guessed first year printed on an enrollment record is a wrong answer
+    /// that looks like a right one, where a blank sends somebody to check.
+    /// </para>
+    /// </summary>
+    private async Task<int?> GetCurrentYearLevelAsync(Guid userId)
+    {
+        return await _context.UserDetails
+            .AsNoTracking()
+            .Where(u => u.UserID == userId)
+            .Select(u => u.YearLevel)
+            .FirstOrDefaultAsync();
     }
 
     public async Task<List<StudyLoadResponseDto>> GetByStudentAsync(Guid userId, Guid termId, bool isStudentCaller = false, int? callerRole = null)

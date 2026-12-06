@@ -3,6 +3,7 @@ import 'package:http/http.dart' as http;
 import '../config/api_config.dart';
 import '../models/class_models.dart';
 import '../models/grading_models.dart';
+import '../models/payment_models.dart';
 import '../models/setup_models.dart';
 import '../models/student_models.dart';
 import '../services/auth_service.dart';
@@ -119,6 +120,44 @@ class StudentRepository {
       return body['message'] as String?;
     } catch (_) {
       return null;
+    }
+  }
+
+  /// Which year level the student was in, per term id.
+  ///
+  /// Soft-failing on purpose. A year level is a nicety on a label; a schedule or a set of marks
+  /// is the thing the student came for. If this call fails the terms simply read without it,
+  /// rather than the whole screen reporting an error over a missing ordinal.
+  Future<Map<String, int>> getTermYearLevels() async {
+    try {
+      final headers = await _auth.getAuthHeaders();
+      final uri = Uri.parse('$baseUrl/api/Me/term-year-levels');
+      final res = await http.get(uri, headers: headers);
+      if (res.statusCode != 200) return const {};
+      final body = jsonDecode(res.body) as Map<String, dynamic>;
+      return body.map((k, v) => MapEntry(k, (v as num).toInt()));
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  /// What Accounting has recorded for each of the student's own terms, newest first.
+  ///
+  /// Not a list of payments: the system stores no amounts at all, only what the office settled
+  /// per term. Soft-failing for the same reason as [getTermYearLevels] -- this sits beside the
+  /// clearance list, and a payment lookup that is down should not take the clearance with it.
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async {
+    try {
+      final headers = await _auth.getAuthHeaders();
+      final uri = Uri.parse('$baseUrl/api/Me/payment-statuses');
+      final res = await http.get(uri, headers: headers);
+      if (res.statusCode != 200) return const [];
+      final list = jsonDecode(res.body) as List<dynamic>;
+      return list
+          .map((e) => StudentPaymentStatusModel.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return const [];
     }
   }
 

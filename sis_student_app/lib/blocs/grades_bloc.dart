@@ -151,11 +151,23 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         _repository.getAllTerms(),
         _repository.getActiveTerm(),
         _repository.getGradeClearances(event.userId),
+        _repository.getTermYearLevels(),
       ]);
 
-      final terms = results[0] as List<AcademicTermModel>;
-      final activeTerm = results[1] as AcademicTermModel?;
+      final loadedTerms = results[0] as List<AcademicTermModel>;
+      final loadedActiveTerm = results[1] as AcademicTermModel?;
       final clearances = results[2] as List<GradeClearanceModel>;
+      final yearLevels = results[3] as Map<String, int>;
+
+      // Label each term with the year level the student was in at the time. The term list is
+      // shared by every student, so the year level cannot live on it -- it is attached here,
+      // per student. A term they were never enrolled in keeps no year level: there is nothing
+      // to read it from, and a guess is worse than a blank.
+      final terms = loadedTerms
+          .map((t) => t.withStudentYearLevel(yearLevels[t.termId]))
+          .toList();
+      final activeTerm = loadedActiveTerm
+          ?.withStudentYearLevel(yearLevels[loadedActiveTerm.termId]);
 
       // The whole record in one call, so the screen can see which terms actually have marks
       // before choosing which to open on.

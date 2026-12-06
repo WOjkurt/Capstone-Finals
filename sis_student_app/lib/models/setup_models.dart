@@ -35,13 +35,37 @@ class AcademicTermModel {
   /// clearance: this one is about the term being finished at all.
   final bool areGradesReleased;
 
+  /// The signed-in student's year level in this term, where it is known.
+  ///
+  /// Not part of the term itself -- a term has no year level, a student's enrollment in it does --
+  /// so this is filled in per student by whatever screen knows, and stays null everywhere else.
+  final int? studentYearLevel;
+
   const AcademicTermModel({
     required this.termId,
     required this.schoolYear,
     required this.semester,
     this.isActive = false,
     this.areGradesReleased = false,
+    this.studentYearLevel,
   });
+
+  /// The same term, carrying [yearLevel].
+  ///
+  /// Returns this very object when there is nothing to change, which is the common case -- most
+  /// terms have no year level on record. The schedule bloc relies on a selected term being the
+  /// same instance as its element of the term list, so needless copies are worth avoiding.
+  AcademicTermModel withStudentYearLevel(int? yearLevel) {
+    if (yearLevel == studentYearLevel) return this;
+    return AcademicTermModel(
+      termId: termId,
+      schoolYear: schoolYear,
+      semester: semester,
+      isActive: isActive,
+      areGradesReleased: areGradesReleased,
+      studentYearLevel: yearLevel,
+    );
+  }
 
   factory AcademicTermModel.fromJson(Map<String, dynamic> json) {
     return AcademicTermModel(
@@ -59,7 +83,8 @@ class AcademicTermModel {
         'isActive': isActive,
       };
 
-  String get label => formatTermLabel(schoolYear, semester);
+  String get label =>
+      formatTermLabel(schoolYear, semester, yearLevel: studentYearLevel);
 }
 
 class PrerequisiteModel {

@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sis_student_app/blocs/clearance_bloc.dart';
 import 'package:sis_student_app/models/class_models.dart';
 import 'package:sis_student_app/models/grading_models.dart';
+import 'package:sis_student_app/models/payment_models.dart';
 import 'package:sis_student_app/models/setup_models.dart';
 import 'package:sis_student_app/models/student_models.dart';
 import 'package:sis_student_app/repositories/student_repository.dart';
@@ -26,6 +27,15 @@ class MockStudentRepository implements StudentRepository {
 
   @override
   Future<AcademicTermModel?> getActiveTerm() async => null;
+
+  Map<String, int> termYearLevels = const {};
+  List<StudentPaymentStatusModel> payments = const [];
+
+  @override
+  Future<Map<String, int>> getTermYearLevels() async => termYearLevels;
+
+  @override
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async => payments;
 
   @override
   Future<List<AcademicTermModel>> getAllTerms() async => [];
@@ -172,6 +182,104 @@ void main() {
       final term2Y = tester.getTopLeft(find.text('2025-2026 (Sem 2)')).dy;
       final term1Y = tester.getTopLeft(find.text('2025-2026 (Sem 1)')).dy;
       expect(term2Y, lessThan(term1Y));
+
+      bloc.close();
+    });
+
+    // ── Tapping a term to see what Accounting recorded ─────────────────────
+
+    testWidgets('a term Accounting has recorded opens, and shows the status', (tester) async {
+      repo.clearances = [term2Clearance];
+      repo.payments = [
+        StudentPaymentStatusModel(
+          termId: 'term-2',
+          termLabel: '2025-2026 (Sem 2)',
+          paymentFormLabel: 'GCash',
+          planLabel: 'Paid in full',
+          enrollmentFeePaid: true,
+          recordedAt: DateTime(2026, 8, 2),
+        ),
+      ];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('clearance_row_term-2')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('GCash'), findsOneWidget);
+      expect(find.text('Paid in full'), findsOneWidget);
+      expect(find.text('Settled'), findsOneWidget);
+      expect(find.text('Recorded by the Accounting Office'), findsOneWidget);
+
+      bloc.close();
+    });
+
+    testWidgets('the sheet says it is not a statement of account', (tester) async {
+      // The students asked for this so they could check a zero balance. It cannot tell them
+      // that, and "Paid in full" must not be left to stand in for it.
+      repo.clearances = [term2Clearance];
+      repo.payments = [
+        StudentPaymentStatusModel(
+          termId: 'term-2',
+          planLabel: 'Installment',
+          paymentFormLabel: 'Cash',
+        ),
+      ];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('clearance_row_term-2')));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('not a statement of account'), findsOneWidget);
+      expect(find.textContaining('ask the Accounting Office'), findsOneWidget);
+
+      bloc.close();
+    });
+
+    testWidgets('a term with nothing recorded does not pretend to open', (tester) async {
+      // A row that opens onto "nothing recorded" teaches the student that tapping is pointless.
+      repo.clearances = [term1Clearance];
+      repo.payments = const [];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('clearance_row_term-1')), findsNothing);
+      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+
+      bloc.close();
+    });
+
+    testWidgets('an empty row from the office counts as nothing recorded', (tester) async {
+      // Accounting may create a row before they know anything: no form, no plan, fee not ticked.
+      repo.clearances = [term2Clearance];
+      repo.payments = [const StudentPaymentStatusModel(termId: 'term-2')];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('clearance_row_term-2')), findsNothing);
+
+      bloc.close();
+    });
+
+    testWidgets('a failed payment lookup still shows the clearance list', (tester) async {
+      // The repository soft-fails to an empty list; the clearance rows are the point of the
+      // screen and must survive Accounting being unreachable.
+      repo.clearances = [term1Clearance, term2Clearance];
+      repo.payments = const [];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(StatusBadge), findsNWidgets(2));
 
       bloc.close();
     });

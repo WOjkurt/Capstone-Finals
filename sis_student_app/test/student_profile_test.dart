@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sis_student_app/blocs/profile_bloc.dart';
 import 'package:sis_student_app/models/class_models.dart';
 import 'package:sis_student_app/models/grading_models.dart';
+import 'package:sis_student_app/models/payment_models.dart';
 import 'package:sis_student_app/models/setup_models.dart';
 import 'package:sis_student_app/models/student_models.dart';
 import 'package:sis_student_app/repositories/student_repository.dart';
@@ -28,6 +29,12 @@ class MockStudentRepository implements StudentRepository {
 
   @override
   Future<AcademicTermModel?> getActiveTerm() async => null;
+
+  @override
+  Future<Map<String, int>> getTermYearLevels() async => const {};
+
+  @override
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async => const [];
 
   @override
   Future<List<AcademicTermModel>> getAllTerms() async => [];

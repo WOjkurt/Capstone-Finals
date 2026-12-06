@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sis_student_app/blocs/schedule_bloc.dart';
 import 'package:sis_student_app/models/class_models.dart';
 import 'package:sis_student_app/models/grading_models.dart';
+import 'package:sis_student_app/models/payment_models.dart';
 import 'package:sis_student_app/models/setup_models.dart';
 import 'package:sis_student_app/models/student_models.dart';
 import 'package:sis_student_app/repositories/student_repository.dart';
@@ -51,6 +52,15 @@ class FakeStudentRepository implements StudentRepository {
     lastTermIdPassed = termId;
     return scheduleByTerm[termId] ?? scheduleItems;
   }
+
+  Map<String, int> termYearLevels = const {};
+  List<StudentPaymentStatusModel> payments = const [];
+
+  @override
+  Future<Map<String, int>> getTermYearLevels() async => termYearLevels;
+
+  @override
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async => payments;
 
   @override
   Future<List<AcademicTermModel>> getAllTerms() async =>
@@ -665,6 +675,72 @@ void main() {
       expect(state.selectedTerm?.termId, 'term-1');
       expect(state.isTermLoading, isFalse);
       expect(repository.lastTermIdPassed, 'term-1');
+
+      bloc.close();
+    });
+
+    // ── Year level on the term labels ───────────────────────────────
+
+    test('each term is labelled with the year level the student was in', () async {
+      // Students asked for this: a bare "2024-2025 · 1st Semester" does not say which year of
+      // their course it was. The year level is per student, so it is attached to the shared
+      // term list here rather than stored on it.
+      final repository = FakeStudentRepository();
+      final current = AcademicTermModel(
+        termId: 'term-2',
+        schoolYear: '2025-2026',
+        semester: 1,
+        isActive: true,
+      );
+      final past = AcademicTermModel(
+        termId: 'term-1',
+        schoolYear: '2024-2025',
+        semester: 1,
+      );
+      repository.activeTerm = current;
+      repository.allTerms = [past, current];
+      repository.termYearLevels = const {'term-1': 1, 'term-2': 2};
+
+      final bloc = ScheduleBloc(repository);
+      bloc.add(LoadScheduleEvent(userId: 'student-1'));
+      await Future.delayed(const Duration(milliseconds: 10));
+
+      final state = bloc.state as ScheduleLoaded;
+      expect(
+        state.terms.firstWhere((t) => t.termId == 'term-1').label,
+        '2024-2025 · 1st Year · 1st Semester',
+      );
+      expect(
+        state.terms.firstWhere((t) => t.termId == 'term-2').label,
+        '2025-2026 · 2nd Year · 1st Semester',
+      );
+      // The selected term is one of the labelled ones, not the bare object fetched separately.
+      expect(state.selectedTerm?.label, '2025-2026 · 2nd Year · 1st Semester');
+      expect(state.activeTerm?.label, '2025-2026 · 2nd Year · 1st Semester');
+
+      bloc.close();
+    });
+
+    test('a term with no year level on record keeps its plain label', () async {
+      // Imported history whose subjects carry no curriculum year. A blank is correct; "Year 0"
+      // would not be.
+      final repository = FakeStudentRepository();
+      final term = AcademicTermModel(
+        termId: 'term-1',
+        schoolYear: '2024-2025',
+        semester: 2,
+        isActive: true,
+      );
+      repository.activeTerm = term;
+      repository.allTerms = [term];
+      repository.termYearLevels = const {};
+
+      final bloc = ScheduleBloc(repository);
+      bloc.add(LoadScheduleEvent(userId: 'student-1'));
+      await Future.delayed(const Duration(milliseconds: 10));
+
+      final state = bloc.state as ScheduleLoaded;
+      expect(state.terms.single.label, '2024-2025 · 2nd Semester');
 
       bloc.close();
     });

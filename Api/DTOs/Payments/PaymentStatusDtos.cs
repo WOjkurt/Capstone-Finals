@@ -27,6 +27,42 @@ public class PaymentStatusDto
 }
 
 /// <summary>
+/// What a student is shown for one of their own terms on the Clearance screen.
+///
+/// <para>
+/// Deliberately smaller than <see cref="PaymentStatusDto"/>. It drops Accounting's free-text
+/// <c>Note</c>, which is written by one clerk for the next and may say things about a student
+/// that were never meant to be read back to them -- the same reason a grade's
+/// <c>ModificationReason</c> is kept off the student's copy. It drops the recording clerk's name
+/// too: a student with a question goes to the Accounting Office, not to a person, and naming
+/// whoever happened to tick the box invites them to go round the office instead of to it.
+/// </para>
+/// <para>
+/// There is no amount here because there is no amount anywhere in this system. This says what
+/// was settled and how, and it cannot be read as proof of a zero balance.
+/// </para>
+/// </summary>
+public class StudentPaymentStatusDto
+{
+    public Guid TermID { get; set; }
+    public string? TermLabel { get; set; }
+
+    /// <summary>The payment form in the office's words, or "Not recorded".</summary>
+    public string PaymentFormLabel { get; set; } = "Not recorded";
+
+    /// <summary>The plan in the office's words, or "Not recorded".</summary>
+    public string PlanLabel { get; set; } = "Not recorded";
+
+    public bool EnrollmentFeePaid { get; set; }
+
+    /// <summary>When Accounting first recorded this term.</summary>
+    public DateTime RecordedAt { get; set; }
+
+    /// <summary>When they last changed it, or null if they never have.</summary>
+    public DateTime? UpdatedAt { get; set; }
+}
+
+/// <summary>
 /// One line of the office's term report: a student, and what Accounting has settled for them.
 ///
 /// <para>

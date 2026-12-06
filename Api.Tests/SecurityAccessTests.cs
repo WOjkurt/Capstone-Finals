@@ -225,8 +225,17 @@ public class SecurityAccessTests : IClassFixture<SecurityApiFactory>
     {
         var user = role == RoleUtils.Student ? SecurityApiFactory.Student : SecurityApiFactory.Teacher;
         var teacherOnly = new[] { "POST api/grades/submit", "POST api/grades/submit-batch" };
-        // A student's own online enrollment; every other role (teachers included) must get 403 here.
-        var studentOnly = new[] { "GET api/me/reenrollment", "POST api/me/reenrollment", "GET api/Me/grade-visibility" };
+        // A student's own records; every other role (teachers included) must get 403 here.
+        // Each of these answers for whoever is signed in and takes no user id, so there is no
+        // id to tamper with -- which is the reason they can be open to a student at all.
+        var studentOnly = new[]
+        {
+            "GET api/me/reenrollment",
+            "POST api/me/reenrollment",
+            "GET api/Me/grade-visibility",
+            "GET api/Me/term-year-levels",
+            "GET api/Me/payment-statuses",
+        };
         var wrong = new List<string>();
         foreach (var (key, method, url) in AllEndpoints())
         {

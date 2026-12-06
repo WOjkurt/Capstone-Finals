@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:sis_student_app/blocs/grades_bloc.dart';
 import 'package:sis_student_app/models/class_models.dart';
 import 'package:sis_student_app/models/grading_models.dart';
+import 'package:sis_student_app/models/payment_models.dart';
 import 'package:sis_student_app/models/setup_models.dart';
 import 'package:sis_student_app/models/student_models.dart';
 import 'package:sis_student_app/repositories/student_repository.dart';
@@ -27,6 +28,14 @@ class MockStudentRepository implements StudentRepository {
     if (shouldThrow) throw Exception('Failed to load active term');
     return activeTerm;
   }
+
+  Map<String, int> termYearLevels = const {};
+
+  @override
+  Future<Map<String, int>> getTermYearLevels() async => termYearLevels;
+
+  @override
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async => const [];
 
   @override
   Future<List<AcademicTermModel>> getAllTerms() async {
@@ -147,6 +156,43 @@ void main() {
 
     test('initial state is GradesInitial', () {
       expect(bloc.state, isA<GradesInitial>());
+    });
+
+    test('terms carry the year level the student was in', () async {
+      // The other half of the feedback about term labels: My Grades and My Schedule read the
+      // same year levels from the same endpoint, so one term cannot read differently on each.
+      repo.termYearLevels = const {'term-1': 2, 'term-2': 3};
+
+      bloc.add(LoadGradesEvent(userId: 'user-1'));
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GradesLoading>(),
+          predicate<GradesLoaded>((state) {
+            final t1 = state.terms.firstWhere((t) => t.termId == 'term-1');
+            final t2 = state.terms.firstWhere((t) => t.termId == 'term-2');
+            return t1.label.contains('2nd Year') &&
+                t2.label.contains('3rd Year') &&
+                state.activeTerm!.label.contains('3rd Year');
+          }),
+        ]),
+      );
+    });
+
+    test('a term with no year level on record keeps its plain label', () async {
+      repo.termYearLevels = const {};
+
+      bloc.add(LoadGradesEvent(userId: 'user-1'));
+
+      await expectLater(
+        bloc.stream,
+        emitsInOrder([
+          isA<GradesLoading>(),
+          predicate<GradesLoaded>(
+              (state) => state.terms.every((t) => !t.label.contains('Year'))),
+        ]),
+      );
     });
 
     test('LoadGradesEvent loads active term by default and fetches grades', () async {

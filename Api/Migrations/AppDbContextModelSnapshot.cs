@@ -999,6 +999,9 @@ namespace Api.Migrations
                     b.Property<Guid>("UserID")
                         .HasColumnType("uuid");
 
+                    b.Property<int?>("YearLevel")
+                        .HasColumnType("integer");
+
                     b.HasKey("StudyLoadID");
 
                     b.HasIndex("ClassID");

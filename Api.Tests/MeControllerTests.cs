@@ -2,6 +2,7 @@ using Api.Auth;
 using Api.Controllers;
 using Api.Domain.IdentityAccess;
 using Api.Repositories;
+using Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -15,7 +16,7 @@ public class MeControllerTests
     {
         var context = new TestAppDbContext(new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        var controller = new MeController(new UserDetailsRepository(context), context);
+        var controller = new MeController(new UserDetailsRepository(context), context, new PaymentStatusService(context), new TermYearLevelService(context));
         var http = new DefaultHttpContext();
         http.Items["user_id"] = userId;
         http.Items["email"] = "r@dbtc-cebu.edu.ph";

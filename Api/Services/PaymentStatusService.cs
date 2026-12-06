@@ -11,6 +11,11 @@ public interface IPaymentStatusService
     /// <summary>Every term Accounting has recorded for a student, newest term first.</summary>
     Task<List<PaymentStatusDto>> GetByStudentAsync(Guid studentId);
 
+    /// <summary>
+    /// What the student themselves is shown, newest term first: status only, no note, no clerk.
+    /// </summary>
+    Task<List<StudentPaymentStatusDto>> GetOwnAsync(Guid studentId);
+
     /// <summary>Records a term's status, or corrects the one already there.</summary>
     Task<PaymentStatusDto> SaveAsync(Guid studentId, SavePaymentStatusDto dto, Guid actorId);
 
@@ -110,6 +115,30 @@ public class PaymentStatusService : IPaymentStatusService
                 YearLevel = ud.YearLevel,
                 Status = status,
             };
+        }).ToList();
+    }
+
+    /// <summary>
+    /// The student's own terms, trimmed to what they may see.
+    ///
+    /// <para>
+    /// Built on <see cref="GetByStudentAsync"/> rather than querying again so the two cannot
+    /// drift apart on ordering or labels -- the student and the office read the same rows, and
+    /// this one simply shows fewer columns of them.
+    /// </para>
+    /// </summary>
+    public async Task<List<StudentPaymentStatusDto>> GetOwnAsync(Guid studentId)
+    {
+        var rows = await GetByStudentAsync(studentId);
+        return rows.Select(r => new StudentPaymentStatusDto
+        {
+            TermID = r.TermID,
+            TermLabel = r.TermLabel,
+            PaymentFormLabel = r.PaymentFormLabel,
+            PlanLabel = r.PlanLabel,
+            EnrollmentFeePaid = r.EnrollmentFeePaid,
+            RecordedAt = r.RecordedAt,
+            UpdatedAt = r.UpdatedAt,
         }).ToList();
     }
 

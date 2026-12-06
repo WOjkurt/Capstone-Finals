@@ -569,6 +569,11 @@ public partial class RecordsImportService : IRecordsImportService
                 if (finalGrade != null) clearances.Add((userId, term.TermID));
 
                 if (dryRun) continue;
+                // YearLevel is deliberately left null here, unlike a load the system creates
+                // itself. The sheet carries the student's year level as it is TODAY, one value
+                // for the whole import, so stamping it would mark a term from three years ago
+                // with the year they are in now -- the exact confusion the field exists to
+                // prevent. A null is read back off the subjects instead; see TermYearLevel.
                 var load = new StudyLoad
                 {
                     StudyLoadID = Guid.NewGuid(),

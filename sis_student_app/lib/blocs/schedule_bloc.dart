@@ -100,10 +100,20 @@ class ScheduleBloc extends Bloc<ScheduleEvent, ScheduleState> {
       final results = await Future.wait([
         _repository.getAllTerms(),
         _repository.getActiveTerm(),
+        _repository.getTermYearLevels(),
       ]);
 
-      final terms = results[0] as List<AcademicTermModel>;
-      final activeTerm = results[1] as AcademicTermModel?;
+      final loadedTerms = results[0] as List<AcademicTermModel>;
+      final loadedActiveTerm = results[1] as AcademicTermModel?;
+      final yearLevels = results[2] as Map<String, int>;
+
+      // The same year levels My Grades shows, from the same place, so one term cannot read
+      // "2nd Year" on one screen and something else on the other.
+      final terms = loadedTerms
+          .map((t) => t.withStudentYearLevel(yearLevels[t.termId]))
+          .toList();
+      final activeTerm = loadedActiveTerm
+          ?.withStudentYearLevel(yearLevels[loadedActiveTerm.termId]);
 
       AcademicTermModel? selectedTerm;
       if (activeTerm != null) {
