@@ -202,6 +202,20 @@ public class CurriculumTests : IDisposable
         Assert.False(itClass.ShowCurriculum);
     }
 
+    [Fact]
+    public async Task ClassList_SaysWhichProgramOffersIt_AndItsUnits()
+    {
+        var it = AddSubject("IT 101", 1, _newId, programId: 2);
+        it.LabUnits = 1;
+        _context.Classes.Add(new Class { ClassID = Guid.NewGuid(), SubjectID = it.SubjectID, TermID = _termId, ClassName = "BSIT 1A" });
+        await _context.SaveChangesAsync();
+
+        var c = (await new ClassService(_context, new ClassRepository(_context), new ClassScheduleRepository(_context))
+            .GetAllAsync(termId: _termId)).Single();
+
+        Assert.Equal(("BSIT", 4m), (c.ProgramCode, c.Units));
+    }
+
     // ── Subjects in curricula ──────────────────────────────────────────
 
     private SubjectService Subjects() => new(_context, new SubjectRepository(_context),

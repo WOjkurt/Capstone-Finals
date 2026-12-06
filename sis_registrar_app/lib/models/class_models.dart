@@ -75,6 +75,12 @@ class ClassModel {
   final int enrolledCount;
   final List<ClassScheduleModel> schedules;
 
+  /// The program that offers the subject, e.g. "BSIT".
+  final String? programCode;
+
+  /// Lecture plus laboratory units.
+  final double units;
+
   const ClassModel({
     required this.classId,
     required this.subjectId,
@@ -90,6 +96,8 @@ class ClassModel {
     this.createdByUserId,
     this.enrolledCount = 0,
     this.schedules = const [],
+    this.programCode,
+    this.units = 0,
   });
 
   factory ClassModel.fromJson(Map<String, dynamic> json) {
@@ -109,6 +117,8 @@ class ClassModel {
           : null,
       createdByUserId: json['createdByUserID'] as String? ?? json['createdByUserId'] as String?,
       enrolledCount: (json['enrolledCount'] as num?)?.toInt() ?? 0,
+      programCode: json['programCode'] as String?,
+      units: (json['units'] as num?)?.toDouble() ?? 0,
       schedules: (json['schedules'] as List<dynamic>?)
               ?.map((e) => ClassScheduleModel.fromJson(e as Map<String, dynamic>))
               .toList() ??

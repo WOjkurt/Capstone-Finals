@@ -957,11 +957,20 @@ class _SubjectsTabState extends State<_SubjectsTab> {
   List<CurriculumModel> _curricula = const [];
   int? _programFilter;
   String? _curriculumFilter;
+  int? _yearFilter;
+  int? _semesterFilter;
+  final _codeFilter = TextEditingController();
 
   @override
   void initState() {
     super.initState();
     _loadCurricula();
+  }
+
+  @override
+  void dispose() {
+    _codeFilter.dispose();
+    super.dispose();
   }
 
   @override
@@ -983,10 +992,47 @@ class _SubjectsTabState extends State<_SubjectsTab> {
   List<CurriculumModel> _curriculaOf(int? programId) =>
       _curricula.where((c) => programId == null || c.programId == programId).toList();
 
-  List<SubjectModel> get _shownSubjects => state.subjects
-      .where((s) => _programFilter == null || s.programId == _programFilter)
-      .where((s) => _curriculumFilter == null || s.curriculumId == _curriculumFilter)
-      .toList();
+  /// Spaces ignored, so "IT1" finds "IT 101" as well as "it 1" does.
+  static String _bare(String code) => code.replaceAll(' ', '').toUpperCase();
+
+  List<SubjectModel> get _shownSubjects {
+    final code = _bare(_codeFilter.text);
+    return state.subjects
+        .where((s) => _programFilter == null || s.programId == _programFilter)
+        .where((s) => _curriculumFilter == null || s.curriculumId == _curriculumFilter)
+        .where((s) => _yearFilter == null || s.yearLevel == _yearFilter)
+        .where((s) => _semesterFilter == null || s.defaultSemester == _semesterFilter)
+        .where((s) => code.isEmpty || _bare(s.subjectCode).startsWith(code))
+        .toList();
+  }
+
+  static const _semesterNames = {1: '1st Sem', 2: '2nd Sem', 3: 'Summer'};
+
+  static String _yearName(int y) => switch (y) { 1 => '1st', 2 => '2nd', 3 => '3rd', _ => '${y}th' };
+
+  /// The totals line under the list, as the old maintenance page has it. Only for one year and
+  /// term: a total across every year of every program is not a number anyone uses.
+  Widget? _totals(List<SubjectModel> rows) {
+    if (_yearFilter == null || _semesterFilter == null || rows.isEmpty) return null;
+    double sum(double Function(SubjectModel) f) => rows.fold(0.0, (t, s) => t + f(s));
+    return Container(
+      key: const ValueKey('subjects_totals'),
+      margin: const EdgeInsets.only(top: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0xFFE2E8F0)),
+      ),
+      child: Text(
+        'Total Lec Unit: ${unitsText(sum((s) => s.lecUnits))}    '
+        'Lec Hours: ${unitsText(sum((s) => s.lecHours))}    '
+        'Lab Unit: ${unitsText(sum((s) => s.labUnits))}    '
+        'Lab Hours: ${unitsText(sum((s) => s.labHours))}',
+        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: AppColors.textPrimary),
+      ),
+    );
+  }
 
   Widget _filters() {
     final curricula = _curriculaOf(_programFilter);
@@ -1030,6 +1076,48 @@ class _SubjectsTabState extends State<_SubjectsTab> {
               onChanged: (v) => setState(() => _curriculumFilter = v),
             ),
           ),
+        SizedBox(
+          width: 110,
+          child: DropdownButtonFormField<int?>(
+            key: const ValueKey('subjects_year_filter'),
+            initialValue: _yearFilter,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Year', border: OutlineInputBorder(), isDense: true),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('All')),
+              for (final y in ({1, 2, 3, 4, ...state.subjects.map((s) => s.yearLevel)}.toList()..sort()))
+                DropdownMenuItem<int?>(value: y, child: Text(_yearName(y))),
+            ],
+            onChanged: (v) => setState(() => _yearFilter = v),
+          ),
+        ),
+        SizedBox(
+          width: 130,
+          child: DropdownButtonFormField<int?>(
+            key: const ValueKey('subjects_term_filter'),
+            initialValue: _semesterFilter,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Term', border: OutlineInputBorder(), isDense: true),
+            items: [
+              const DropdownMenuItem<int?>(value: null, child: Text('All')),
+              for (final e in _semesterNames.entries) DropdownMenuItem<int?>(value: e.key, child: Text(e.value)),
+            ],
+            onChanged: (v) => setState(() => _semesterFilter = v),
+          ),
+        ),
+        SizedBox(
+          width: 200,
+          child: TextField(
+            key: const ValueKey('subjects_code_filter'),
+            controller: _codeFilter,
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(
+              labelText: 'Subject code starts with',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -1037,6 +1125,7 @@ class _SubjectsTabState extends State<_SubjectsTab> {
   @override
   Widget build(BuildContext context) {
     final subjects = _shownSubjects;
+    final totals = _totals(subjects);
     return Padding(
       padding: const EdgeInsets.all(32),
       child: Row(
@@ -1220,6 +1309,7 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                     ),
                   ),
                 ),
+                ?totals,
               ],
             ),
           ),
@@ -1985,6 +2075,45 @@ class _ClassesTabState extends State<_ClassesTab> {
       if (mounted) setState(() => _printing = false);
     }
   }
+  /// The schedule as listed, like the old system's Print on the class program page. Takes the
+  /// search into account, so searching one subject prints just that subject.
+  Future<void> _printSchedule(List<ClassModel> classes) async {
+    setState(() => _printing = true);
+    try {
+      final term = widget.state.terms.where((t) => t.termId == _selectedTermId).firstOrNull;
+      final bytes = await buildReportPdf(
+        title: 'FINAL SCHEDULE OF CLASSES',
+        subtitle: term?.label,
+        landscape: true,
+        logo: await loadSchoolLogo(),
+        headers: const ['Offered by', 'Subject Code', 'Description', 'Units', 'Faculty', 'Section', 'Schedule', 'Enrolled'],
+        columnFlex: const [1, 1.2, 2.6, .6, 1.8, 1, 2.6, .7],
+        rows: [
+          for (final c in classes)
+            [
+              c.programCode ?? '',
+              c.subjectCode ?? '',
+              c.subjectTitle ?? '',
+              unitsText(c.units),
+              c.teacherName ?? 'TBA',
+              c.className,
+              c.schedules.isEmpty ? 'TBA' : c.scheduleSummary,
+              c.enrolledCount,
+            ],
+        ],
+      );
+      await printPdf(bytes, 'Schedule_of_Classes_${(term?.label ?? '').replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_')}.pdf');
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _printing = false);
+    }
+  }
+
   List<ClassModel> _classes = [];
   bool _isLoading = false;
   String? _error;
@@ -2214,9 +2343,9 @@ class _ClassesTabState extends State<_ClassesTab> {
           ),
           const SizedBox(height: 16),
 
-          // Search Filter Input
-          SizedBox(
-            width: double.infinity,
+          // Search Filter Input, and printing what it shows
+          Row(children: [
+          Expanded(child: SizedBox(
             height: 42,
             child: TextField(
               controller: _searchController,
@@ -2256,7 +2385,18 @@ class _ClassesTabState extends State<_ClassesTab> {
               ),
               style: const TextStyle(fontSize: 13),
             ),
+          )),
+          const SizedBox(width: 12),
+          OutlinedButton.icon(
+            key: const ValueKey('print_schedule_button'),
+            icon: const Icon(Icons.print_outlined, size: 16),
+            label: const Text('Print schedule'),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            ),
+            onPressed: (_printing || filteredClasses.isEmpty) ? null : () => _printSchedule(filteredClasses),
           ),
+          ]),
           const SizedBox(height: 16),
 
           // Content Area
@@ -2404,7 +2544,18 @@ class _ClassesTabState extends State<_ClassesTab> {
                           horizontalMargin: TableStyle.horizontalMargin,
                           columns: const [
                             DataColumn(
+                              label: Text('Offered by',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                            DataColumn(
                               label: Text('Subject',
+                                  style:
+                                      TextStyle(fontWeight: FontWeight.w700)),
+                            ),
+                            DataColumn(
+                              numeric: true,
+                              label: Text('Units',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
                             ),
@@ -2437,6 +2588,8 @@ class _ClassesTabState extends State<_ClassesTab> {
                           rows: filteredClasses.map((c) {
                             return DataRow(
                               cells: [
+                                DataCell(Text(c.programCode ?? '-',
+                                    style: const TextStyle(fontSize: 12, color: Color(0xFF334155)))),
                                 // Subject Code & Title
                                 DataCell(
                                   Column(
@@ -2481,6 +2634,9 @@ class _ClassesTabState extends State<_ClassesTab> {
                                     ],
                                   ),
                                 ),
+                                DataCell(Text(unitsText(c.units),
+                                    key: ValueKey('class_units_${c.classId}'),
+                                    style: const TextStyle(fontSize: 13, color: Color(0xFF334155)))),
                                 // Section / Class Name
                                 DataCell(
                                   Container(

@@ -318,30 +318,32 @@ void main() {
   });
 
   group('Subjects tab', () {
-    SubjectModel subject(String id, String code, String curriculumId, String curriculumName, {int program = 1}) => SubjectModel(
+    SubjectModel subject(String id, String code, String curriculumId, String curriculumName,
+            {int program = 1, int year = 1, int sem = 1, double lab = 0}) =>
+        SubjectModel(
           subjectId: id,
           subjectCode: code,
           subjectTitle: '$code title',
           lecUnits: 3,
-          labUnits: 0,
+          labUnits: lab,
           lecHours: 3,
-          labHours: 0,
+          labHours: lab * 3,
           programId: program,
           programCode: program == 1 ? 'BTVTED-MT' : 'BSIT',
           curriculumId: curriculumId,
           curriculumName: curriculumName,
-          yearLevel: 1,
-          defaultSemester: 1,
+          yearLevel: year,
+          defaultSemester: sem,
         );
 
-    Future<RecordingSetupBloc> pumpSubjects(WidgetTester tester) async {
+    Future<RecordingSetupBloc> pumpSubjects(WidgetTester tester, {List<SubjectModel>? subjects}) async {
       tester.view.physicalSize = const Size(1920, 1080);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(() => tester.view.resetPhysicalSize());
       final api = FakeCurriculaApi();
       getIt.registerSingleton<CurriculumRepository>(api.repo);
       addTearDown(() => getIt.unregister<CurriculumRepository>());
-      final bloc = RecordingSetupBloc(SetupState(activeTab: 2, programs: _programs, subjects: [
+      final bloc = RecordingSetupBloc(SetupState(activeTab: 2, programs: _programs, subjects: subjects ?? [
         subject('a', 'MT 101', 'old', '2021 curriculum'),
         subject('b', 'MT 101A', 'new', 'CHED 2026'),
         subject('c', 'IT 101', 'it', 'First curriculum', program: 2),
@@ -371,6 +373,38 @@ void main() {
       expect(find.text('Subjects (1)'), findsOneWidget);
       expect(find.text('MT 101A'), findsOneWidget);
       expect(find.text('MT 101'), findsNothing);
+    });
+
+    testWidgets('filters by year, term and the start of the code, and totals one term', (tester) async {
+      await pumpSubjects(tester, subjects: [
+        subject('a', 'IT 101A', 'it', 'First curriculum', program: 2),
+        subject('b', 'IT 102B', 'it', 'First curriculum', program: 2, lab: 2),
+        subject('c', 'GEC 101A', 'it', 'First curriculum', program: 2),
+        subject('d', 'IT 104A', 'it', 'First curriculum', program: 2, sem: 2),
+        subject('e', 'IT 201A', 'it', 'First curriculum', program: 2, year: 2),
+      ]);
+      expect(find.text('Subjects (5)'), findsOneWidget);
+      // No totals until one year and one term are picked.
+      expect(find.byKey(const ValueKey('subjects_totals')), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('subjects_year_filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1st').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Subjects (4)'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('subjects_term_filter')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('1st Sem').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Subjects (3)'), findsOneWidget);
+      expect(find.text('Total Lec Unit: 9    Lec Hours: 9    Lab Unit: 2    Lab Hours: 6'), findsOneWidget);
+
+      // Spaces and case do not matter: "it1" finds IT 101A and IT 102B, not GEC 101A.
+      await tester.enterText(find.byKey(const ValueKey('subjects_code_filter')), 'it1');
+      await tester.pumpAndSettle();
+      expect(find.text('Subjects (2)'), findsOneWidget);
+      expect(find.text('GEC 101A'), findsNothing);
     });
 
     testWidgets('a new subject goes to the newest curriculum unless another is picked', (tester) async {

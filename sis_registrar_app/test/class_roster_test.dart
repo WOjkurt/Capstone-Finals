@@ -220,6 +220,8 @@ void main() {
               'termId': 'term-123',
               'className': 'BSCS 1-A',
               'enrolledCount': 5,
+              'programCode': 'BSCS',
+              'units': 3,
             }
           ]),
           200,
@@ -232,6 +234,8 @@ void main() {
       expect(classes.length, 1);
       expect(classes[0].subjectCode, 'CS101');
       expect(classes[0].enrolledCount, 5);
+      // The schedule list's "Offered by" and "Units" columns.
+      expect((classes[0].programCode, classes[0].units), ('BSCS', 3.0));
     });
 
     test('getClassRoster queries /api/studyloads/class/{id}', () async {

@@ -28,6 +28,12 @@ public class ClassDto
 
     public int? ProgramID { get; set; }
 
+    /// <summary>The program that offers the subject, e.g. "BSIT".</summary>
+    public string? ProgramCode { get; set; }
+
+    /// <summary>Lecture plus laboratory units of the subject.</summary>
+    public decimal Units { get; set; }
+
     public Guid? CurriculumID { get; set; }
     public string? CurriculumName { get; set; }
 

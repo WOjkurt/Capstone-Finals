@@ -137,6 +137,17 @@ public class ClassService : IClassService
         }
 
         await FillCurriculaAsync(result);
+
+        // Looked up apart rather than Included: an Include the caller's row-level policy cannot
+        // see drops the whole class from the list, not just the code.
+        var programIds = result.Where(r => r.ProgramID.HasValue).Select(r => r.ProgramID!.Value).Distinct().ToList();
+        var programCodes = await _context.AcademicPrograms.AsNoTracking()
+            .Where(p => programIds.Contains(p.ProgramID))
+            .ToDictionaryAsync(p => p.ProgramID, p => p.ProgramCode);
+        foreach (var r in result)
+        {
+            if (r.ProgramID is int id) r.ProgramCode = programCodes.GetValueOrDefault(id);
+        }
         return result;
     }
 
@@ -414,6 +425,7 @@ public class ClassService : IClassService
             YearLevel = entity.Subject?.YearLevel,
             IsMinor = entity.Subject?.IsMinor ?? false,
             ProgramID = entity.Subject?.ProgramID,
+            Units = (entity.Subject?.LecUnits ?? 0) + (entity.Subject?.LabUnits ?? 0),
             CurriculumID = entity.Subject?.CurriculumID,
             Schedules = schedules.Select(s => new ClassScheduleDto
             {
