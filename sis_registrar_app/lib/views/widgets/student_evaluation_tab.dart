@@ -230,7 +230,8 @@ class _StudentEvaluationTabState extends State<StudentEvaluationTab> {
                                     letterSpacing: .2)),
                           ),
                           RecordTable(
-                            minWidth: 740,
+                            // Fits the student panel on a laptop (~708px); below this it scrolls.
+                            minWidth: 640,
                             columns: _columns,
                             rows: [
                               for (final s in g.value)

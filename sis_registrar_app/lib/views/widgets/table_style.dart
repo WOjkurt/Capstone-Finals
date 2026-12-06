@@ -69,26 +69,29 @@ class CompactTableButtons extends StatelessWidget {
   }
 }
 
-/// A table that fills the width it is given and scrolls sideways only when it truly cannot fit.
+/// A table laid out at exactly the width it is given, so it never scrolls sideways on a normal
+/// screen. Columns marked with a flex `columnWidth` share what the fixed ones leave and wrap their
+/// text; give the table `dataRowMaxHeight: double.infinity` so a wrapped row can grow.
 ///
-/// The `ConstrainedBox` is what makes a short table stretch instead of huddling at the left. The
-/// scroll view underneath is a last resort for a narrow window, not the normal way to read the
-/// table -- which is why the measurements above matter more than it does.
+/// Below [minWidth] the columns would be squeezed past reading, so only then does it fall back
+/// to scrolling sideways, at that width.
 class FittedTable extends StatelessWidget {
   final Widget Function(BuildContext context) builder;
+  final double minWidth;
 
-  const FittedTable({super.key, required this.builder});
+  const FittedTable({super.key, required this.builder, this.minWidth = 760});
 
   @override
   Widget build(BuildContext context) {
     return LayoutBuilder(
-      builder: (context, constraints) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minWidth: constraints.maxWidth),
+      builder: (context, constraints) {
+        final fits = constraints.hasBoundedWidth && constraints.maxWidth >= minWidth;
+        final table = SizedBox(
+          width: fits ? constraints.maxWidth : minWidth,
           child: CompactTableButtons(child: builder(context)),
-        ),
-      ),
+        );
+        return fits ? table : SingleChildScrollView(scrollDirection: Axis.horizontal, child: table);
+      },
     );
   }
 }

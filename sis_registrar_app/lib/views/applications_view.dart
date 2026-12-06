@@ -472,45 +472,43 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                  child: CompactTableButtons(
-                    child: DataTable(
+          child: FittedTable(
+            minWidth: 760,
+            builder: (context) => DataTable(
                       headingRowColor: TableStyle.headingRowColor,
                       horizontalMargin: TableStyle.horizontalMargin,
                       columnSpacing: TableStyle.columnSpacing,
                       // The name cell carries the school email underneath it now, so a row is
                       // two lines tall.
                       dataRowMinHeight: 52,
-                      dataRowMaxHeight: 64,
+                      // Grows when a long name or email wraps on a narrow window.
+                      dataRowMaxHeight: double.infinity,
                       columns: const [
                         DataColumn(
-                          label: Text('Applicant', style: TextStyle(fontWeight: FontWeight.w700)),
+                          columnWidth: IntrinsicColumnWidth(flex: 2),
+                          label: Flexible(child: Text('Applicant', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Program', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Program', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Term', style: TextStyle(fontWeight: FontWeight.w700)),
+                          columnWidth: IntrinsicColumnWidth(flex: 1),
+                          label: Flexible(child: Text('Term', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Status', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Status', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Yr', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Yr', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Paid', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Paid', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Confirmed', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Confirmed', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          label: Text('Actions', style: TextStyle(fontWeight: FontWeight.w700)),
+                          label: Flexible(child: Text('Actions', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                       ],
                       rows: [
@@ -536,14 +534,14 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                     Row(
                                       mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        _StudentNameCell(
+                                        Flexible(child: _StudentNameCell(
                                           name: name,
                                           // The surname, not the whole name: the student search
                                           // matches first OR last name on its own.
                                           searchName: app.form?.lastName ?? name,
                                           userId: app.studentUserId,
                                           onOpenStudent: widget.onOpenStudent,
-                                        ),
+                                        )),
                                       ],
                                     ),
                                     const SizedBox(height: 2),
@@ -574,10 +572,6 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                         }),
                       ],
                     ),
-                  ),
-                ),
-              );
-            },
           ),
         ),
       ),
@@ -686,7 +680,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             children: [
               const Icon(Icons.mark_email_unread_outlined, size: 16, color: Color(0xFF64748B)),
               const SizedBox(width: 8),
-              Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
+              Flexible(child: Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600))),
             ],
           ),
         ),
@@ -786,7 +780,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(app.schoolEmail!, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+          Flexible(child: Text(app.schoolEmail!, style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary))),
           if (app.status == 1 || app.status == 2) ...[
             const SizedBox(width: 4),
             IconButton(

@@ -185,18 +185,16 @@ class _CurriculaTabState extends State<CurriculaTab> {
                   : shown.isEmpty
                       ? const Center(
                           child: Text('No curricula yet. Add one to start.', style: TextStyle(color: AppColors.textSecondary)))
-                      : LayoutBuilder(
-                          builder: (context, box) => SingleChildScrollView(
-                            child: SingleChildScrollView(
-                              scrollDirection: Axis.horizontal,
-                              child: ConstrainedBox(
-                                constraints: BoxConstraints(minWidth: box.maxWidth),
-                                child: CompactTableButtons(child: DataTable(
+                      : SingleChildScrollView(
+                          child: FittedTable(
+                            minWidth: 640,
+                            builder: (context) => DataTable(
                                   headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                                   columnSpacing: TableStyle.columnSpacing,
+                                  dataRowMaxHeight: double.infinity,
                                   columns: const [
                                     DataColumn(label: Text('Program', style: TextStyle(fontWeight: FontWeight.w700))),
-                                    DataColumn(label: Text('Curriculum', style: TextStyle(fontWeight: FontWeight.w700))),
+                                    DataColumn(columnWidth: FlexColumnWidth(), label: Text('Curriculum', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(label: Text('Takes effect', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(numeric: true, label: Text('Subjects', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(numeric: true, label: Text('Students', style: TextStyle(fontWeight: FontWeight.w700))),
@@ -210,7 +208,7 @@ class _CurriculaTabState extends State<CurriculaTab> {
                                           DataCell(Text(c.programCode ?? '${c.programId}',
                                               style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.primary))),
                                           DataCell(Row(mainAxisSize: MainAxisSize.min, children: [
-                                            Text(c.name),
+                                            Flexible(child: Text(c.name)),
                                             if (c.isNewest) ...[
                                               const SizedBox(width: 6),
                                               StatusBadge.success(label: 'New students'),
@@ -270,9 +268,7 @@ class _CurriculaTabState extends State<CurriculaTab> {
                                         ],
                                       ),
                                   ],
-                                )),
-                              ),
-                            ),
+                                ),
                           ),
                         ),
             ),

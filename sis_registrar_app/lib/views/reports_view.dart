@@ -765,27 +765,29 @@ class _ReportDataTable extends StatelessWidget {
             border: Border.all(color: AppColors.border),
           ),
           clipBehavior: Clip.antiAlias,
-          child: LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: CompactTableButtons(
-                  child: DataTable(
+          child: FittedTable(
+            minWidth: 640,
+            builder: (context) => DataTable(
                     key: const ValueKey('report_table'),
                     headingRowColor: WidgetStateProperty.all(const Color(0xFFF1F5F9)),
                     headingRowHeight: 44,
                     dataRowMinHeight: 40,
-                    dataRowMaxHeight: 48,
+                    // A report can have a dozen columns; on a laptop the text ones wrap instead
+                    // of pushing the table off the page.
+                    dataRowMaxHeight: double.infinity,
                     horizontalMargin: TableStyle.horizontalMargin,
                     columnSpacing: TableStyle.columnSpacing,
                     columns: [
                       for (final (i, h) in table.headers.indexed)
                         DataColumn(
                           numeric: numeric[i],
-                          label: Text(
-                            h,
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                          columnWidth: numeric[i] ? null : const IntrinsicColumnWidth(flex: 1),
+                          // Flexible so a long header wraps rather than overflowing a narrow column.
+                          label: Flexible(
+                            child: Text(
+                              h,
+                              style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFF475569)),
+                            ),
                           ),
                         ),
                     ],
@@ -807,9 +809,6 @@ class _ReportDataTable extends StatelessWidget {
                         ),
                     ],
                   ),
-                ),
-              ),
-            ),
           ),
         ),
         Padding(
@@ -971,30 +970,26 @@ class _TransfereesReportState extends State<TransfereesReport> {
           borderRadius: BorderRadius.circular(8),
           border: Border.all(color: AppColors.border),
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) => SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minWidth: constraints.maxWidth),
-              child: CompactTableButtons(
-                child: DataTable(
+        child: FittedTable(
+          minWidth: 640,
+          builder: (context) => DataTable(
                   key: const ValueKey('transferees_table'),
+                  dataRowMaxHeight: double.infinity,
                   horizontalMargin: TableStyle.horizontalMargin,
                   columnSpacing: TableStyle.columnSpacing,
                   headingRowColor: TableStyle.headingRowColor,
                   columns: [
                     for (final h in _headers)
                       DataColumn(
-                        label: Text(h, style: const TextStyle(fontWeight: FontWeight.w700)),
+                        columnWidth: const IntrinsicColumnWidth(flex: 1),
+                        // Flexible so a long header wraps rather than overflowing a narrow column.
+                        label: Flexible(child: Text(h, style: const TextStyle(fontWeight: FontWeight.w700))),
                       ),
                   ],
                   rows: [
                     for (final r in _cells) DataRow(cells: [for (final c in r) DataCell(Text('${c ?? ''}'))]),
                   ],
                 ),
-              ),
-            ),
-          ),
         ),
       ),
     );

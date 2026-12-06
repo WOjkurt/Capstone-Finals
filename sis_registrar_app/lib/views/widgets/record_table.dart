@@ -35,7 +35,7 @@ class RecordTable extends StatelessWidget {
   final List<String>? totals;
   final double minWidth;
 
-  const RecordTable({super.key, required this.columns, required this.rows, this.totals, this.minWidth = 760});
+  const RecordTable({super.key, required this.columns, required this.rows, this.totals, this.minWidth = 600});
 
   Widget _cell(String text, RecordColumn column, {bool bold = false, Key? key}) => Padding(
         key: key,

@@ -24,11 +24,6 @@ import '../utils/numbers.dart';
 import 'widgets/table_style.dart';
 
 
-/// How wide the Subjects table's Title column may get. Without a cap the column grows to
-/// the longest title on the page and pushes the Actions column off the right edge. 240 is
-/// chosen so the whole table clears a 1600px screen with room to spare; 280 missed it by 11px.
-const double _subjectTitleWidth = 240;
-
 /// Destructive actions keep a red label while matching every other button's size and shape.
 final ButtonStyle _dangerButtonStyle = OutlinedButton.styleFrom(
   foregroundColor: const Color(0xFF991B1B),
@@ -133,7 +128,11 @@ class _SetupViewState extends State<SetupView> {
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Color(0xFFE2E8F0))),
       ),
-      child: SingleChildScrollView(
+      // Seven tabs with icons need ~1,370px. On a laptop the icons go and the padding tightens so
+      // every tab still shows without scrolling; the scroll stays only for a very narrow window.
+      child: LayoutBuilder(builder: (context, constraints) {
+        final compact = constraints.maxWidth < 1400;
+        return SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(
           children: tabs.map((t) {
@@ -145,7 +144,7 @@ class _SetupViewState extends State<SetupView> {
                     .add(SwitchSetupTab(t['index'] as int));
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 24, vertical: 16),
                 decoration: BoxDecoration(
                   border: Border(
                     bottom: BorderSide(
@@ -158,14 +157,16 @@ class _SetupViewState extends State<SetupView> {
                 ),
                 child: Row(
                   children: [
-                    Icon(
-                      t['icon'] as IconData,
-                      size: 18,
-                      color: isSelected
-                          ? AppColors.primary
-                          : const Color(0xFF64748B),
-                    ),
-                    const SizedBox(width: 8),
+                    if (!compact) ...[
+                      Icon(
+                        t['icon'] as IconData,
+                        size: 18,
+                        color: isSelected
+                            ? AppColors.primary
+                            : const Color(0xFF64748B),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     Text(
                       t['title'] as String,
                       style: TextStyle(
@@ -183,7 +184,8 @@ class _SetupViewState extends State<SetupView> {
             );
           }).toList(),
         ),
-      ),
+      );
+      }),
     );
   }
 
@@ -266,12 +268,12 @@ class _ProgramsTabState extends State<_ProgramsTab> {
     return InkWell(
       key: ValueKey('program_curricula_${p.programId}'),
       onTap: () => context.read<SetupBloc>().add(SwitchSetupTab(6)),
-      // One line per program: the newest year first, older ones beside it (a Wrap stacked them inside the row).
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+      // Newest year first, older ones beside it, onto a second line when the column is narrow.
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 4,
         children: [
-          for (final (i, c) in list.indexed) ...[
-            if (i > 0) const SizedBox(width: 6),
+          for (final c in list) ...[
             Tooltip(
               message: '${c.name}: ${c.subjectCount} subjects, ${c.studentCount} students'
                   '${c.isNewest ? '. New students get this one.' : ''}',
@@ -325,35 +327,34 @@ class _ProgramsTabState extends State<_ProgramsTab> {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints:
-                          BoxConstraints(minWidth: constraints.maxWidth),
-                      child: CompactTableButtons(child: DataTable(
+              child: FittedTable(
+                minWidth: 760,
+                builder: (context) => DataTable(
                         headingRowColor:
                             WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                         horizontalMargin: TableStyle.horizontalMargin,
                         // Tighter than the default 56, to make room for worded actions.
                         columnSpacing: TableStyle.columnSpacing,
                         dataRowMinHeight: 56,
-                        dataRowMaxHeight: 64,
+                        // Grows when a long program name or several curriculum years wrap.
+                        dataRowMaxHeight: double.infinity,
                         columns: const [
                           DataColumn(
                             label: Text('Program Code',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                           DataColumn(
+                            columnWidth: FlexColumnWidth(3),
                             label: Text('Program Name',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                           DataColumn(
+                            columnWidth: FlexColumnWidth(1.5),
                             label: Text('Major',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                           DataColumn(
+                            columnWidth: FlexColumnWidth(2.5),
                             label: Text('Curriculum years',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
@@ -407,11 +408,8 @@ class _ProgramsTabState extends State<_ProgramsTab> {
                             ],
                           );
                         }).toList(),
-                      )),
-                    ),
-                  );
-                },
-              ),
+                      ),
+),
             ),
           ),
         ],
@@ -555,17 +553,14 @@ class _TermsTab extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  return SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: ConstrainedBox(
-                      constraints:
-                          BoxConstraints(minWidth: constraints.maxWidth),
-                      child: CompactTableButtons(child: DataTable(
+              child: FittedTable(
+                minWidth: 700,
+                builder: (context) => DataTable(
                         headingRowColor:
                             WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                         horizontalMargin: TableStyle.horizontalMargin,
+                        columnSpacing: TableStyle.columnSpacing,
+                        dataRowMaxHeight: double.infinity,
                         columns: const [
                           DataColumn(
                             label: Text('Term',
@@ -576,6 +571,7 @@ class _TermsTab extends StatelessWidget {
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
                           DataColumn(
+                            columnWidth: FlexColumnWidth(),
                             label: Text('Online Enrollment',
                                 style: TextStyle(fontWeight: FontWeight.w700)),
                           ),
@@ -731,10 +727,7 @@ class _TermsTab extends StatelessWidget {
                             ],
                           );
                         }).toList(),
-                      )),
-                    ),
-                  );
-                },
+                      ),
               ),
             ),
           ),
@@ -1172,17 +1165,12 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                     ),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          return SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: ConstrainedBox(
-                              constraints: BoxConstraints(
-                                  minWidth: constraints.maxWidth),
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.vertical,
-                                child: CompactTableButtons(child: DataTable(
+                      child: SingleChildScrollView(
+                        child: FittedTable(
+                          minWidth: 560,
+                          builder: (context) => DataTable(
                                   showCheckboxColumn: false,
+                                  dataRowMaxHeight: double.infinity,
                                   headingRowColor:
                                       WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                                   horizontalMargin: TableStyle.horizontalMargin,
@@ -1190,9 +1178,8 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                   columns: const [
                                     DataColumn(label: Text('Code', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(
-                                        label: SizedBox(
-                                            width: _subjectTitleWidth,
-                                            child: Text('Title', style: TextStyle(fontWeight: FontWeight.w700)))),
+                                        columnWidth: FlexColumnWidth(),
+                                        label: Text('Title', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(label: Text('Units (Lec/Lab)', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(label: Text('Prog / Year / Sem', style: TextStyle(fontWeight: FontWeight.w700))),
                                     DataColumn(label: Text('Actions', style: TextStyle(fontWeight: FontWeight.w700))),
@@ -1226,21 +1213,16 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                             ],
                                           ),
                                         ),
-                                        // Titles vary wildly in length and a long one used to
-                                        // stretch the whole table past the screen, taking the
-                                        // Actions column with it. Capped here; the full title
-                                        // is on hover and in the row's own dialogs.
+                                        // The title takes what the other columns leave, up to
+                                        // two lines; the full title is on hover.
                                         DataCell(
                                           Tooltip(
                                             message: sub.subjectTitle,
                                             waitDuration: const Duration(milliseconds: 400),
-                                            child: SizedBox(
-                                              width: _subjectTitleWidth,
-                                              child: Text(
-                                                sub.subjectTitle,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
+                                            child: Text(
+                                              sub.subjectTitle,
+                                              maxLines: 2,
+                                              overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
                                         ),
@@ -1263,7 +1245,9 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                           Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              OutlinedButton(
+                                              // The panel is open, so this would only repeat it.
+                                              if (state.selectedSubjectForPrereqs == null) ...[
+                                                OutlinedButton(
                                                 key: ValueKey('prereqs_subject_${sub.subjectId}'),
                                                 onPressed: () {
                                                   context
@@ -1272,7 +1256,8 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                                 },
                                                 child: const Text('Prerequisites'),
                                               ),
-                                              const SizedBox(width: 8),
+                                                const SizedBox(width: 8),
+                                              ],
                                               OutlinedButton(
                                                 key: ValueKey('edit_subject_${sub.subjectId}'),
                                                 onPressed: () =>
@@ -1300,11 +1285,8 @@ class _SubjectsTabState extends State<_SubjectsTab> {
                                       ],
                                     );
                                   }).toList(),
-                                )),
-                              ),
-                            ),
-                          );
-                        },
+                                ),
+                        ),
                       ),
                     ),
                   ),
@@ -2531,17 +2513,16 @@ class _ClassesTabState extends State<_ClassesTab> {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: ConstrainedBox(
-                        constraints:
-                            BoxConstraints(minWidth: constraints.maxWidth),
-                        child: CompactTableButtons(child: DataTable(
+                child: FittedTable(
+                  minWidth: 900,
+                  builder: (context) => DataTable(
                           headingRowColor: WidgetStateProperty.all(
                               const Color(0xFFF8FAFC)),
                           horizontalMargin: TableStyle.horizontalMargin,
+                          // The house spacing; Flutter's default of 56 alone took ~290px here.
+                          columnSpacing: TableStyle.columnSpacing,
+                          // Grows when a title, a name or a second schedule wraps.
+                          dataRowMaxHeight: double.infinity,
                           columns: const [
                             DataColumn(
                               label: Text('Offered by',
@@ -2549,6 +2530,7 @@ class _ClassesTabState extends State<_ClassesTab> {
                                       TextStyle(fontWeight: FontWeight.w700)),
                             ),
                             DataColumn(
+                              columnWidth: FlexColumnWidth(2.2),
                               label: Text('Subject',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
@@ -2565,11 +2547,13 @@ class _ClassesTabState extends State<_ClassesTab> {
                                       TextStyle(fontWeight: FontWeight.w700)),
                             ),
                             DataColumn(
+                              columnWidth: FlexColumnWidth(1.4),
                               label: Text('Instructor',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
                             ),
                             DataColumn(
+                              columnWidth: FlexColumnWidth(2),
                               label: Text('Schedule',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
@@ -2673,7 +2657,7 @@ class _ClassesTabState extends State<_ClassesTab> {
                                             : const Color(0xFF94A3B8),
                                       ),
                                       const SizedBox(width: 6),
-                                      Text(
+                                      Flexible(child: Text(
                                         c.teacherName ?? 'Unassigned',
                                         style: TextStyle(
                                           fontSize: 13,
@@ -2684,14 +2668,15 @@ class _ClassesTabState extends State<_ClassesTab> {
                                               ? FontStyle.italic
                                               : FontStyle.normal,
                                         ),
-                                      ),
+                                      )),
                                     ],
                                   ),
                                 ),
                                 // Schedule
                                 DataCell(
                                   Text(
-                                    c.scheduleSummary,
+                                    // One line per meeting, rather than " | " running sideways.
+                                    c.schedules.isEmpty ? c.scheduleSummary : c.schedules.map((x) => x.summary).join('\n'),
                                     style: const TextStyle(
                                       fontSize: 12,
                                       color: Color(0xFF64748B),
@@ -2770,11 +2755,8 @@ class _ClassesTabState extends State<_ClassesTab> {
                               ],
                             );
                           }).toList(),
-                        )),
-                      ),
-                    );
-                  },
-                ),
+                        ),
+),
               ),
             ),
         ],

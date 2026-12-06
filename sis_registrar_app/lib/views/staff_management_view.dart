@@ -1024,44 +1024,45 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                               ),
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(12),
-                                child: LayoutBuilder(
-                                  builder: (context, constraints) {
-                                    return SingleChildScrollView(
-                                      scrollDirection: Axis.horizontal,
-                                      child: ConstrainedBox(
-                                        constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                                        child: CompactTableButtons(child: DataTable(
+                                child: FittedTable(
+                                  minWidth: 760,
+                                  builder: (context) => DataTable(
                                           headingRowColor:
                                               WidgetStateProperty.all(const Color(0xFFF8FAFC)),
                                           horizontalMargin: TableStyle.horizontalMargin,
+                                          // The house spacing; Flutter's default of 56 alone was ~250px here.
+                                          columnSpacing: TableStyle.columnSpacing,
+                                          dataRowMaxHeight: double.infinity,
                                           columns: const [
                                             DataColumn(
-                                              label: Text('Staff Member',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              columnWidth: IntrinsicColumnWidth(flex: 2),
+                                              label: Flexible(child: Text('Staff Member',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Role',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              label: Flexible(child: Text('Role',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Employee ID',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              label: Flexible(child: Text('Employee ID',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Position',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              columnWidth: IntrinsicColumnWidth(flex: 1),
+                                              label: Flexible(child: Text('Position',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Status',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              label: Flexible(child: Text('Status',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Created At',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              label: Flexible(child: Text('Created At',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                             DataColumn(
-                                              label: Text('Actions',
-                                                  style: TextStyle(fontWeight: FontWeight.w700)),
+                                              label: Flexible(child: Text('Actions',
+                                                  style: TextStyle(fontWeight: FontWeight.w700))),
                                             ),
                                           ],
                                           rows: filteredStaff.map((s) {
@@ -1198,10 +1199,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                               ],
                                             );
                                           }).toList(),
-                                        )),
-                                      ),
-                                    );
-                                  },
+                                        ),
                                 ),
                               ),
                             ),

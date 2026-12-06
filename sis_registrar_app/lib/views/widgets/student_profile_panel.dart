@@ -279,8 +279,8 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
             child: TabBar(
               key: const ValueKey('student_tabs'),
               controller: _tabController,
-              isScrollable: true,
-              tabAlignment: TabAlignment.start,
+              // The tabs share the panel's width rather than scrolling sideways.
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
               labelColor: AppColors.primary,
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,

@@ -493,20 +493,17 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
           // band of empty page to the right of it on a wide screen. Giving it the viewport as a
           // minimum width makes it fill the space and share the slack between the columns, while
           // still scrolling sideways when the window is genuinely too narrow.
-          LayoutBuilder(
-            builder: (context, constraints) => SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth),
-                child: CompactTableButtons(
-                  child: DataTable(
+          FittedTable(
+            minWidth: 640,
+            builder: (context) => DataTable(
                     horizontalMargin: TableStyle.horizontalMargin,
                     columnSpacing: TableStyle.columnSpacing,
                     headingRowColor: WidgetStateProperty.all(AppColors.borderSubtle),
+                    dataRowMaxHeight: double.infinity,
                     columns: const [
                       DataColumn(label: Text('Subject')),
-                      DataColumn(label: Text('Class')),
-                      DataColumn(label: Text('Instructor')),
+                      DataColumn(columnWidth: IntrinsicColumnWidth(flex: 1), label: Text('Class')),
+                      DataColumn(columnWidth: IntrinsicColumnWidth(flex: 1), label: Text('Instructor')),
                       DataColumn(label: Text('Passed'), numeric: true),
                       DataColumn(label: Text('Failed'), numeric: true),
                       DataColumn(label: Text('No final yet'), numeric: true),
@@ -552,9 +549,6 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
                         ),
                     ],
                   ),
-                ),
-              ),
-            ),
           ),
           const SizedBox(height: 8),
         ],

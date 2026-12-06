@@ -221,7 +221,9 @@ void main() {
 
     testWidgets('renders Active Term and Inactive badges, and Set Active action with two-sided dialog',
         (tester) async {
-      await tester.binding.setSurfaceSize(const Size(1200, 800));
+      // The test font draws every letter as a full square, about twice Inter's width, so the
+      // table needs more room here than it does in the app (where it fits a 1280 screen).
+      await tester.binding.setSurfaceSize(const Size(1600, 800));
 
       await tester.pumpWidget(
         MaterialApp(
