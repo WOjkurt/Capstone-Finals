@@ -89,17 +89,21 @@ NOTICE:  RLS verification passed.
 Anything else — any line starting `RLS FAILED` — means **stop**. Do not continue to step 4.
 The message names the assertion that failed.
 
-## Step 3b — The four scripts that are not in the migration
+## Step 3b — The five scripts that are not in the migration
 
-`rls_02_policies.sql` is the whole policy set, but four groups of policies were added after the
+`rls_02_policies.sql` is the whole policy set, but five groups of policies were added after the
 first switch-on and are also kept as small scripts, so a live database can be brought forward
-without re-running everything. **All four are idempotent, and all four are needed.**
+without re-running everything. **All five are idempotent, and all five are needed.**
+
+Run them in this order. `rls_09` replaces a policy `rls_08` creates, so `rls_08` must not be run
+after it — in this order that cannot happen.
 
 ```powershell
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_05_public_enrollment.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_06_reenrollment.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_07_document_requests.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_08_payment_status.sql
+psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_09_student_payment_read.sql
 ```
 
 - **rls_05** lets a stranger with no account submit the public application form (role -2).
@@ -107,6 +111,9 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_08_p
 - **rls_06** lets a signed-in old student send their own re-enrollment (role 5). Without it
   re-enrollment is broken: the submission writes four tables, all of which were staff-only, so
   Postgres refuses the first insert and nothing is saved.
+- **rls_09** lets a student read their OWN payment status (role 5), for the statement on their
+  Clearance screen. Without it the statement is silently EMPTY: the endpoint answers 200 with
+  no rows, because the policy excludes them, so nothing on screen says anything is wrong.
 - **rls_07** switches row-level security **on** for `DocumentRequests` and limits it to the
   Registrar and Admin. Run it after the `AddDocumentRequests` migration has created the table.
   Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,
@@ -157,7 +164,7 @@ psql -U dbtc_app -d dbtc_sis -c "SELECT rowsecurity, (SELECT count(*) FROM pg_po
 Expect `t` and `2`. `f` means every signed-in session can read and rewrite payment status; no row
 at all means the `AddPaymentStatus` migration has not been applied, so go back to step 1.
 
-The count cannot tell the two versions of the write policy apart, so check what it actually says:
+The count cannot tell the versions of these policies apart, so check what they actually say:
 
 ```powershell
 psql -U dbtc_app -d dbtc_sis -c "SELECT policyname, qual FROM pg_policies WHERE tablename='PaymentStatuses' ORDER BY policyname"
@@ -166,6 +173,19 @@ psql -U dbtc_app -d dbtc_sis -c "SELECT policyname, qual FROM pg_policies WHERE 
 `PaymentStatuses_write` must read `is_accounting()` **alone**. If `is_registrar()` is still in
 there, this database has the first version and the Registrar can still write payment status
 however the API is configured — re-run `rls_08`.
+
+`PaymentStatuses_read` must contain `is_student() AND owns("UserID")`. If it does not, this
+database predates rls_09 and every student's payment statement will be empty — re-run `rls_09`.
+
+Then prove the student branch actually bites, which is the half no test suite can see. Needs
+`-U postgres`, because `dbtc_app` may not `SET ROLE`:
+
+```powershell
+psql -U postgres -d dbtc_sis -c "SET ROLE dbtc_api; SELECT set_config('app.role','5',true), set_config('app.user_id','<a student UserID with a recorded term>',true); SELECT count(*) AS rows, count(DISTINCT \"UserID\") AS students FROM \"PaymentStatuses\""
+```
+
+`students` must be **1**, never more. A `2` or higher means one student can read another's
+payment status and the policy is wrong.
 
 ## Step 4 — The switch
 
