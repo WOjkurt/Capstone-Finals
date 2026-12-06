@@ -57,9 +57,10 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a returning student is labelled, and Review highlights what changed', (tester) async {
+  testWidgets('no Returning tag in the list, and Review highlights what changed', (tester) async {
     await pump(tester, app(changed: ['Mobile Number', 'Barangay', 'Father']));
-    expect(find.text('Returning'), findsOneWidget);
+    // The tag was taken off the list; Review and Approve still say it.
+    expect(find.text('Returning'), findsNothing);
 
     // Review is behind the row's overflow now: the row's own next step is the button, and for a
     // pending application that is Approve.

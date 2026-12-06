@@ -544,10 +544,6 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                           userId: app.studentUserId,
                                           onOpenStudent: widget.onOpenStudent,
                                         ),
-                                        if (app.isReturning) ...[
-                                          const SizedBox(width: 8),
-                                          const _ReturningChip(),
-                                        ],
                                       ],
                                     ),
                                     const SizedBox(height: 2),
@@ -696,7 +692,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         ),
         const DataCell(dash),
         const DataCell(dash),
-        DataCell(StatusBadge.pending(label: 'New response')),
+        DataCell(StatusBadge.tag(label: 'New response', icon: Icons.access_time_rounded)),
         const DataCell(dash),
         // One cell fewer since the school email moved under the name: a response has no
         // account, so there was never an address to show here anyway.
@@ -772,7 +768,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       // No account yet means nobody for Accounting to hold, which is not the same as paid.
       return const Text('—', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
     }
-    return app.hasUnpaidBalance ? StatusBadge.danger(label: 'Not paid') : StatusBadge.success(label: 'Paid');
+    return app.hasUnpaidBalance
+        ? StatusBadge.tag(label: 'Not paid', icon: Icons.cancel_outlined)
+        : StatusBadge.tag(label: 'Paid', icon: Icons.check_circle_outline_rounded);
   }
 
   Widget _renderStatusBadge(int status) => StatusBadge.forEnrollmentStatus(status);
@@ -1702,23 +1700,4 @@ class _ApplicationDetailDialog extends StatelessWidget {
       child: pair,
     );
   }
-}
-
-/// Small label for an old student who enrolled again online.
-class _ReturningChip extends StatelessWidget {
-  const _ReturningChip();
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(
-      color: const Color(0xFFE8F2FA),
-      borderRadius: BorderRadius.circular(12),
-      border: Border.all(color: const Color(0xFF93C5FD)),
-    ),
-    child: const Text(
-      'Returning',
-      style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFF014F8E)),
-    ),
-  );
 }
