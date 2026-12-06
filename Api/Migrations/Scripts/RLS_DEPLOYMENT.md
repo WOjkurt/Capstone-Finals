@@ -181,11 +181,16 @@ Then prove the student branch actually bites, which is the half no test suite ca
 `-U postgres`, because `dbtc_app` may not `SET ROLE`:
 
 ```powershell
-psql -U postgres -d dbtc_sis -c "SET ROLE dbtc_api; SELECT set_config('app.role','5',true), set_config('app.user_id','<a student UserID with a recorded term>',true); SELECT count(*) AS rows, count(DISTINCT \"UserID\") AS students FROM \"PaymentStatuses\""
+psql -U postgres -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_09_check.sql
 ```
 
-`students` must be **1**, never more. A `2` or higher means one student can read another's
-payment status and the policy is wrong.
+A file, not `psql -c`: the query needs double-quoted identifiers, and PowerShell strips them
+out of a `-c` string. Postgres then folds `"PaymentStatuses"` to lowercase and answers
+`relation "paymentstatuses" does not exist`, which looks like a broken database and is only a
+broken command line. The script picks a student itself, so there is nothing to paste in.
+
+`distinct_students` must be **1**, or **0** if Accounting has recorded nothing yet. A `2` or
+higher means one student can read another's payment status and the policy is wrong.
 
 ## Step 4 — The switch
 
