@@ -144,21 +144,26 @@ class StudentRepository {
   /// What Accounting has recorded for each of the student's own terms, newest first.
   ///
   /// Not a list of payments: the system stores no amounts at all, only what the office settled
-  /// per term. Soft-failing for the same reason as [getTermYearLevels] -- this sits beside the
-  /// clearance list, and a payment lookup that is down should not take the clearance with it.
+  /// per term.
+  ///
+  /// Throws when the lookup fails, rather than answering with an empty list. An empty list
+  /// means "the office has recorded nothing for you", and a failure dressed up as that made the
+  /// whole section vanish without a word -- which testers reported as the screen not changing.
+  /// The caller catches it, so the clearance list beside it still shows.
   Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async {
-    try {
-      final headers = await _auth.getAuthHeaders();
-      final uri = Uri.parse('$baseUrl/api/Me/payment-statuses');
-      final res = await http.get(uri, headers: headers);
-      if (res.statusCode != 200) return const [];
-      final list = jsonDecode(res.body) as List<dynamic>;
-      return list
-          .map((e) => StudentPaymentStatusModel.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      return const [];
+    final headers = await _auth.getAuthHeaders();
+    final uri = Uri.parse('$baseUrl/api/Me/payment-statuses');
+    final res = await http.get(uri, headers: headers);
+    if (res.statusCode != 200) {
+      throw ApiException(
+        statusCode: res.statusCode,
+        message: _extractMessage(res.body),
+      );
     }
+    final list = jsonDecode(res.body) as List<dynamic>;
+    return list
+        .map((e) => StudentPaymentStatusModel.fromJson(e as Map<String, dynamic>))
+        .toList();
   }
 
   /// Every grade the student is allowed to see, or one term's worth when [termId] is given.

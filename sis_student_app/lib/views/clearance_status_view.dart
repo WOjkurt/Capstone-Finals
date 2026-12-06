@@ -149,13 +149,15 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
             child: _buildClearanceList(state),
           ),
         ),
-        if (state.payments.isNotEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: _buildPaymentStatement(context, state),
-            ),
+        // Always shown. It used to disappear when there was nothing to list, so a student with
+        // no recorded terms -- or a lookup that failed -- saw a screen with no sign the section
+        // existed at all.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: _buildPaymentStatement(context, state),
           ),
+        ),
       ];
     }
 
@@ -281,9 +283,11 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
                 borderRadius: BorderRadius.circular(10),
                 border: Border.all(color: AppColors.border),
               ),
-              child: isPhone
-                  ? _paymentCards(state.payments)
-                  : _paymentTable(state.payments),
+              child: state.payments.isEmpty
+                  ? _paymentNotice(state.paymentsFailed)
+                  : isPhone
+                      ? _paymentCards(state.payments)
+                      : _paymentTable(state.payments),
             ),
             for (final p in notes) ...[
               const SizedBox(height: 8),
@@ -303,6 +307,38 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// What stands in for the statement when there is no row to show.
+  Widget _paymentNotice(bool failed) {
+    return Padding(
+      key: ValueKey(failed ? 'payment_failed' : 'payment_empty'),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            failed ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+            size: 18,
+            color: failed ? AppColors.error : AppColors.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              failed
+                  ? 'Your payment status could not be loaded right now. Pull down or press '
+                      'refresh to try again.'
+                  : 'The Accounting Office has not recorded a payment status for you yet.',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textPrimary,
+                height: 1.4,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

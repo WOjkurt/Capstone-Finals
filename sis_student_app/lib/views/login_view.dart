@@ -63,14 +63,17 @@ class _LoginViewState extends State<LoginView> {
 
   @override
   Widget build(BuildContext context) {
+    // On a phone the outer margin and the card's padding together cost 128px of a 375px screen,
+    // and the domain chip took half of what was left, so the name itself got about 60px.
+    final isPhone = MediaQuery.sizeOf(context).width < 480;
     return Scaffold(
       backgroundColor: AppColors.sidebarBg,
       body: Center(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(isPhone ? 12 : 24),
           child: Container(
             width: 440,
-            padding: const EdgeInsets.all(40),
+            padding: EdgeInsets.all(isPhone ? 20 : 40),
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(16),
@@ -224,13 +227,25 @@ class _LoginViewState extends State<LoginView> {
                     controller: _emailController,
                     keyboardType: TextInputType.emailAddress,
                     autocorrect: false,
+                    // Only the phone layout shows the address being built, under the field.
+                    onChanged: isPhone ? (_) => setState(() {}) : null,
                     decoration: InputDecoration(
                       hintText: 'firstname.lastname',
                       prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                      // On a phone the domain moves under the field, so the whole width is
+                      // left for typing, and the student still sees the address they will
+                      // sign in with.
+                      helperText: isPhone
+                          ? (_email.isEmpty ? 'firstname.lastname$_schoolDomain' : _email)
+                          : null,
+                      helperStyle: const TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF475569),
+                      ),
                       // Wrapped in a Row with mainAxisSize.min so the box hugs the text. A
                       // Container with an alignment and no width takes every pixel it is
                       // offered, which swallowed the whole field and left nowhere to type.
-                      suffixIcon: Row(
+                      suffixIcon: isPhone ? null : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(

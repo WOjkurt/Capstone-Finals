@@ -38,9 +38,14 @@ class ClearanceLoaded extends ClearanceState {
   /// at, when in fact it is a term somebody has looked at and recorded nothing for.
   final List<StudentPaymentStatusModel> payments;
 
+  /// True when the payment lookup itself failed, as opposed to coming back with nothing. The
+  /// two need different words on screen: one is "nothing recorded yet", the other "try again".
+  final bool paymentsFailed;
+
   ClearanceLoaded({
     required this.clearances,
     this.payments = const [],
+    this.paymentsFailed = false,
   });
 
   int get totalTerms => clearances.length;
@@ -74,11 +79,15 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     }
 
     try {
-      // Both at once: the payment lookup soft-fails on its own, so it cannot delay or break
+      // Both at once. The payment lookup's failure is caught on its own, so it cannot break
       // the clearance list it sits beside.
-      final results = await Future.wait([
+      var paymentsFailed = false;
+      final results = await Future.wait<Object>([
         _repository.getGradeClearances(event.userId),
-        _repository.getMyPaymentStatuses(),
+        _repository.getMyPaymentStatuses().catchError((Object _) {
+          paymentsFailed = true;
+          return const <StudentPaymentStatusModel>[];
+        }),
       ]);
       final list = results[0] as List<GradeClearanceModel>;
       final paid = results[1] as List<StudentPaymentStatusModel>;
@@ -86,7 +95,11 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
       // Backend orders ascending (older terms first); reverse so most recent is first
       final recentFirst = list.reversed.toList();
 
-      emit(ClearanceLoaded(clearances: recentFirst, payments: paid));
+      emit(ClearanceLoaded(
+        clearances: recentFirst,
+        payments: paid,
+        paymentsFailed: paymentsFailed,
+      ));
     } catch (e, st) {
       emit(ClearanceError(getFriendlyErrorMessage(e, st)));
     }

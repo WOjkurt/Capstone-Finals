@@ -34,8 +34,13 @@ class MockStudentRepository implements StudentRepository {
   @override
   Future<Map<String, int>> getTermYearLevels() async => termYearLevels;
 
+  bool paymentsShouldThrow = false;
+
   @override
-  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async => payments;
+  Future<List<StudentPaymentStatusModel>> getMyPaymentStatuses() async {
+    if (paymentsShouldThrow) throw Exception('payment lookup failed');
+    return payments;
+  }
 
   @override
   Future<List<AcademicTermModel>> getAllTerms() async => [];
@@ -322,8 +327,8 @@ void main() {
       bloc.close();
     });
 
-    testWidgets('no statement at all when the office has recorded nothing', (tester) async {
-      // Also the soft-fail path: the clearance list is the point of the screen and still shows.
+    testWidgets('says so when the office has recorded nothing', (tester) async {
+      // The section used to vanish here, which testers read as the screen not having changed.
       repo.clearances = [term1Clearance, term2Clearance];
       repo.payments = const [];
       final bloc = ClearanceBloc(repo);
@@ -331,7 +336,25 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest(bloc));
       await tester.pumpAndSettle();
 
-      expect(find.text('Payment Status'), findsNothing);
+      expect(find.text('Payment Status'), findsOneWidget);
+      expect(find.byKey(const ValueKey('payment_empty')), findsOneWidget);
+      expect(find.textContaining('has not recorded a payment status'), findsOneWidget);
+      expect(find.byType(StatusBadge), findsNWidgets(2));
+
+      bloc.close();
+    });
+
+    testWidgets('a failed payment lookup says so, and the clearance list still shows', (tester) async {
+      repo.clearances = [term1Clearance, term2Clearance];
+      repo.paymentsShouldThrow = true;
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('payment_failed')), findsOneWidget);
+      expect(find.textContaining('could not be loaded'), findsOneWidget);
+      expect(find.textContaining('has not recorded'), findsNothing);
       expect(find.byType(StatusBadge), findsNWidgets(2));
 
       bloc.close();

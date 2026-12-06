@@ -623,6 +623,27 @@ void main() {
       expect(find.text('name@dbtc-cebu.edu.ph'), findsNothing);
     });
 
+    /// Testers said the email field was too short to type in on a phone. The domain chip and the
+    /// page's padding left the name about a sixth of the screen.
+    testWidgets('on a phone the name gets most of the width, and the full address shows under it',
+        (tester) async {
+      tester.view.physicalSize = const Size(375, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(signInPage());
+      await tester.pumpAndSettle();
+
+      final field = find.byType(TextFormField).first;
+      final editable = find.descendant(of: field, matching: find.byType(EditableText));
+      expect(tester.getSize(editable).width, greaterThan(220));
+
+      expect(find.text('firstname.lastname@dbtc-cebu.edu.ph'), findsOneWidget);
+      await tester.enterText(field, 'juan.delacruz');
+      await tester.pump();
+      expect(find.text('juan.delacruz@dbtc-cebu.edu.ph'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     /// The applicant's own address is a different field in a different form, and it must keep
     /// taking any address at all -- an applicant has no school email yet.
     testWidgets('the Enroll form still takes a personal address', (tester) async {
