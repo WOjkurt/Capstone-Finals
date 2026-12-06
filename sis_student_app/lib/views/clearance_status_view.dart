@@ -149,6 +149,13 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
             child: _buildClearanceList(state),
           ),
         ),
+        if (state.payments.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+              child: _buildPaymentStatement(context, state),
+            ),
+          ),
       ];
     }
 
@@ -174,7 +181,7 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
                 if (i > 0)
                   const Divider(
                       height: 1, thickness: 1, color: AppColors.border),
-                _buildClearanceRow(context, state, state.clearances[i]),
+                _buildClearanceRow(state.clearances[i]),
               ],
             ],
           ),
@@ -183,13 +190,8 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
     );
   }
 
-  Widget _buildClearanceRow(
-    BuildContext context,
-    ClearanceLoaded state,
-    GradeClearanceModel item,
-  ) {
+  Widget _buildClearanceRow(GradeClearanceModel item) {
     final dateFormat = DateFormat('MMM d, yyyy');
-    final payment = state.paymentFor(item.termId);
 
     final String detail;
     if (item.isCleared) {
@@ -203,10 +205,7 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
       detail = 'Settle requirements with the Registrar';
     }
 
-    // Only a term Accounting has recorded something for opens. A row that opens onto "nothing
-    // recorded" teaches the student that tapping is pointless, and they stop tapping the rows
-    // that do have something.
-    final row = Padding(
+    return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
@@ -239,110 +238,181 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
           item.isCleared
               ? StatusBadge.success(label: 'Cleared')
               : StatusBadge.danger(label: 'Withheld'),
-          if (payment != null) ...[
-            const SizedBox(width: 4),
-            const Icon(Icons.chevron_right_rounded,
-                size: 20, color: AppColors.textSecondary),
-          ],
         ],
       ),
     );
-
-    if (payment == null) return row;
-
-    return InkWell(
-      key: ValueKey('clearance_row_${item.termId}'),
-      onTap: () => _showPaymentSheet(context, item, payment),
-      child: row,
-    );
   }
 
-  /// What Accounting recorded for one term.
+  // ── Payment Statement ──────────────────────────────────────────────────────
+
+  /// The student's own copy of the statement the Accounting Office prints.
   ///
-  /// It says outright that no amount is held here. Students asked to see this so they could
-  /// check a zero balance before enrolling, and this screen cannot tell them that -- so it says
-  /// which office can, rather than letting "Paid in full" be read as a cleared account.
-  void _showPaymentSheet(
-    BuildContext context,
-    GradeClearanceModel item,
-    StudentPaymentStatusModel payment,
-  ) {
-    final dateFormat = DateFormat('MMM d, yyyy');
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+  /// Same columns, same wording, same closing line as `payment_pdf.dart` in the registrar app,
+  /// because a student who reads one thing here and is handed another at the counter has been
+  /// given two answers. It shows no amounts, and says so, since the system holds none.
+  Widget _buildPaymentStatement(BuildContext context, ClearanceLoaded state) {
+    final isPhone = MediaQuery.sizeOf(context).width < 700;
+    final notes = state.payments.where((p) => (p.note ?? '').trim().isNotEmpty).toList();
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 800),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Payment Status',
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            const Text(
+              'Recorded by the Accounting Office',
+              style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              clipBehavior: Clip.antiAlias,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: isPhone
+                  ? _paymentCards(state.payments)
+                  : _paymentTable(state.payments),
+            ),
+            for (final p in notes) ...[
+              const SizedBox(height: 8),
               Text(
-                payment.termLabel ?? item.termLabel ?? 'Academic Term',
+                '${p.termLabel ?? 'This term'}: ${p.note!.trim()}',
                 style: const TextStyle(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w700,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'Recorded by the Accounting Office',
-                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 16),
-              _sheetRow('Payment', payment.paymentFormLabel),
-              _sheetRow('Plan', payment.planLabel),
-              _sheetRow(
-                'Enrollment fee',
-                payment.enrollmentFeePaid ? 'Settled' : 'Not yet settled',
-              ),
-              if (payment.recordedAt != null)
-                _sheetRow('Recorded',
-                    dateFormat.format(payment.recordedAt!.toLocal())),
-              if (payment.updatedAt != null)
-                _sheetRow('Last updated',
-                    dateFormat.format(payment.updatedAt!.toLocal())),
-              const SizedBox(height: 16),
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Text(
-                  'This is what the office has recorded, not a statement of account. '
-                  'For your balance, ask the Accounting Office.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textPrimary),
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
                 ),
               ),
             ],
-          ),
+            const SizedBox(height: 10),
+            const Text(
+              'This statement records what has been settled. It is not a receipt and shows no '
+              'amounts; for balances, see the Accounting Office.',
+              style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
+            ),
+          ],
         ),
       ),
     );
   }
 
-  Widget _sheetRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5),
+  /// The wide layout: the office's five columns, in the office's order.
+  Widget _paymentTable(List<StudentPaymentStatusModel> rows) {
+    const head = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: AppColors.textPrimary,
+    );
+    const cell = TextStyle(fontSize: 12, color: AppColors.textPrimary);
+
+    return Table(
+      columnWidths: const {
+        0: FlexColumnWidth(2.2),
+        1: FlexColumnWidth(1.8),
+        2: FlexColumnWidth(2.2),
+        3: FlexColumnWidth(1.6),
+        4: FlexColumnWidth(2.2),
+      },
+      children: [
+        const TableRow(
+          decoration: BoxDecoration(color: AppColors.borderSubtle),
+          children: [
+            _StatementCell('Term', style: head),
+            _StatementCell('Status', style: head),
+            _StatementCell('Form of payment', style: head),
+            _StatementCell('Enrollment fee', style: head),
+            _StatementCell('Recorded by', style: head),
+          ],
+        ),
+        for (final p in rows)
+          TableRow(
+            decoration: const BoxDecoration(
+              border: Border(top: BorderSide(color: AppColors.border)),
+            ),
+            children: [
+              // The key goes on a cell, not the TableRow: a TableRow is configuration, not a
+              // widget, so a key on it never reaches the tree for anything to find.
+              _StatementCell(
+                p.termLabel ?? '-',
+                style: cell,
+                key: ValueKey('payment_row_${p.termId}'),
+              ),
+              _StatementCell(p.planLabel, style: cell),
+              _StatementCell(p.paymentFormLabel, style: cell),
+              _StatementCell(p.enrollmentFeeLabel, style: cell),
+              _StatementCell(p.recordedByName ?? '-', style: cell),
+            ],
+          ),
+      ],
+    );
+  }
+
+  /// The phone layout. Five columns do not fit a 375px screen, and the testers read this on
+  /// their phones -- so each term becomes a block with its fields labelled.
+  Widget _paymentCards(List<StudentPaymentStatusModel> rows) {
+    return Column(
+      children: [
+        for (var i = 0; i < rows.length; i++) ...[
+          if (i > 0)
+            const Divider(height: 1, thickness: 1, color: AppColors.border),
+          Padding(
+            key: ValueKey('payment_row_${rows[i].termId}'),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  rows[i].termLabel ?? 'Academic Term',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                _statementField('Status', rows[i].planLabel),
+                _statementField('Form of payment', rows[i].paymentFormLabel),
+                _statementField('Enrollment fee', rows[i].enrollmentFeeLabel),
+                _statementField('Recorded by', rows[i].recordedByName ?? '-'),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _statementField(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             SizedBox(
-              width: 128,
+              width: 132,
               child: Text(
                 label,
                 style: const TextStyle(
-                    fontSize: 13, color: AppColors.textSecondary),
+                  fontSize: 12,
+                  color: AppColors.textSecondary,
+                ),
               ),
             ),
             Expanded(
               child: Text(
                 value,
                 style: const TextStyle(
-                  fontSize: 13,
+                  fontSize: 12,
                   fontWeight: FontWeight.w600,
                   color: AppColors.textPrimary,
                 ),
@@ -399,4 +469,18 @@ class _ClearanceStatusViewState extends State<ClearanceStatusView> {
       ),
     );
   }
+}
+
+/// One cell of the wide statement table, padded like the office's printed one.
+class _StatementCell extends StatelessWidget {
+  final String text;
+  final TextStyle style;
+
+  const _StatementCell(this.text, {required this.style, super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        child: Text(text, style: style),
+      );
 }

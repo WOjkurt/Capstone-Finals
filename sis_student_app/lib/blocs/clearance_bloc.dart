@@ -29,20 +29,19 @@ class ClearanceLoading extends ClearanceState {}
 class ClearanceLoaded extends ClearanceState {
   final List<GradeClearanceModel> clearances;
 
-  /// What Accounting has recorded, by term id. Empty when they have recorded nothing, and also
-  /// when the lookup failed -- the clearance list is the point of this screen and still shows.
-  final Map<String, StudentPaymentStatusModel> payments;
+  /// The student's payment statement, newest term first -- every term the office has a row for,
+  /// including ones they have recorded nothing against yet. Empty when there are none, and also
+  /// when the lookup failed: the clearance list is the point of this screen and still shows.
+  ///
+  /// Terms with nothing filled in are kept rather than hidden, because the office's own printed
+  /// statement keeps them. A term missing from the list would read as a term nobody has looked
+  /// at, when in fact it is a term somebody has looked at and recorded nothing for.
+  final List<StudentPaymentStatusModel> payments;
 
   ClearanceLoaded({
     required this.clearances,
-    this.payments = const {},
+    this.payments = const [],
   });
-
-  /// What Accounting recorded for [termId], or null if nothing worth showing.
-  StudentPaymentStatusModel? paymentFor(String termId) {
-    final p = payments[termId];
-    return (p != null && p.hasAnything) ? p : null;
-  }
 
   int get totalTerms => clearances.length;
 
@@ -87,10 +86,7 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
       // Backend orders ascending (older terms first); reverse so most recent is first
       final recentFirst = list.reversed.toList();
 
-      emit(ClearanceLoaded(
-        clearances: recentFirst,
-        payments: {for (final p in paid) p.termId: p},
-      ));
+      emit(ClearanceLoaded(clearances: recentFirst, payments: paid));
     } catch (e, st) {
       emit(ClearanceError(getFriendlyErrorMessage(e, st)));
     }

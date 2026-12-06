@@ -27,15 +27,15 @@ public class PaymentStatusDto
 }
 
 /// <summary>
-/// What a student is shown for one of their own terms on the Clearance screen.
+/// One line of the student's own payment statement, as the Accounting Office already writes it.
 ///
 /// <para>
-/// Deliberately smaller than <see cref="PaymentStatusDto"/>. It drops Accounting's free-text
-/// <c>Note</c>, which is written by one clerk for the next and may say things about a student
-/// that were never meant to be read back to them -- the same reason a grade's
-/// <c>ModificationReason</c> is kept off the student's copy. It drops the recording clerk's name
-/// too: a student with a question goes to the Accounting Office, not to a person, and naming
-/// whoever happened to tick the box invites them to go round the office instead of to it.
+/// This carries the same columns as the printed slip in the registrar app
+/// (<c>payment_pdf.dart</c>), including the recording clerk and the note, because that slip is
+/// handed to the student across the counter today. Its own reasoning is the point: it says what
+/// was recorded, "by whom and when -- which is exactly what a student arguing 'but I already
+/// paid' needs". A screen that showed the student less than the paper they can ask for would
+/// send them to the counter to get the rest, which is the opposite of why it exists.
 /// </para>
 /// <para>
 /// There is no amount here because there is no amount anywhere in this system. This says what
@@ -54,6 +54,12 @@ public class StudentPaymentStatusDto
     public string PlanLabel { get; set; } = "Not recorded";
 
     public bool EnrollmentFeePaid { get; set; }
+
+    /// <summary>Accounting's note for the term, as it appears on the printed statement.</summary>
+    public string? Note { get; set; }
+
+    /// <summary>Who in the office recorded it. On the slip as "Recorded by".</summary>
+    public string? RecordedByName { get; set; }
 
     /// <summary>When Accounting first recorded this term.</summary>
     public DateTime RecordedAt { get; set; }

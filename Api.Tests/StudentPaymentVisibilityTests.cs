@@ -13,12 +13,13 @@ using Xunit;
 namespace Api.Tests;
 
 /// <summary>
-/// What a student may see of what Accounting recorded, now that Clearance opens a term.
+/// What a student may see of what Accounting recorded, now that Clearance carries the statement.
 ///
-/// Two things are being protected here: that one student cannot reach another's row, and that
-/// the office's internal note and the clerk's name do not travel to the student. The row-level
-/// policy (rls_09) is the other half and no test can see it -- these tests cover the half that
-/// lives in code.
+/// The thing being protected is that one student cannot reach another's row. The columns match
+/// the slip the office already prints and hands over (payment_pdf.dart), note and clerk
+/// included, so the screen and the paper cannot give a student two different answers. The
+/// row-level policy (rls_09) is the other half and no test can see it -- these tests cover the
+/// half that lives in code.
 /// </summary>
 public class StudentPaymentVisibilityTests : IDisposable
 {
@@ -93,24 +94,19 @@ public class StudentPaymentVisibilityTests : IDisposable
     }
 
     [Fact]
-    public async Task The_offices_note_never_reaches_the_student()
+    public async Task The_statement_carries_the_same_columns_the_office_prints()
     {
-        // Accounting's note is written by one clerk for the next. It is the same reason a grade's
-        // ModificationReason is kept off the student's copy.
-        Record(_student, note: "Mother called, says they will pay after harvest");
+        // The office's slip shows the note and who recorded it, and is handed to the student
+        // across the counter. A screen that showed less would send them to the counter for the
+        // rest, which is the opposite of why it exists.
+        Record(_student, note: "Second installment due in January");
 
         var result = await Controller(_student).GetOwnPaymentStatuses();
-        var rows = Assert.IsType<List<StudentPaymentStatusDto>>(
-            Assert.IsType<OkObjectResult>(result).Value);
+        var row = Assert.Single(Assert.IsType<List<StudentPaymentStatusDto>>(
+            Assert.IsType<OkObjectResult>(result).Value));
 
-        var properties = typeof(StudentPaymentStatusDto).GetProperties().Select(p => p.Name).ToList();
-        Assert.DoesNotContain("Note", properties);
-        Assert.DoesNotContain("RecordedByName", properties);
-
-        // And nothing of the note survives anywhere in what is sent.
-        var serialized = System.Text.Json.JsonSerializer.Serialize(rows);
-        Assert.DoesNotContain("harvest", serialized);
-        Assert.DoesNotContain("Cora", serialized);
+        Assert.Equal("Second installment due in January", row.Note);
+        Assert.Equal("Cora Cashier", row.RecordedByName);
     }
 
     [Fact]

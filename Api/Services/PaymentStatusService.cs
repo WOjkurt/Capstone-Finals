@@ -137,6 +137,8 @@ public class PaymentStatusService : IPaymentStatusService
             PaymentFormLabel = r.PaymentFormLabel,
             PlanLabel = r.PlanLabel,
             EnrollmentFeePaid = r.EnrollmentFeePaid,
+            Note = r.Note,
+            RecordedByName = r.RecordedByName,
             RecordedAt = r.RecordedAt,
             UpdatedAt = r.UpdatedAt,
         }).ToList();

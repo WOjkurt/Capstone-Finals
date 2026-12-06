@@ -186,9 +186,14 @@ void main() {
       bloc.close();
     });
 
-    // ── Tapping a term to see what Accounting recorded ─────────────────────
+    // ── The payment statement ─────────────────────────────────────
 
-    testWidgets('a term Accounting has recorded opens, and shows the status', (tester) async {
+    testWidgets('shows the office\'s columns, in the office\'s wording', (tester) async {
+      // The same five columns as the printed slip, so the screen and the paper agree.
+      tester.view.physicalSize = const Size(1400, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
       repo.clearances = [term2Clearance];
       repo.payments = [
         StudentPaymentStatusModel(
@@ -197,6 +202,7 @@ void main() {
           paymentFormLabel: 'GCash',
           planLabel: 'Paid in full',
           enrollmentFeePaid: true,
+          recordedByName: 'Cora Cashier',
           recordedAt: DateTime(2026, 8, 2),
         ),
       ];
@@ -205,73 +211,119 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest(bloc));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byKey(const ValueKey('clearance_row_term-2')));
-      await tester.pumpAndSettle();
+      expect(find.text('Term'), findsOneWidget);
+      expect(find.text('Status'), findsOneWidget);
+      expect(find.text('Form of payment'), findsOneWidget);
+      expect(find.text('Enrollment fee'), findsOneWidget);
+      expect(find.text('Recorded by'), findsOneWidget);
 
-      expect(find.text('GCash'), findsOneWidget);
       expect(find.text('Paid in full'), findsOneWidget);
-      expect(find.text('Settled'), findsOneWidget);
-      expect(find.text('Recorded by the Accounting Office'), findsOneWidget);
+      expect(find.text('GCash'), findsOneWidget);
+      expect(find.text('Paid'), findsOneWidget);
+      expect(find.text('Cora Cashier'), findsOneWidget);
 
       bloc.close();
     });
 
-    testWidgets('the sheet says it is not a statement of account', (tester) async {
-      // The students asked for this so they could check a zero balance. It cannot tell them
-      // that, and "Paid in full" must not be left to stand in for it.
-      repo.clearances = [term2Clearance];
+    testWidgets('a term with nothing recorded is still listed', (tester) async {
+      // What the office's own statement does. A term left out would read as one nobody has
+      // looked at, when it is one somebody looked at and recorded nothing for.
+      tester.view.physicalSize = const Size(1400, 1200);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      repo.clearances = [term1Clearance];
       repo.payments = [
-        StudentPaymentStatusModel(
-          termId: 'term-2',
-          planLabel: 'Installment',
-          paymentFormLabel: 'Cash',
+        const StudentPaymentStatusModel(
+          termId: 'term-1',
+          termLabel: '2026-2027 (1st Sem)',
         ),
       ];
       final bloc = ClearanceBloc(repo);
 
       await tester.pumpWidget(createWidgetUnderTest(bloc));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('clearance_row_term-2')));
-      await tester.pumpAndSettle();
 
-      expect(find.textContaining('not a statement of account'), findsOneWidget);
-      expect(find.textContaining('ask the Accounting Office'), findsOneWidget);
-
-      bloc.close();
-    });
-
-    testWidgets('a term with nothing recorded does not pretend to open', (tester) async {
-      // A row that opens onto "nothing recorded" teaches the student that tapping is pointless.
-      repo.clearances = [term1Clearance];
-      repo.payments = const [];
-      final bloc = ClearanceBloc(repo);
-
-      await tester.pumpWidget(createWidgetUnderTest(bloc));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('clearance_row_term-1')), findsNothing);
-      expect(find.byIcon(Icons.chevron_right_rounded), findsNothing);
+      expect(find.byKey(const ValueKey('payment_row_term-1')), findsOneWidget);
+      expect(find.text('2026-2027 (1st Sem)'), findsOneWidget);
+      expect(find.text('Not recorded'), findsNWidgets(2));
+      expect(find.text('Not paid'), findsOneWidget);
 
       bloc.close();
     });
 
-    testWidgets('an empty row from the office counts as nothing recorded', (tester) async {
-      // Accounting may create a row before they know anything: no form, no plan, fee not ticked.
+    testWidgets('it says it is not a receipt and carries no amounts', (tester) async {
+      // Verbatim from the printed statement. Students asked for this so they could check a zero
+      // balance; it cannot tell them that, and must not look as though it can.
       repo.clearances = [term2Clearance];
-      repo.payments = [const StudentPaymentStatusModel(termId: 'term-2')];
+      repo.payments = [
+        const StudentPaymentStatusModel(termId: 'term-2', planLabel: 'Installment'),
+      ];
       final bloc = ClearanceBloc(repo);
 
       await tester.pumpWidget(createWidgetUnderTest(bloc));
       await tester.pumpAndSettle();
 
-      expect(find.byKey(const ValueKey('clearance_row_term-2')), findsNothing);
+      expect(find.textContaining('It is not a receipt and shows no amounts'),
+          findsOneWidget);
+      expect(find.textContaining('for balances, see the Accounting Office'),
+          findsOneWidget);
 
       bloc.close();
     });
 
-    testWidgets('a failed payment lookup still shows the clearance list', (tester) async {
-      // The repository soft-fails to an empty list; the clearance rows are the point of the
-      // screen and must survive Accounting being unreachable.
+    testWidgets("the office's note for a term is shown under the table", (tester) async {
+      repo.clearances = [term2Clearance];
+      repo.payments = [
+        const StudentPaymentStatusModel(
+          termId: 'term-2',
+          termLabel: '2025-2026 (Sem 2)',
+          note: 'Second installment due in January',
+        ),
+      ];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Second installment due in January'),
+        findsOneWidget,
+      );
+
+      bloc.close();
+    });
+
+    testWidgets('on a phone each term is a labelled block, not five columns', (tester) async {
+      // UAT-035 asked for this to be readable on a phone, and five columns are not.
+      tester.view.physicalSize = const Size(375, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      repo.clearances = [term2Clearance];
+      repo.payments = [
+        const StudentPaymentStatusModel(
+          termId: 'term-2',
+          termLabel: '2025-2026 (Sem 2)',
+          paymentFormLabel: 'Cash',
+          planLabel: 'Installment',
+        ),
+      ];
+      final bloc = ClearanceBloc(repo);
+
+      await tester.pumpWidget(createWidgetUnderTest(bloc));
+      await tester.pumpAndSettle();
+
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('payment_row_term-2')), findsOneWidget);
+      expect(find.text('Installment'), findsOneWidget);
+      expect(find.text('Cash'), findsOneWidget);
+
+      bloc.close();
+    });
+
+    testWidgets('no statement at all when the office has recorded nothing', (tester) async {
+      // Also the soft-fail path: the clearance list is the point of the screen and still shows.
       repo.clearances = [term1Clearance, term2Clearance];
       repo.payments = const [];
       final bloc = ClearanceBloc(repo);
@@ -279,6 +331,7 @@ void main() {
       await tester.pumpWidget(createWidgetUnderTest(bloc));
       await tester.pumpAndSettle();
 
+      expect(find.text('Payment Status'), findsNothing);
       expect(find.byType(StatusBadge), findsNWidgets(2));
 
       bloc.close();
