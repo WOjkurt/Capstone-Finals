@@ -1,7 +1,11 @@
 -- What ONE student's My Grades should show, read the way the API reads it: as the API's own
 -- database role, with that student's row-level security on. Reads only; ends in ROLLBACK.
 --
---   psql -U postgres -d dbtc_sis -v email=juan.delacruz@dbtc-cebu.edu.ph -f student_grades_check.sql
+--   psql -U postgres -d dbtc_sis -v who=delacruz -f student_grades_check.sql
+--
+-- "who" is part of the student's email, their student ID, or their last name. The first table
+-- lists every student it matches. The check runs only when exactly ONE matches; with more,
+-- run it again with something narrower, such as the full email.
 --
 -- Must be postgres: it does SET LOCAL ROLE to become dbtc_api. As a FILE because PowerShell
 -- strips double quotes out of a psql -c string.
@@ -14,13 +18,28 @@
 
 BEGIN;
 
--- Look the student up while still unrestricted. A uuid matching nobody if the email is wrong,
--- so a typo reads as "no rows" rather than failing.
+-- Look the student up while still unrestricted.
+CREATE TEMP TABLE probe_match ON COMMIT DROP AS
+SELECT u."UserID", u."Email", d."StudentID", d."Lastname", d."Firstname"
+FROM "Users" u
+LEFT JOIN "UserDetails" d ON d."UserID" = u."UserID"
+WHERE u."Role" = 5
+  AND (lower(u."Email") = lower(:'who')
+       OR u."Email" ILIKE '%' || :'who' || '%'
+       OR d."StudentID" = :'who'
+       OR d."Lastname" ILIKE :'who');
+
+-- Who it found. Exactly one row is needed; none means nothing matched what was typed.
+SELECT "Email" AS email, "StudentID" AS student_id, "Lastname" AS last_name, "Firstname" AS first_name
+FROM probe_match ORDER BY "Lastname", "Firstname" LIMIT 20;
+
+-- A uuid matching nobody unless exactly one student matched, so an unclear search reads as
+-- "no rows" below rather than checking the wrong person.
 SELECT set_config(
     'probe.user',
-    coalesce(
-        (SELECT "UserID"::text FROM "Users" WHERE lower("Email") = lower(:'email') LIMIT 1),
-        '00000000-0000-0000-0000-000000000000'),
+    CASE WHEN (SELECT count(*) FROM probe_match) = 1
+         THEN (SELECT "UserID"::text FROM probe_match)
+         ELSE '00000000-0000-0000-0000-000000000000' END,
     true) AS student_user_id;
 
 -- Every grade the student has, counted before any security applies, to compare against.
