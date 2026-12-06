@@ -72,9 +72,6 @@ public class GradeWithholdingSwitchTests : IDisposable
             StudyLoadID = _studyLoadId,
             FinalGrade = 1.5m,
             Remarks = 1,
-            // A real submitter, not the default empty id: the read path includes SubmittedByUser
-            // and the relationship is required, so a grade nobody submitted is joined away and
-            // the student's list comes back empty for a reason that has nothing to do with money.
             SubmittedByUserID = _registrar,
             DateSubmitted = DateTime.UtcNow,
         });
@@ -187,5 +184,27 @@ public class GradeWithholdingSwitchTests : IDisposable
 
         // Not cleared by the Registrar, so still nothing -- the money switch did not open it.
         Assert.Empty(await grades.GetByStudentIdAsync(_student, _termId, _student, RoleUtils.Student));
+    }
+
+    // ── Who submitted it ─────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AStudentWhoCannotSeeTheSubmittersAccount_StillSeesTheGrade()
+    {
+        // On the live database a student's row-level security shows them their own Users row
+        // and nobody else's, so the Registrar who imported every grade is invisible to them.
+        // The grade query used to load the submitter through a required relationship -- an inner
+        // join -- and every grade was joined away: seven terms released and cleared, and an
+        // empty My Grades. A submitter with no Users row is what that security makes of it.
+        var grade = await _context.Grades.SingleAsync(g => g.StudyLoadID == _studyLoadId);
+        grade.SubmittedByUserID = Guid.NewGuid();
+        await _context.SaveChangesAsync();
+        _context.ChangeTracker.Clear();
+
+        var grades = await ReadOwnGrades();
+
+        Assert.Single(grades);
+        Assert.Equal(1.5m, grades[0].FinalGrade);
+        Assert.Single(await _grades.GetByStudentIdAsync(_student, null, _student, RoleUtils.Student));
     }
 }

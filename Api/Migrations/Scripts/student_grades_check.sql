@@ -11,8 +11,9 @@
 -- strips double quotes out of a psql -c string.
 --
 -- Reading the result: one row per term the student has grades in.
---   visible_grades > 0, released = yes, cleared = yes  ->  the server is sending those grades.
---     If the phone still shows none, the phone is running an old copy of the app.
+--   visible_grades > 0, released = yes, cleared = yes  ->  the database lets the student read them.
+--     (Before 2026-12-06 the API still lost them: it also joined each grade to the account of
+--     whoever submitted it, which a student cannot read. This check does not make that join.)
 --   visible_grades = 0 while all_grades > 0           ->  row-level security is hiding them.
 --   released = NO or cleared = NO                     ->  the API withholds that term on purpose.
 

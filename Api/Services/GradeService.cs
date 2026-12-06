@@ -384,7 +384,6 @@ public class GradeService : IGradeService
             .Include(g => g.StudyLoad)
                 .ThenInclude(sl => sl!.Class)
                     .ThenInclude(c => c!.Subject)
-            .Include(g => g.SubmittedByUser)
             .Where(g => studyLoads.Contains(g.StudyLoadID))
             .ToListAsync();
 
@@ -462,6 +461,9 @@ public class GradeService : IGradeService
 
         var studyLoadIds = await query.Select(sl => sl.StudyLoadID).ToListAsync();
 
+        // Never Include SubmittedByUser here. The relationship is required, so it is an inner
+        // join, and a student's row-level security cannot see the Registrar's Users row: every
+        // grade would be joined away. The submitter's name comes from MapToDtoAsync instead.
         var grades = await _context.Grades
             .Include(g => g.StudyLoad)
                 .ThenInclude(sl => sl!.User)
@@ -471,7 +473,6 @@ public class GradeService : IGradeService
             .Include(g => g.StudyLoad)
                 .ThenInclude(sl => sl!.Class)
                     .ThenInclude(c => c!.Term)
-            .Include(g => g.SubmittedByUser)
             .Where(g => studyLoadIds.Contains(g.StudyLoadID))
             .ToListAsync();
 
