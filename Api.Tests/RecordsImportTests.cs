@@ -366,6 +366,35 @@ public class RecordsImportTests : IDisposable
     {
         await Run(dryRun: false, release: false);
         Assert.Equal(0, await _context.GradeClearances.CountAsync());
+        Assert.Null((await _context.AcademicTerms.SingleAsync(t => t.SchoolYear == "2025-2026" && t.Semester == 1)).GradesReleasedAt);
+    }
+
+    // A student sees a term's grades only when the term is released AND they are cleared for it.
+    // The import cleared the students but never released the terms it created, so students were
+    // told "Cleared" on one screen and shown no grades on the other.
+    [Fact]
+    public async Task Releasing_AlsoReleasesThePastTermsItImported()
+    {
+        await Run(dryRun: false);
+
+        var term = await _context.AcademicTerms.SingleAsync(t => t.SchoolYear == "2025-2026" && t.Semester == 1);
+        Assert.NotNull(term.GradesReleasedAt);
+        Assert.Equal(_registrar, term.GradesReleasedByUserID);
+    }
+
+    [Fact]
+    public async Task Releasing_LeavesTheActiveTermToTheRegistrar_AndSaysSo()
+    {
+        var active = await _context.AcademicTerms.SingleAsync(t => t.IsActive);
+        active.IsActive = false;
+        _context.AcademicTerms.Add(new AcademicTerm { TermID = Guid.NewGuid(), SchoolYear = "2025-2026", Semester = 1, IsActive = true });
+        await _context.SaveChangesAsync();
+
+        var r = await Run(dryRun: false);
+
+        var term = await _context.AcademicTerms.SingleAsync(t => t.SchoolYear == "2025-2026" && t.Semester == 1);
+        Assert.Null(term.GradesReleasedAt);
+        Assert.Contains(r.Notes, n => n.Contains("Release it on the Grades screen"));
     }
 
     [Fact]

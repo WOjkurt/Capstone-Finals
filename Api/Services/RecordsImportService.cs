@@ -645,6 +645,29 @@ public partial class RecordsImportService : IRecordsImportService
                     row.ClearedAt = DateTime.UtcNow;
                 }
             }
+
+            // Clearing the students is only half of releasing. Since the term itself has to be
+            // released too, an imported past term with no release date kept every grade in it
+            // hidden from students while the Clearance screen said "Cleared" -- the import
+            // creates such terms itself. The active term is left alone: releasing it releases
+            // everybody's marks in it, teacher-entered ones included, and that is the Registrar's
+            // decision on the Grades screen, not a side effect of an upload.
+            var unreleased = terms
+                .Where(t => termIds.Contains(t.TermID) && !t.IsActive && t.GradesReleasedAt == null)
+                .ToList();
+            foreach (var t in unreleased)
+            {
+                t.GradesReleasedAt = DateTime.UtcNow;
+                t.GradesReleasedByUserID = callerUserId;
+            }
+            var activeTouched = terms.FirstOrDefault(t =>
+                termIds.Contains(t.TermID) && t.IsActive && t.GradesReleasedAt == null);
+            if (activeTouched != null)
+            {
+                result.Notes.Add($"Grades for {TermLabel.Format(activeTouched.SchoolYear, activeTouched.Semester)} " +
+                    "were imported but that term is active and not released, so students cannot see them yet. " +
+                    "Release it on the Grades screen when it is ready.");
+            }
         }
 
         if (!dryRun)
