@@ -6,6 +6,7 @@ const Map<String, String> kActivityActionLabels = {
   'FORCED_ENROLLMENT': 'Forced enrollment',
   'LOADS_FINALIZED': 'Loads finalized',
   'LOAD_STATUS_CHANGED': 'Load status changed',
+  'LOAD_ADVICE': 'Drop/withdraw advice',
   'OVERLOAD_APPROVED': 'Overload approved',
   'YEAR_LEVEL_CHANGED': 'Year level changed',
   'CREDIT_ADDED': 'Credit added',

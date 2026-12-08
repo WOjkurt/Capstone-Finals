@@ -490,6 +490,9 @@ class UnitLimitModel {
   final bool retakesOutsideLimit;
   final double retakeUnits;
   final String rule;
+
+  /// The regular load for the student's year and semester in their curriculum; 0 when none.
+  final double curriculumUnits;
   final String? overloadReason;
   final String? overloadApprovedBy;
 
@@ -501,6 +504,7 @@ class UnitLimitModel {
     this.retakesOutsideLimit = false,
     this.retakeUnits = 0,
     this.rule = '',
+    this.curriculumUnits = 0,
     this.overloadReason,
     this.overloadApprovedBy,
   });
@@ -516,8 +520,40 @@ class UnitLimitModel {
       retakesOutsideLimit: json['retakesOutsideLimit'] as bool? ?? false,
       retakeUnits: (json['retakeUnits'] as num?)?.toDouble() ?? 0,
       rule: json['rule'] as String? ?? '',
+      curriculumUnits: (json['curriculumUnits'] as num?)?.toDouble() ?? 0,
       overloadReason: json['overloadReason'] as String?,
       overloadApprovedBy: json['overloadApprovedBy'] as String?,
     );
   }
+}
+
+
+/// The College Head's open advice that an enrolled subject be dropped or withdrawn. The
+/// Registrar applies it or dismisses it; until then the subject stays Enrolled.
+class LoadAdviceModel {
+  final String changeId;
+  final String studyLoadId;
+
+  /// "Drop advised" or "Withdraw advised".
+  final String kind;
+  final String? reason;
+  final String? advisedBy;
+
+  const LoadAdviceModel({
+    required this.changeId,
+    required this.studyLoadId,
+    required this.kind,
+    this.reason,
+    this.advisedBy,
+  });
+
+  bool get isDrop => kind == 'Drop advised';
+
+  factory LoadAdviceModel.fromJson(Map<String, dynamic> json) => LoadAdviceModel(
+        changeId: json['changeId']?.toString() ?? '',
+        studyLoadId: json['studyLoadId']?.toString() ?? '',
+        kind: json['kind']?.toString() ?? '',
+        reason: json['reason'] as String?,
+        advisedBy: json['changedBy'] as String?,
+      );
 }

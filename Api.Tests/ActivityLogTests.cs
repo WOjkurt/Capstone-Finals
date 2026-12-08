@@ -179,6 +179,57 @@ public class ActivityLogTests : IDisposable
     }
 
     [Fact]
+    public async Task Advice_IsHeldForTheRegistrar_KeptOffTheAddDropForm_AndSettledByTheDrop()
+    {
+        var controller = StudyLoadsController();
+        await controller.EnrollBatch(new EnrollBatchRequestDto { UserId = _student, TermId = _term, ClassIds = { await OpenClass("IT 101"), await OpenClass("IT 102") } });
+        var loads = await _context.StudyLoads.AsNoTracking().Include(l => l.Class).ThenInclude(c => c!.Subject).ToListAsync();
+        var it101 = loads.First(l => l.Class!.Subject!.SubjectCode == "IT 101").StudyLoadID;
+        var it102 = loads.First(l => l.Class!.Subject!.SubjectCode == "IT 102").StudyLoadID;
+
+        // A reason is required, and advice is only drop or withdraw.
+        Assert.IsType<BadRequestObjectResult>(await controller.Advise(it101, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = " " }));
+        Assert.IsType<BadRequestObjectResult>(await controller.Advise(it101, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Enrolled, Reason = "x" }));
+
+        Assert.IsType<OkObjectResult>(await controller.Advise(it101, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "Schedule conflict" }));
+        Assert.IsType<OkObjectResult>(await controller.Advise(it102, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Withdrawn, Reason = "Medical" }));
+        // Advising again replaces, rather than stacking.
+        await controller.Advise(it102, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "Changed mind" });
+
+        var svc = new StudyLoadChangeService(_context);
+        var advice = await svc.GetAdviceAsync(_student, _term);
+        Assert.Equal(2, advice.Count);
+        Assert.Contains(advice, a => a.StudyLoadId == it102 && a.Kind == StudyLoadChangeKinds.DropAdvised && a.Reason == "Changed mind");
+        // Advice is not a change to the load, so the Adding/Dropping form does not show it.
+        Assert.Empty(await svc.GetAsync(_student, _term));
+        // Nothing changed on the load itself.
+        Assert.All(await _context.StudyLoads.AsNoTracking().ToListAsync(), l => Assert.Equal(StudyLoadStatus.Enrolled, l.LoadStatus));
+
+        // The Registrar applies one: the drop is recorded and the advice is gone.
+        await controller.UpdateStatus(it101, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "Schedule conflict" });
+        // And dismisses the other.
+        var other = (await svc.GetAdviceAsync(_student, _term)).Single();
+        Assert.Equal(it102, other.StudyLoadId);
+        Assert.IsType<NoContentResult>(await controller.DismissAdvice(other.ChangeId));
+        Assert.IsType<NotFoundObjectResult>(await controller.DismissAdvice(other.ChangeId));
+
+        Assert.Empty(await svc.GetAdviceAsync(_student, _term));
+        Assert.Equal(new[] { "Dropped" }, (await svc.GetAsync(_student, _term)).Select(c => c.Kind));
+        Assert.Contains(await Entries(), e => e.Action == ActivityActions.LoadAdvice && e.Summary.StartsWith("Drop advised: IT 101"));
+    }
+
+    [Fact]
+    public async Task Advice_IsRefused_ForASubjectThatIsNotEnrolled()
+    {
+        var controller = StudyLoadsController();
+        await controller.EnrollBatch(new EnrollBatchRequestDto { UserId = _student, TermId = _term, ClassIds = { await OpenClass("IT 101") }, AsPending = true });
+        var load = await _context.StudyLoads.AsNoTracking().SingleAsync();
+
+        Assert.IsType<BadRequestObjectResult>(await controller.Advise(load.StudyLoadID, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "x" }));
+        Assert.IsType<NotFoundObjectResult>(await controller.Advise(Guid.NewGuid(), new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "x" }));
+    }
+
+    [Fact]
     public async Task FinalizeAndDrop_AreLogged()
     {
         var classId = await OpenClass("IT 101");

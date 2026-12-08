@@ -12,6 +12,9 @@ class ReasonDialog extends StatefulWidget {
   final Color confirmColor;
   final bool required;
 
+  /// Text the field starts with, e.g. the College Head's reason when applying their advice.
+  final String? initialText;
+
   const ReasonDialog({
     super.key,
     required this.title,
@@ -21,6 +24,7 @@ class ReasonDialog extends StatefulWidget {
     required this.confirmLabel,
     this.confirmColor = AppColors.primary,
     this.required = true,
+    this.initialText,
   });
 
   static Future<String?> ask(
@@ -32,6 +36,7 @@ class ReasonDialog extends StatefulWidget {
     required String confirmLabel,
     Color confirmColor = AppColors.primary,
     bool required = true,
+    String? initialText,
   }) =>
       showDialog<String>(
         context: context,
@@ -43,6 +48,7 @@ class ReasonDialog extends StatefulWidget {
           confirmLabel: confirmLabel,
           confirmColor: confirmColor,
           required: required,
+          initialText: initialText,
         ),
       );
 
@@ -52,7 +58,7 @@ class ReasonDialog extends StatefulWidget {
 
 class _ReasonDialogState extends State<ReasonDialog> {
   // Owned by this widget so it outlives the dialog's closing animation.
-  final _controller = TextEditingController();
+  late final _controller = TextEditingController(text: widget.initialText ?? '');
   String? _error;
 
   @override

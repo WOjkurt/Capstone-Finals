@@ -334,6 +334,11 @@ public class StudyLoadsController : ControllerBase
             {
                 await changes.RecordAsync(id, kind, dto.Reason, this.CallerId());
             }
+            // A subject that is no longer simply Enrolled has had its advice settled.
+            if (changes != null && oldStatus != dto.LoadStatus)
+            {
+                await changes.ClearAdviceAsync(id);
+            }
 
             if (log != null && before.HasValue && before.Value.Status != dto.LoadStatus)
             {
@@ -367,6 +372,51 @@ public class StudyLoadsController : ControllerBase
     {
         var changes = this.LoadChanges();
         return Ok(changes == null ? new List<StudyLoadChangeDto>() : await changes.GetAsync(userId, termId));
+    }
+
+    /// <summary>The College Head's open advice to drop or withdraw this student's subjects for the term.</summary>
+    [HttpGet("advice")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> GetAdvice([FromQuery] Guid userId, [FromQuery] Guid termId)
+    {
+        var changes = this.LoadChanges();
+        return Ok(changes == null ? new List<StudyLoadChangeDto>() : await changes.GetAdviceAsync(userId, termId));
+    }
+
+    /// <summary>
+    /// Advises that an enrolled subject be dropped (loadStatus 2) or withdrawn (3). Advice only:
+    /// the Registrar applies it with PATCH {id}/status, or dismisses it.
+    /// </summary>
+    [HttpPost("{id:guid}/advice")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> Advise(Guid id, [FromBody] UpdateStudyLoadStatusDto dto)
+    {
+        var changes = this.LoadChanges();
+        if (changes == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        try
+        {
+            var (studentId, termId, label) = await changes.AdviseAsync(id, dto.LoadStatus, dto.Reason ?? "", this.CallerId());
+            var log = this.ActivityLog();
+            if (log != null) await log.LogAsync(this.CallerId(), ActivityActions.LoadAdvice, label, studentId, termId);
+            return Ok(await changes.GetAdviceAsync(studentId, termId));
+        }
+        catch (KeyNotFoundException ex) { return NotFound(new { message = ex.Message }); }
+        catch (InvalidOperationException ex) { return BadRequest(new { message = ex.Message }); }
+        catch (ArgumentException ex) { return BadRequest(new { message = ex.Message }); }
+    }
+
+    /// <summary>Dismisses advice: the College Head takes it back, or the Registrar decides against it.</summary>
+    [HttpDelete("advice/{changeId:guid}")]
+    [RequireRegistrarCollegeHeadOrAdmin]
+    public async Task<IActionResult> DismissAdvice(Guid changeId)
+    {
+        var changes = this.LoadChanges();
+        if (changes == null) return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        var gone = await changes.DismissAdviceAsync(changeId);
+        if (gone == null) return NotFound(new { message = "That advice was already settled." });
+        var log = this.ActivityLog();
+        if (log != null) await log.LogAsync(this.CallerId(), ActivityActions.LoadAdvice, gone.Value.Label, gone.Value.StudentId, gone.Value.TermId);
+        return NoContent();
     }
 
     [HttpGet("student/{userId:guid}")]

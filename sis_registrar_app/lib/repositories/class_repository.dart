@@ -307,4 +307,28 @@ class ClassRepository {
         .map((e) => StudyLoadChangeModel.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  /// The College Head's open advice to drop or withdraw this student's enrolled subjects.
+  Future<List<StudyLoadChangeModel>> getAdvice(String userId, String termId) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.get(
+      Uri.parse('$baseUrl/api/studyloads/advice').replace(queryParameters: {'userId': userId, 'termId': termId}),
+      headers: headers,
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+    return (jsonDecode(res.body) as List)
+        .map((e) => StudyLoadChangeModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Dismisses advice without acting on it.
+  Future<void> dismissAdvice(String changeId) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.delete(Uri.parse('$baseUrl/api/studyloads/advice/$changeId'), headers: headers);
+    if (res.statusCode != 204 && res.statusCode != 404) {
+      throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+  }
 }

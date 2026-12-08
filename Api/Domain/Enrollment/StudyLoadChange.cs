@@ -35,4 +35,15 @@ public static class StudyLoadChangeKinds
     public const string Dropped = "Dropped";
     public const string Withdrawn = "Withdrawn";
     public const string Reenrolled = "Re-enrolled";
+
+    /// <summary>
+    /// Advice from the College Head that an enrolled subject be dropped or withdrawn. Not a change
+    /// to the load: the Registrar applies it (and the Dropped/Withdrawn row then records it) or
+    /// dismisses it. Either way the advice row is removed, so one that exists is still open.
+    /// Kept off the Adding/Dropping form.
+    /// </summary>
+    public const string DropAdvised = "Drop advised";
+    public const string WithdrawAdvised = "Withdraw advised";
+
+    public static bool IsAdvice(string kind) => kind == DropAdvised || kind == WithdrawAdvised;
 }

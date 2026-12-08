@@ -22,6 +22,21 @@ public interface IStudyLoadChangeService
     /// </summary>
     Task RecordLateAddsAsync(IEnumerable<Guid> finalizedLoadIds, DateTime newestEnrolledAt, Guid? changedBy);
     Task<List<StudyLoadChangeDto>> GetAsync(Guid userId, Guid termId);
+
+    /// <summary>Open drop/withdraw advice for the student's term.</summary>
+    Task<List<StudyLoadChangeDto>> GetAdviceAsync(Guid userId, Guid termId);
+
+    /// <summary>
+    /// Advises that an Enrolled subject be dropped ([status] 2) or withdrawn (3). Replaces any
+    /// advice already on that subject. Returns a label for the activity log.
+    /// </summary>
+    Task<(Guid StudentId, Guid TermId, string Label)> AdviseAsync(Guid studyLoadId, int status, string reason, Guid? by);
+
+    /// <summary>Removes one piece of advice (dismissed). Returns what it was, or null if it was gone.</summary>
+    Task<(Guid StudentId, Guid TermId, string Label)?> DismissAdviceAsync(Guid changeId);
+
+    /// <summary>Removes all advice on a subject: called once its status changes, which settles it.</summary>
+    Task ClearAdviceAsync(Guid studyLoadId);
 }
 
 /// <summary>Adds and drops after enrollment, for the Adding/Dropping form.</summary>
@@ -91,10 +106,76 @@ public class StudyLoadChangeService : IStudyLoadChangeService
         await _context.SaveChangesAsync();
     }
 
-    public async Task<List<StudyLoadChangeDto>> GetAsync(Guid userId, Guid termId)
+    public Task<List<StudyLoadChangeDto>> GetAsync(Guid userId, Guid termId) =>
+        ReadAsync(userId, termId, advice: false);
+
+    public Task<List<StudyLoadChangeDto>> GetAdviceAsync(Guid userId, Guid termId) =>
+        ReadAsync(userId, termId, advice: true);
+
+    public async Task<(Guid StudentId, Guid TermId, string Label)> AdviseAsync(Guid studyLoadId, int status, string reason, Guid? by)
     {
-        var rows = await _context.StudyLoadChanges.AsNoTracking()
-            .Where(c => c.UserID == userId && c.TermID == termId)
+        if (status != StudyLoadStatus.Dropped && status != StudyLoadStatus.Withdrawn)
+            throw new ArgumentException("Advice is either to drop or to withdraw the subject.");
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("Give a reason for the advice.");
+
+        var load = await _context.StudyLoads.AsNoTracking()
+            .Where(sl => sl.StudyLoadID == studyLoadId)
+            .Select(sl => new { sl.UserID, sl.LoadStatus, TermID = (Guid?)sl.Class!.TermID, Code = sl.Class.Subject!.SubjectCode })
+            .FirstOrDefaultAsync()
+            ?? throw new KeyNotFoundException("That subject is not on the student's study load.");
+        if (load.LoadStatus != StudyLoadStatus.Enrolled || load.TermID == null)
+            throw new InvalidOperationException(
+                "Only an enrolled subject can be dropped or withdrawn. A pending one is changed in the study load builder.");
+
+        await ClearAdviceAsync(studyLoadId);
+        var kind = status == StudyLoadStatus.Dropped ? StudyLoadChangeKinds.DropAdvised : StudyLoadChangeKinds.WithdrawAdvised;
+        _context.StudyLoadChanges.Add(new StudyLoadChange
+        {
+            ChangeID = Guid.NewGuid(),
+            StudyLoadID = studyLoadId,
+            UserID = load.UserID,
+            TermID = load.TermID.Value,
+            Kind = kind,
+            Reason = reason.Trim(),
+            ChangedByUserID = by,
+            ChangedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync();
+        return (load.UserID, load.TermID.Value, $"{kind}: {load.Code} ({reason.Trim()})");
+    }
+
+    public async Task<(Guid StudentId, Guid TermId, string Label)?> DismissAdviceAsync(Guid changeId)
+    {
+        var row = await _context.StudyLoadChanges
+            .Include(c => c.StudyLoad).ThenInclude(sl => sl!.Class).ThenInclude(c => c!.Subject)
+            .FirstOrDefaultAsync(c => c.ChangeID == changeId);
+        if (row == null || !StudyLoadChangeKinds.IsAdvice(row.Kind)) return null;
+        _context.StudyLoadChanges.Remove(row);
+        await _context.SaveChangesAsync();
+        return (row.UserID, row.TermID, $"Dismissed \"{row.Kind}\": {row.StudyLoad?.Class?.Subject?.SubjectCode}");
+    }
+
+    public async Task ClearAdviceAsync(Guid studyLoadId)
+    {
+        var rows = await _context.StudyLoadChanges
+            .Where(c => c.StudyLoadID == studyLoadId &&
+                        (c.Kind == StudyLoadChangeKinds.DropAdvised || c.Kind == StudyLoadChangeKinds.WithdrawAdvised))
+            .ToListAsync();
+        if (rows.Count == 0) return;
+        _context.StudyLoadChanges.RemoveRange(rows);
+        await _context.SaveChangesAsync();
+    }
+
+    private async Task<List<StudyLoadChangeDto>> ReadAsync(Guid userId, Guid termId, bool advice)
+    {
+        var adviceKinds = new[] { StudyLoadChangeKinds.DropAdvised, StudyLoadChangeKinds.WithdrawAdvised };
+        var scoped = _context.StudyLoadChanges.AsNoTracking()
+            .Where(c => c.UserID == userId && c.TermID == termId);
+        scoped = advice
+            ? scoped.Where(c => adviceKinds.Contains(c.Kind))
+            : scoped.Where(c => !adviceKinds.Contains(c.Kind));
+        var rows = await scoped
             .Select(c => new
             {
                 c.ChangeID,

@@ -85,6 +85,9 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
 
   List<StudyLoadChangeModel> _changes = const [];
 
+  /// The College Head's open advice to drop or withdraw enrolled subjects.
+  List<StudyLoadChangeModel> _advice = const [];
+
   Future<void> _fetchStudyLoads() async {
     setState(() {
       _isLoading = true;
@@ -156,8 +159,9 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
 
   Future<void> _confirmAndUpdateStatus(
     ClassRosterItemModel load,
-    int targetStatus,
-  ) async {
+    int targetStatus, {
+    String? initialReason,
+  }) async {
     final statusName = targetStatus == 1
         ? 'Enrolled'
         : targetStatus == 2
@@ -185,6 +189,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
               ? const Color(0xFFDC2626)
               : const Color(0xFFD97706),
       required: isDestructive,
+      initialText: initialReason,
     );
     if (reason == null || !mounted) return;
 
@@ -784,6 +789,8 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
           reason: _unitLimit!.overloadReason,
         ),
 
+      if (_advice.isNotEmpty) _buildAdvice(),
+
       // Classes List Content
       Expanded(
         child: _buildContent(),
@@ -867,13 +874,81 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       );
 
   Future<void> _fetchChanges() async {
+    final repo = getIt<ClassRepository>();
     try {
-      final list = await getIt<ClassRepository>().getChanges(widget.student.userId, widget.termId);
+      final list = await repo.getChanges(widget.student.userId, widget.termId);
       if (mounted) setState(() => _changes = list);
     } catch (_) {
       // Extra information only; the study load still shows.
     }
+    try {
+      final advice = await repo.getAdvice(widget.student.userId, widget.termId);
+      if (mounted) setState(() => _advice = advice);
+    } catch (_) {}
   }
+
+  /// Applies the College Head's advice: the same drop/withdraw as the row's own buttons, with
+  /// their reason already in the box. The server clears the advice once the status changes.
+  Future<void> _applyAdvice(StudyLoadChangeModel advice) async {
+    final load = _studyLoads?.where((l) => l.studyLoadId == advice.studyLoadId).firstOrNull;
+    if (load == null) return;
+    await _confirmAndUpdateStatus(load, advice.kind == 'Drop advised' ? 2 : 3, initialReason: advice.reason);
+  }
+
+  Future<void> _dismissAdvice(StudyLoadChangeModel advice) async {
+    try {
+      await getIt<ClassRepository>().dismissAdvice(advice.changeId);
+      await _fetchChanges();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not dismiss: $e'), backgroundColor: AppColors.error),
+        );
+      }
+    }
+  }
+
+  Widget _buildAdvice() => Container(
+        key: const ValueKey('load_advice_panel'),
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.accentAmberLight,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final a in _advice)
+              Padding(
+                key: ValueKey('load_advice_${a.changeId}'),
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${a.kind}: ${a.subjectCode} — ${a.subjectTitle}'
+                        '${a.reason != null ? ' · ${a.reason}' : ''}'
+                        '${a.changedBy != null ? ' (${a.changedBy})' : ''}',
+                        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                    TextButton(
+                      key: ValueKey('apply_advice_${a.changeId}'),
+                      onPressed: _updatingStudyLoadId != null ? null : () => _applyAdvice(a),
+                      child: Text(a.kind == 'Drop advised' ? 'Drop' : 'Withdraw'),
+                    ),
+                    TextButton(
+                      key: ValueKey('dismiss_advice_${a.changeId}'),
+                      onPressed: () => _dismissAdvice(a),
+                      child: const Text('Dismiss'),
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      );
 
   Future<void> _printAddDrop() async {
     setState(() => _isPrinting = true);

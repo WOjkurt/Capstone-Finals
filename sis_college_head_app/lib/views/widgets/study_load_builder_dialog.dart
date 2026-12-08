@@ -318,6 +318,38 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
   bool get _isOverUnitLimit =>
       _unitLimit != null && _projectedUnits > _unitLimit!.maxUnits + 0.001;
 
+  /// Below the regular load for the student's year and semester. A warning only: summer has no
+  /// regular load, and neither does a year the curriculum does not list.
+  bool get _isUnderUnitLoad {
+    final limit = _unitLimit;
+    if (limit == null || limit.isSummer || limit.curriculumUnits <= 0) return false;
+    return limit.currentUnits + _selectedUnitsTotal < limit.curriculumUnits - 0.001;
+  }
+
+  /// Asks before saving an underload; true to save anyway.
+  Future<bool> _confirmUnderload() async {
+    final limit = _unitLimit!;
+    final total = limit.currentUnits + _selectedUnitsTotal;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('underload_dialog'),
+        title: const Text('Underload'),
+        content: Text('This load would be ${unitsText(total)} units, below the regular load of '
+            '${unitsText(limit.curriculumUnits)} units for this year and semester.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Go back')),
+          FilledButton(
+            key: const ValueKey('underload_save_anyway'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Save anyway'),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
+  }
+
   /// Asks for the overload reason; returns null when the user goes back.
   Future<String?> _askOverloadReason() {
     final limit = _unitLimit!;
@@ -378,6 +410,9 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     if (_isOverUnitLimit) {
       overloadReason = await _askOverloadReason();
       if (overloadReason == null || !mounted) return;
+    }
+    if (_isUnderUnitLoad) {
+      if (!await _confirmUnderload() || !mounted) return;
     }
 
     setState(() => _isSubmitting = true);

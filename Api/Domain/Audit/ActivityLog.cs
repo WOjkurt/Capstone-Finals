@@ -125,6 +125,9 @@ public static class ActivityActions
     /// school, which is <see cref="StudentLeft"/>.</summary>
     public const string EnrollmentWithdrawn = "ENROLLMENT_WITHDRAWN";
 
+    /// <summary>The College Head advised that an enrolled subject be dropped or withdrawn, or the advice was dismissed.</summary>
+    public const string LoadAdvice = "LOAD_ADVICE";
+
     public static readonly string[] All =
     {
         LoadsSaved, ForcedEnrollment, LoadsFinalized, LoadStatusChanged, OverloadApproved, YearLevelChanged,

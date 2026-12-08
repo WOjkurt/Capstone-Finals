@@ -229,6 +229,45 @@ class ClassRepository {
     return list;
   }
 
+  /// Open drop/withdraw advice on the student's subjects for the term.
+  Future<List<LoadAdviceModel>> getAdvice(String userId, String termId) async {
+    final headers = await _auth.getAuthHeaders();
+    final uri = Uri.parse('$baseUrl/api/studyloads/advice')
+        .replace(queryParameters: {'userId': userId, 'termId': termId});
+    final res = await _client.get(uri, headers: headers);
+    if (res.statusCode != 200) {
+      throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+    return (jsonDecode(res.body) as List)
+        .map((e) => LoadAdviceModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// Advises the Registrar to drop ([loadStatus] 2) or withdraw (3) an enrolled subject.
+  Future<void> advise(String studyLoadId, int loadStatus, String reason) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.post(
+      Uri.parse('$baseUrl/api/studyloads/$studyLoadId/advice'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'loadStatus': loadStatus, 'reason': reason}),
+    );
+    if (res.statusCode != 200) {
+      throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+  }
+
+  /// Takes advice back before the Registrar acts on it.
+  Future<void> dismissAdvice(String changeId) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.delete(
+      Uri.parse('$baseUrl/api/studyloads/advice/$changeId'),
+      headers: headers,
+    );
+    if (res.statusCode != 204 && res.statusCode != 404) {
+      throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    }
+  }
+
   Future<UnitLimitModel> getUnitLimit(String userId, String termId) async {
     final headers = await _auth.getAuthHeaders();
     final uri = Uri.parse('$baseUrl/api/studyloads/unit-limit').replace(

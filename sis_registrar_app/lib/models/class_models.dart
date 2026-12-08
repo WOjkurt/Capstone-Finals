@@ -522,6 +522,9 @@ class UnitLimitModel {
   final bool retakesOutsideLimit;
   final double retakeUnits;
   final String rule;
+
+  /// The regular load for the student's year and semester in their curriculum; 0 when none.
+  final double curriculumUnits;
   final String? overloadReason;
   final String? overloadApprovedBy;
 
@@ -533,6 +536,7 @@ class UnitLimitModel {
     this.retakesOutsideLimit = false,
     this.retakeUnits = 0,
     this.rule = '',
+    this.curriculumUnits = 0,
     this.overloadReason,
     this.overloadApprovedBy,
   });
@@ -548,6 +552,7 @@ class UnitLimitModel {
       retakesOutsideLimit: json['retakesOutsideLimit'] as bool? ?? false,
       retakeUnits: (json['retakeUnits'] as num?)?.toDouble() ?? 0,
       rule: json['rule'] as String? ?? '',
+      curriculumUnits: (json['curriculumUnits'] as num?)?.toDouble() ?? 0,
       overloadReason: json['overloadReason'] as String?,
       overloadApprovedBy: json['overloadApprovedBy'] as String?,
     );
@@ -557,6 +562,7 @@ class UnitLimitModel {
 /// One line of the Adding/Dropping form: a subject added, dropped, withdrawn or re-enrolled after enrollment.
 class StudyLoadChangeModel {
   final String changeId;
+  final String studyLoadId;
 
   /// Added, Dropped, Withdrawn or Re-enrolled.
   final String kind;
@@ -570,6 +576,7 @@ class StudyLoadChangeModel {
 
   const StudyLoadChangeModel({
     required this.changeId,
+    this.studyLoadId = '',
     required this.kind,
     required this.subjectCode,
     required this.subjectTitle,
@@ -582,6 +589,7 @@ class StudyLoadChangeModel {
 
   factory StudyLoadChangeModel.fromJson(Map<String, dynamic> j) => StudyLoadChangeModel(
         changeId: j['changeId']?.toString() ?? '',
+        studyLoadId: j['studyLoadId']?.toString() ?? '',
         kind: j['kind'] as String? ?? '',
         subjectCode: j['subjectCode'] as String? ?? '',
         subjectTitle: j['subjectTitle'] as String? ?? '',
