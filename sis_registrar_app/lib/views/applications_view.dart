@@ -5,6 +5,8 @@ import '../injection.dart';
 import '../models/document_models.dart';
 import '../repositories/class_repository.dart';
 import '../repositories/document_repository.dart';
+import '../repositories/enrollment_repository.dart';
+import '../utils/error_handler.dart';
 import '../utils/study_load_pdf.dart' show StudyLoadPrintData, buildStudyLoadPdf, loadSchoolLogo, printPdf;
 import '../models/enrollment_models.dart';
 import '../models/setup_models.dart';
@@ -633,6 +635,25 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     }
   }
 
+  /// The old system's "Re-send Enrollment Confirmation Email": says where it went, or why not.
+  Future<void> _resendConfirmation(EnrollmentApplicationModel app) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final sentTo = await getIt<EnrollmentRepository>().resendConfirmation(app.applicationId);
+      messenger.showSnackBar(SnackBar(
+        backgroundColor: AppColors.success,
+        behavior: SnackBarBehavior.floating,
+        content: Text('Confirmation email sent to ${sentTo.join(' and ')}.'),
+      ));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        content: Text(e is ApiException ? e.message : 'Could not send: $e'),
+      ));
+    }
+  }
+
   /// What the row is ready for, and everything else behind the overflow.
   ///
   /// A row has one next step. Pending wants approving, approved wants a login, active wants
@@ -725,7 +746,16 @@ class _ApplicationsViewState extends State<ApplicationsView> {
               : const Icon(Icons.print_outlined, size: 16),
           label: const Text('Enrollment Sheet'),
         ),
-        more: [review, withdraw],
+        more: [
+          review,
+          RowAction(
+            label: 'Re-send confirmation email',
+            icon: Icons.forward_to_inbox_outlined,
+            itemKey: ValueKey('resend_email_${app.applicationId}'),
+            onPressed: () => _resendConfirmation(app),
+          ),
+          withdraw,
+        ],
       );
     }
 
@@ -1041,7 +1071,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             children: [
               Text(
                 'Confirm $name\'s enrollment for this term? '
-                'The Enrollment Sheet can be printed once it is confirmed.',
+                'The student is emailed a confirmation, and the Enrollment Sheet can be printed.',
               ),
               if (app.hasUnpaidBalance) ...[
                 const SizedBox(height: 12),

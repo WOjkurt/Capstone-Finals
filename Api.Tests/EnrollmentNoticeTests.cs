@@ -553,4 +553,93 @@ public class EnrollmentNoticeTests : IDisposable
             ["Mail:Username"] = user,
             ["Mail:Password"] = password,
         }).Build();
+
+    // ── Confirming an enrollment ─────────────────────────────────────────────
+
+    /// <summary>An active student with an account, and the given subjects Enrolled for the term.</summary>
+    private async Task<(Guid App, Guid Student)> ActiveStudent(string? personal = Personal, params (string Code, decimal Lec, decimal Lab)[] subjects)
+    {
+        var app = await PendingApplication(personal: personal);
+        var student = Guid.NewGuid();
+        _context.Users.Add(new Api.Domain.IdentityAccess.User { UserID = student, FirebaseUID = "uid-" + student, Email = School, Role = 5 });
+        _context.UserDetails.Add(new Api.Domain.IdentityAccess.UserDetails
+        {
+            UserDetailID = Guid.NewGuid(), UserID = student, Firstname = "Ana", Lastname = "Cruz", ProgramID = Program, YearLevel = 2
+        });
+        foreach (var (code, lec, lab) in subjects)
+        {
+            var subjectId = Guid.NewGuid();
+            var classId = Guid.NewGuid();
+            _context.Subjects.Add(new Subject { SubjectID = subjectId, SubjectCode = code, SubjectTitle = code + " title", LecUnits = lec, LabUnits = lab, ProgramID = Program });
+            _context.Classes.Add(new Class { ClassID = classId, SubjectID = subjectId, TermID = _term, ClassName = "BSIT 2A" });
+            _context.StudyLoads.Add(new StudyLoad { StudyLoadID = Guid.NewGuid(), UserID = student, ClassID = classId, LoadStatus = StudyLoadStatus.Enrolled, YearLevel = 2 });
+        }
+        var a = await _context.EnrollmentApplications.FirstAsync(x => x.ApplicationID == app);
+        a.Status = EnrollmentApplicationStatus.Active;
+        a.StudentUserID = student;
+        await _context.SaveChangesAsync();
+        return (app, student);
+    }
+
+    [Fact]
+    public async Task Confirming_EmailsTheSchoolAndPersonalAddresses_WithTheSubjects()
+    {
+        var (app, _) = await ActiveStudent(Personal, ("IT 201", 2, 1), ("GEC 105", 3, 0));
+
+        await _service.ConfirmEnrollmentAsync(app, _registrar);
+
+        Assert.Equal(new[] { School, Personal }, _mailer.Messages.Select(m => m.To).ToArray());
+        var sent = _mailer.Messages[0];
+        Assert.Contains("Enrollment confirmed", sent.Subject);
+        Assert.Contains("2026-2027", sent.Subject);
+        Assert.Contains("has been confirmed", sent.Body);
+        Assert.Contains("GEC 105", sent.Body);
+        Assert.Contains("IT 201", sent.Body);
+        Assert.Contains("Total: 6 units", sent.Body);
+        Assert.Contains("2nd Year", sent.Body);
+    }
+
+    [Fact]
+    public async Task Confirming_StaysConfirmed_WhenTheMailServerIsDown()
+    {
+        var (app, _) = await ActiveStudent(Personal, ("IT 201", 3, 0));
+        _mailer.Fails = true;
+
+        var dto = await _service.ConfirmEnrollmentAsync(app, _registrar);
+
+        Assert.Equal(EnrollmentApplicationStatus.Confirmed, dto.Status);
+        Assert.Empty(_mailer.Messages);
+    }
+
+    [Fact]
+    public async Task Resending_ReachesTheStudentAgain_AndSaysWhere()
+    {
+        var (app, _) = await ActiveStudent(null, ("IT 201", 3, 0));
+        await _service.ConfirmEnrollmentAsync(app, _registrar);
+        _mailer.Messages.Clear();
+
+        var sentTo = await _service.ResendConfirmationAsync(app, _registrar);
+
+        Assert.Equal(new[] { School }, sentTo);
+        Assert.Single(_mailer.Messages);
+    }
+
+    [Fact]
+    public async Task Resending_IsRefused_BeforeTheEnrollmentIsConfirmed()
+    {
+        var (app, _) = await ActiveStudent(Personal, ("IT 201", 3, 0));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ResendConfirmationAsync(app, _registrar));
+        Assert.Empty(_mailer.Messages);
+    }
+
+    [Fact]
+    public async Task Resending_SaysSo_WhenNothingCouldBeSent()
+    {
+        var (app, _) = await ActiveStudent(Personal, ("IT 201", 3, 0));
+        await _service.ConfirmEnrollmentAsync(app, _registrar);
+        _mailer.Fails = true;
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ResendConfirmationAsync(app, _registrar));
+    }
 }

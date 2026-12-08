@@ -63,4 +63,56 @@ public static class EnrollmentNotices
             + "contact the Registrar's Office."
             + Signature);
     }
+
+    /// <summary>
+    /// Sent when the Registrar confirms a term's enrollment -- the old system's "Enrollment
+    /// Confirmation Email". This is the message that does say the student is enrolled, so it
+    /// names the term and lists the subjects, which is what a student checks it for.
+    /// </summary>
+    public static (string Subject, string Body) Confirmed(
+        string? firstName,
+        string termLabel,
+        string? programName,
+        int? yearLevel,
+        IReadOnlyList<(string Code, string Title, decimal Units)> subjects)
+    {
+        var lines = new System.Text.StringBuilder();
+        if (!string.IsNullOrWhiteSpace(programName))
+            lines.Append($"    Program:    {programName.Trim()}\n");
+        if (yearLevel is >= 1 and <= 5)
+            lines.Append($"    Year level: {YearWord(yearLevel.Value)} Year\n");
+        lines.Append($"    Term:       {termLabel}\n");
+
+        string subjectBlock;
+        if (subjects.Count == 0)
+        {
+            subjectBlock = "Your subjects for this term will appear in the Student Portal under My Schedule "
+                           + "once your study load is finalized.";
+        }
+        else
+        {
+            var sb = new System.Text.StringBuilder("Your subjects:\n\n");
+            foreach (var (code, title, units) in subjects)
+                sb.Append($"    {code} — {title} ({FormatUnits(units)} units)\n");
+            sb.Append($"\n    Total: {FormatUnits(subjects.Sum(x => x.Units))} units");
+            subjectBlock = sb.ToString();
+        }
+
+        return ($"Enrollment confirmed — {termLabel}",
+            $"{Greeting(firstName)}\n\n"
+            + $"Your enrollment at Don Bosco Technical College, Cebu for {termLabel} has been confirmed.\n\n"
+            + lines
+            + "\n"
+            + subjectBlock + "\n\n"
+            + "You can see your schedule and grades in the Student Portal using your DBTC school email. "
+            + "If anything above is wrong, please see the Registrar's Office."
+            + Signature);
+    }
+
+    private static string YearWord(int y) => y switch
+    {
+        1 => "1st", 2 => "2nd", 3 => "3rd", _ => $"{y}th",
+    };
+
+    private static string FormatUnits(decimal u) => u % 1 == 0 ? u.ToString("0") : u.ToString("0.#");
 }

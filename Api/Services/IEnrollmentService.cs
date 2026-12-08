@@ -21,6 +21,7 @@ public interface IEnrollmentService
     Task<List<EnrollmentApplicationResponseDto>> GetApplicationsAsync(EnrollmentListFilterDto filter);
     /// <summary>Confirms this term's enrollment: the step that produces the Enrollment Sheet.</summary>
     Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId);
+    Task<IReadOnlyList<string>> ResendConfirmationAsync(Guid applicationId, Guid callerUserId);
 
     /// <summary>Withdraws this term's enrollment. The student keeps their account.</summary>
     Task<EnrollmentApplicationResponseDto> WithdrawEnrollmentAsync(Guid applicationId, string? reason, Guid withdrawnByUserId);

@@ -154,6 +154,17 @@ class EnrollmentRepository {
     return EnrollmentApplicationModel.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  /// Sends the enrollment confirmation email again. Returns the addresses it reached.
+  Future<List<String>> resendConfirmation(String id) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await http.post(
+        Uri.parse('$baseUrl/api/EnrollmentApplications/$id/resend-confirmation'),
+        headers: headers);
+    if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
+    final sentTo = (jsonDecode(res.body) as Map<String, dynamic>)['sentTo'] as List? ?? const [];
+    return sentTo.map((e) => e.toString()).toList();
+  }
+
   /// Withdraws this term's enrollment. The student keeps their account.
   Future<EnrollmentApplicationModel> withdrawEnrollment(String id, {String? reason}) async {
     final headers = await _auth.getAuthHeaders();

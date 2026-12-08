@@ -121,6 +121,30 @@ public class EnrollmentApplicationsController : ControllerBase
         }
     }
 
+    /// <summary>Sends the enrollment confirmation email again, to the student's school and personal addresses.</summary>
+    [HttpPost("{id:guid}/resend-confirmation")]
+    public async Task<IActionResult> ResendConfirmation(Guid id)
+    {
+        if (!HttpContext.Items.TryGetValue("user_id", out var userIdObj) || userIdObj is not Guid callerId)
+        {
+            return Unauthorized(new { message = "Authentication required." });
+        }
+
+        try
+        {
+            var sentTo = await _enrollmentService.ResendConfirmationAsync(id, callerId);
+            return Ok(new { sentTo });
+        }
+        catch (KeyNotFoundException ex)
+        {
+            return NotFound(new { message = ex.Message });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
     /// <summary>Withdraws this term's enrollment. The student keeps their account.</summary>
     [HttpPatch("{id:guid}/withdraw")]
     public async Task<IActionResult> WithdrawEnrollment(Guid id, [FromBody] WithdrawEnrollmentDto? dto)

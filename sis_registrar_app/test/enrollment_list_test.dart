@@ -321,6 +321,8 @@ void main() {
     for (final id in ['active', 'confirmed']) {
       await openMore(id);
       expect(find.byKey(ValueKey('withdraw_$id')), findsOneWidget, reason: '$id should offer Withdraw');
+      // Only a confirmed enrollment has a confirmation email to send again.
+      expect(find.byKey(ValueKey('resend_email_$id')), id == 'confirmed' ? findsOneWidget : findsNothing);
       await tester.tapAt(const Offset(5, 5)); // close the menu
       await tester.pumpAndSettle();
     }

@@ -676,8 +676,116 @@ public class EnrollmentService : IEnrollmentService
         application.ConfirmedByUserID = confirmedByUserId;
         await _applicationRepository.UpdateAsync(application);
 
+        // Telling the student never undoes the confirmation: a mail failure is recorded in the
+        // activity log, where the Registrar can see it and use Re-send.
+        try
+        {
+            await SendConfirmationAsync(application, confirmedByUserId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "The confirmation email failed. ApplicationID={ApplicationId}", applicationId);
+        }
+
         return await GetApplicationByIdAsync(applicationId)
                ?? throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+    }
+
+    /// <summary>
+    /// Sends the enrollment confirmation again -- the old system's "Re-send Enrollment
+    /// Confirmation Email". Only a confirmed enrollment has one. Returns the addresses it reached;
+    /// reaching none is an error the Registrar has to hear about, not a quiet success.
+    /// </summary>
+    public async Task<IReadOnlyList<string>> ResendConfirmationAsync(Guid applicationId, Guid callerUserId)
+    {
+        var application = await _applicationRepository.GetByIdAsync(applicationId)
+            ?? throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
+        if (application.Status != EnrollmentApplicationStatus.Confirmed)
+        {
+            throw new InvalidOperationException("Only a confirmed enrollment has a confirmation email to send.");
+        }
+
+        var sent = await SendConfirmationAsync(application, callerUserId);
+        if (sent.Count == 0)
+        {
+            throw new InvalidOperationException(
+                "The confirmation email could not be sent. Check the student's email addresses, or tell them another way.");
+        }
+        return sent;
+    }
+
+    /// <summary>
+    /// The enrollment confirmation, to every address the student might read: the school email
+    /// they sign in with, and the personal address they applied with. Returns those it reached.
+    /// </summary>
+    private async Task<List<string>> SendConfirmationAsync(EnrollmentApplication application, Guid actorId)
+    {
+        var reached = new List<string>();
+        if (_mailer == null) return reached;
+
+        var studentId = application.StudentUserID;
+        var term = await _context.AcademicTerms.AsNoTracking().FirstOrDefaultAsync(t => t.TermID == application.TermID);
+        var termLabel = term == null ? "this term" : TermLabel.Format(term.SchoolYear, term.Semester);
+
+        var details = studentId == null ? null : await _context.UserDetails.AsNoTracking()
+            .Include(u => u.Program)
+            .FirstOrDefaultAsync(u => u.UserID == studentId);
+        var form = await _formRepository.GetByApplicationIdAsync(application.ApplicationID);
+
+        var loads = studentId == null ? new List<StudyLoad>() : await _context.StudyLoads.AsNoTracking()
+            .Include(sl => sl.Class).ThenInclude(c => c!.Subject)
+            .Where(sl => sl.UserID == studentId && sl.Class != null && sl.Class.TermID == application.TermID
+                         && sl.LoadStatus == StudyLoadStatus.Enrolled)
+            .ToListAsync();
+        var subjects = loads
+            .Where(l => l.Class?.Subject != null)
+            .Select(l => (l.Class!.Subject!.SubjectCode, l.Class.Subject.SubjectTitle,
+                          l.Class.Subject.LecUnits + l.Class.Subject.LabUnits))
+            .OrderBy(x => x.SubjectCode)
+            .ToList();
+        var yearLevel = loads.Select(l => l.YearLevel).FirstOrDefault(y => y != null) ?? details?.YearLevel ?? form?.YearLevel;
+
+        var notice = EnrollmentNotices.Confirmed(
+            details?.Firstname ?? form?.FirstName, termLabel, details?.Program?.FullName, yearLevel, subjects);
+
+        var addresses = new List<string>();
+        if (studentId is { } sid)
+        {
+            var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == sid);
+            if (!string.IsNullOrWhiteSpace(user?.Email)) addresses.Add(user!.Email.Trim());
+        }
+        if (!string.IsNullOrWhiteSpace(application.SchoolEmail)) addresses.Add(application.SchoolEmail.Trim());
+        var personal = await PersonalEmailAsync(application.ResponseID);
+        if (personal != null) addresses.Add(personal.Trim());
+        addresses = addresses.Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+
+        if (addresses.Count == 0)
+        {
+            await RecordAsync(actorId, studentId, $"\"{notice.Subject}\" was not sent: the student has no email address on file");
+            return reached;
+        }
+
+        foreach (var to in addresses)
+        {
+            try
+            {
+                if (await _mailer.SendAsync(to, notice.Subject, notice.Body))
+                {
+                    reached.Add(to);
+                    await RecordAsync(actorId, studentId, $"Emailed {to}: \"{notice.Subject}\"");
+                }
+                else
+                {
+                    await RecordAsync(actorId, studentId, $"Could not email {to}: \"{notice.Subject}\" — tell them another way");
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Sending the confirmation failed. ApplicationID={ApplicationId}", application.ApplicationID);
+                await RecordAsync(actorId, studentId, $"Could not email {to}: \"{notice.Subject}\"");
+            }
+        }
+        return reached;
     }
 
     /// <summary>
