@@ -83,7 +83,10 @@ Future<http.Response> _api(http.Request req) async {
             'verifiedAt': null,
             'verifiedByName': null,
             'encodedByCaller': false,
-            'students': [],
+            'students': [
+              {'name': 'CRUZ, Ana', 'studentId': '25060208', 'midtermGrade': 1.5, 'finalGrade': 1.75, 'remarks': 1},
+              {'name': 'REYES, Ben', 'studentId': null, 'midtermGrade': 2.0, 'finalGrade': null, 'remarks': null},
+            ],
             'passed': 8,
             'failed': 0,
             'noFinalYet': 2,
@@ -301,6 +304,37 @@ void main() {
           isTrue);
       expect(_bodies['/api/classes/c2/verification'], '{"verified":true}');
       expect(find.textContaining('Verified IT 102'), findsOneWidget);
+    }, () => MockClient(_api));
+  });
+
+  testWidgets('she reads a sheet before verifying it, and can verify from there', (tester) async {
+    await http.runWithClient(() async {
+      await _open(tester);
+
+      await tester.tap(find.byKey(const ValueKey('view_sheet_c2')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('grade_sheet_dialog_c2')), findsOneWidget);
+      expect(find.text('CRUZ, Ana'), findsOneWidget);
+      expect(find.text('1.75'), findsOneWidget);
+      expect(find.text('No final yet'), findsWidgets);
+
+      await tester.tap(find.byKey(const ValueKey('grade_sheet_dialog_verify_c2')));
+      await tester.pumpAndSettle();
+
+      expect(_bodies['/api/classes/c2/verification'], '{"verified":true}');
+    }, () => MockClient(_api));
+  });
+
+  testWidgets('a sheet she encoded can be read but not verified from the window', (tester) async {
+    await http.runWithClient(() async {
+      await _open(tester);
+
+      await tester.tap(find.byKey(const ValueKey('view_sheet_c3')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('No students are enrolled in this class.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('grade_sheet_dialog_verify_c3')), findsNothing);
     }, () => MockClient(_api));
   });
 

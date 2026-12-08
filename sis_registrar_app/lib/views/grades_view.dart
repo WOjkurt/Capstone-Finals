@@ -12,6 +12,7 @@ import '../repositories/report_repository.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
+import 'widgets/class_grade_sheet_dialog.dart';
 import 'widgets/page_header.dart';
 import 'widgets/student_grades_dialog.dart';
 import 'widgets/table_style.dart';
@@ -280,6 +281,13 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
   /// office but which person: the server refuses a sheet whose marks the caller entered or
   /// corrected. The button is already hidden in that case; this still shows what it says, in
   /// case the data moved under us.
+  /// The sheet's marks, read before verifying it. Verify inside the window does the same as
+  /// the button on the row.
+  Future<void> _openSheet(GradeSheet sheet) async {
+    final verify = await ClassGradeSheetDialog.show(context, sheet);
+    if (verify && mounted) await _toggleVerified(sheet);
+  }
+
   Future<void> _toggleVerified(GradeSheet sheet) async {
     setState(() => _verifying.add(sheet.classId));
     try {
@@ -544,7 +552,25 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
                                 ),
                               ),
                             ),
-                            DataCell(_verifiedCell(s)),
+                            DataCell(
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextButton.icon(
+                                    key: ValueKey('view_sheet_${s.classId}'),
+                                    onPressed: () => _openSheet(s),
+                                    icon: const Icon(Icons.visibility_outlined, size: 16),
+                                    label: const Text('View'),
+                                    style: TextButton.styleFrom(
+                                      visualDensity: VisualDensity.compact,
+                                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  _verifiedCell(s),
+                                ],
+                              ),
+                            ),
                           ],
                         ),
                     ],
