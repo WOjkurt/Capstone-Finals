@@ -341,8 +341,12 @@ public class GradesControllerTests
         Assert.Equal(StatusCodes.Status403Forbidden, objectResult.StatusCode);
     }
 
-    [Fact]
-    public async Task RequireTeacherAttribute_TeacherUser_ProceedsToNext()
+    // A Program Head can be assigned to a class, so they must be able to grade it. Whether they
+    // are THIS class's teacher is GradeService's check, not the filter's.
+    [Theory]
+    [InlineData(RoleUtils.Teacher)]
+    [InlineData(RoleUtils.ProgramHead)]
+    public async Task RequireTeacherAttribute_TeacherUser_ProceedsToNext(int role)
     {
         // Arrange
         var userId = Guid.NewGuid();
@@ -351,7 +355,7 @@ public class GradesControllerTests
             .ReturnsAsync(new Api.Domain.IdentityAccess.User
             {
                 UserID = userId,
-                Role = RoleUtils.Teacher,
+                Role = role,
                 FirebaseUID = "teacher-uid",
                 Email = "teacher@example.com"
             });

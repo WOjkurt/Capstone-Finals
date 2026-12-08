@@ -47,6 +47,10 @@ CREATE POLICY "Classes_read" ON "Classes" FOR SELECT USING (
 DROP POLICY IF EXISTS "Classes_write" ON "Classes";
 CREATE POLICY "Classes_write" ON "Classes" FOR ALL
   USING (app.is_registrar()) WITH CHECK (app.is_registrar());
+-- Program Head and College Head assign teachers and verify grade sheets (rls_10).
+DROP POLICY IF EXISTS "Classes_heads_update" ON "Classes";
+CREATE POLICY "Classes_heads_update" ON "Classes" FOR UPDATE
+  USING (app.role() IN (4, 6)) WITH CHECK (app.role() IN (4, 6));
 
 ALTER TABLE "ClassSchedules" ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "ClassSchedules_read" ON "ClassSchedules";
@@ -59,6 +63,9 @@ CREATE POLICY "ClassSchedules_read" ON "ClassSchedules" FOR SELECT USING (
 DROP POLICY IF EXISTS "ClassSchedules_write" ON "ClassSchedules";
 CREATE POLICY "ClassSchedules_write" ON "ClassSchedules" FOR ALL
   USING (app.is_registrar()) WITH CHECK (app.is_registrar());
+DROP POLICY IF EXISTS "ClassSchedules_heads_write" ON "ClassSchedules";
+CREATE POLICY "ClassSchedules_heads_write" ON "ClassSchedules" FOR ALL
+  USING (app.role() IN (4, 6)) WITH CHECK (app.role() IN (4, 6));
 
 -- ── Study loads ───────────────────────────────────────────────────────────────
 ALTER TABLE "StudyLoads" ENABLE ROW LEVEL SECURITY;
@@ -82,10 +89,11 @@ CREATE POLICY "Grades_read" ON "Grades" FOR SELECT USING (
   OR (app.role() = 3 AND app.teaches_class(app.studyload_class("StudyLoadID")))
 );
 DROP POLICY IF EXISTS "Grades_write" ON "Grades";
+-- A Program Head (4) assigned to a class grades it like a Teacher (rls_10).
 CREATE POLICY "Grades_write" ON "Grades" FOR ALL USING (
-  app.is_registrar() OR (app.role() = 3 AND app.teaches_class(app.studyload_class("StudyLoadID")))
+  app.is_registrar() OR (app.role() IN (3, 4) AND app.teaches_class(app.studyload_class("StudyLoadID")))
 ) WITH CHECK (
-  app.is_registrar() OR (app.role() = 3 AND app.teaches_class(app.studyload_class("StudyLoadID")))
+  app.is_registrar() OR (app.role() IN (3, 4) AND app.teaches_class(app.studyload_class("StudyLoadID")))
 );
 
 ALTER TABLE "GradeClearances" ENABLE ROW LEVEL SECURITY;

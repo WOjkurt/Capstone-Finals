@@ -89,11 +89,11 @@ NOTICE:  RLS verification passed.
 Anything else — any line starting `RLS FAILED` — means **stop**. Do not continue to step 4.
 The message names the assertion that failed.
 
-## Step 3b — The five scripts that are not in the migration
+## Step 3b — The six scripts that are not in the migration
 
-`rls_02_policies.sql` is the whole policy set, but five groups of policies were added after the
+`rls_02_policies.sql` is the whole policy set, but six groups of policies were added after the
 first switch-on and are also kept as small scripts, so a live database can be brought forward
-without re-running everything. **All five are idempotent, and all five are needed.**
+without re-running everything. **All six are idempotent, and all six are needed.**
 
 Run them in this order. `rls_09` replaces a policy `rls_08` creates, so `rls_08` must not be run
 after it — in this order that cannot happen.
@@ -104,6 +104,7 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_06_r
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_07_document_requests.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_08_payment_status.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_09_student_payment_read.sql
+psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_10_heads_class_writes.sql
 ```
 
 - **rls_05** lets a stranger with no account submit the public application form (role -2).
@@ -114,6 +115,10 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_09_s
 - **rls_09** lets a student read their OWN payment status (role 5), for the statement on their
   Clearance screen. Without it the statement is silently EMPTY: the endpoint answers 200 with
   no rows, because the policy excludes them, so nothing on screen says anything is wrong.
+- **rls_10** lets the Program Head and College Head (roles 4, 6) assign teachers, edit
+  schedules and verify grade sheets, and lets a Program Head who is a class's assigned teacher
+  submit its grades. Without it each of those is refused by Postgres, so a Program Head cannot
+  even assign a class to themselves.
 - **rls_07** switches row-level security **on** for `DocumentRequests` and limits it to the
   Registrar and Admin. Run it after the `AddDocumentRequests` migration has created the table.
   Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,
