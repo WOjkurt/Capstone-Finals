@@ -305,6 +305,12 @@ void main() {
       expect(find.byKey(ValueKey('confirm_$id')), findsNothing, reason: '$id should not offer Confirm');
     }
 
+    // A confirmed enrollment prints its Official Enrollment Sheet; nothing else has one yet.
+    expect(find.byKey(const ValueKey('print_sheet_confirmed')), findsOneWidget);
+    for (final id in ['pending', 'active', 'withdrawn', 'rejected']) {
+      expect(find.byKey(ValueKey('print_sheet_$id')), findsNothing, reason: '$id has no sheet to print');
+    }
+
     // Everything else is behind the row's overflow, so it has to be opened to be seen. A
     // rejected application was never an enrollment, and a withdrawn one is already undone.
     Future<void> openMore(String id) async {

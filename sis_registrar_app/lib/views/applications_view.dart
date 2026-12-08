@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/applications_bloc.dart';
+import '../injection.dart';
+import '../models/document_models.dart';
+import '../repositories/class_repository.dart';
+import '../repositories/document_repository.dart';
+import '../utils/study_load_pdf.dart' show StudyLoadPrintData, buildStudyLoadPdf, loadSchoolLogo, printPdf;
 import '../models/enrollment_models.dart';
 import '../models/setup_models.dart';
 import '../theme/app_theme.dart';
@@ -68,6 +73,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
 
   /// True while a printable sheet is being built, so the button can say so.
   bool _exporting = false;
+
+  /// The application whose Official Enrollment Sheet is being built, if any.
+  String? _printingSheetFor;
 
   @override
   void initState() {
@@ -578,6 +586,53 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
+  /// Prints the Official Enrollment Sheet for a confirmed enrollment: the same three-copy sheet
+  /// the student's Study load window prints, built from the subjects they are Enrolled in for
+  /// that term. A term with nothing finalized yet has nothing official to print, and says so.
+  Future<void> _printEnrollmentSheet(
+    EnrollmentApplicationModel app,
+    List<AcademicProgramModel> programs,
+    List<AcademicTermModel> terms,
+  ) async {
+    final studentId = app.studentUserId;
+    if (studentId == null) return;
+    setState(() => _printingSheetFor = app.applicationId);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final loads = await getIt<ClassRepository>().getStudentStudyLoads(studentId, app.termId);
+      if (!loads.any((l) => l.isEnrolled)) {
+        messenger.showSnackBar(const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('No enrolled subjects for this term yet. Finalize the study load first.'),
+        ));
+        return;
+      }
+      final name = app.form?.fullName ?? 'Student';
+      final program = programs.where((p) => p.programId == app.programId).firstOrNull;
+      final term = terms.where((t) => t.termId == app.termId).firstOrNull;
+      final data = StudyLoadPrintData(
+        studentName: name,
+        lrn: app.form?.lrn,
+        programCode: program?.programCode,
+        yearLevel: app.form?.yearLevel,
+        termLabel: term?.label ?? '',
+        loads: loads,
+      );
+      final bytes = await buildStudyLoadPdf(data, logo: await loadSchoolLogo());
+      final safeName = name.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '_');
+      await printPdf(bytes, 'Enrollment_Sheet_$safeName.pdf');
+      await getIt<DocumentRepository>().recordPrinted(studentId, documentKind: DocumentKinds.enrollmentSheet);
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        backgroundColor: AppColors.error,
+        behavior: SnackBarBehavior.floating,
+        content: Text('Could not print: $e'),
+      ));
+    } finally {
+      if (mounted) setState(() => _printingSheetFor = null);
+    }
+  }
+
   /// What the row is ready for, and everything else behind the overflow.
   ///
   /// A row has one next step. Pending wants approving, approved wants a login, active wants
@@ -650,6 +705,25 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           key: ValueKey('confirm_${app.applicationId}'),
           onPressed: () => _openConfirmDialog(context, app),
           child: const Text('Confirm'),
+        ),
+        more: [review, withdraw],
+      );
+    }
+
+    // A confirmed enrollment is what the Official Enrollment Sheet is printed from.
+    if (app.status == 5) {
+      final printing = _printingSheetFor == app.applicationId;
+      return RowActions(
+        moreKey: moreKey,
+        primary: OutlinedButton.icon(
+          key: ValueKey('print_sheet_${app.applicationId}'),
+          onPressed: (printing || app.studentUserId == null)
+              ? null
+              : () => _printEnrollmentSheet(app, programs, terms),
+          icon: printing
+              ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.print_outlined, size: 16),
+          label: const Text('Enrollment Sheet'),
         ),
         more: [review, withdraw],
       );
