@@ -207,11 +207,25 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('verify_sheet_button')));
     await tester.pumpAndSettle();
 
-    // The shared handler deliberately makes every 403 generic, so the server's own wording
-    // does not reach the screen. Reaching this at all means the UI let somebody try a class
-    // they cannot see in Program Overview anyway.
-    expect(find.textContaining('Access denied'), findsOneWidget);
+    // The shared handler makes every 403 generic, but a refused verification says why, and a
+    // Program Head now meets it in ordinary use (a sheet they graded), so the reason is shown.
+    expect(find.textContaining('their own programme'), findsOneWidget);
+    expect(find.textContaining('Access denied'), findsNothing);
     // Still unverified: the screen must not claim something the server refused.
+    expect(find.text('Verify grade sheet'), findsOneWidget);
+  });
+
+  testWidgets('UAT-046: a sheet you graded yourself is refused, and the reason is shown', (tester) async {
+    repo.mockClasses = [_class('c1', 'IT 101A')];
+    sheets.throws = ApiException(
+        statusCode: 403,
+        message: 'You entered or corrected the marks on this sheet, so somebody else has to verify it.');
+
+    await openDetail(tester, 'IT 101A');
+    await tester.tap(find.byKey(const ValueKey('verify_sheet_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('somebody else has to verify it'), findsOneWidget);
     expect(find.text('Verify grade sheet'), findsOneWidget);
   });
 }

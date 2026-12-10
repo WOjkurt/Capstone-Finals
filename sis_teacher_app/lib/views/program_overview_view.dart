@@ -1764,9 +1764,13 @@ class _ProgramClassDetailDialogState extends State<_ProgramClassDetailDialog> {
     } catch (e, st) {
       if (!mounted) return;
       setState(() => _verifying = false);
+      // A refusal here names its reason (another programme, or marks you entered yourself),
+      // which says more than the generic "Access denied".
+      final refusedWithReason =
+          e is ApiException && e.statusCode == 403 && e.message.trim().isNotEmpty;
       messenger.showSnackBar(SnackBar(
         backgroundColor: AppColors.error,
-        content: Text(getFriendlyErrorMessage(e, st)),
+        content: Text(refusedWithReason ? e.message : getFriendlyErrorMessage(e, st)),
       ));
     }
   }

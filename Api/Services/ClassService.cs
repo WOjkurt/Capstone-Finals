@@ -175,10 +175,11 @@ public class ClassService : IClassService
     ///
     /// Who may: a Program Head for their own programme's classes; a College Head or Admin for
     /// any; and Registrar staff, because at DBTC the marks are encoded in the Registrar's office
-    /// and the second pass over them is done there -- by a different member of staff. That last
-    /// part is enforced here and not merely expected: a registrar who encoded or corrected any
-    /// mark on the sheet cannot verify it, and cannot unverify it either. Checking your own
-    /// typing is not a check.
+    /// and the second pass over them is done there -- by a different member of staff. That rule
+    /// is enforced here and not merely expected, and for every role but Admin: whoever encoded
+    /// or corrected any mark on the sheet cannot verify it, and cannot unverify it either.
+    /// Checking your own typing is not a check. It matters for Program Heads too, who grade the
+    /// classes assigned to them (UAT-046).
     ///
     /// Admin is not narrowed this way. It is the account that exists to get the office unstuck.
     ///
@@ -206,10 +207,10 @@ public class ClassService : IClassService
             }
         }
 
-        if (callerRole == RoleUtils.Registrar)
+        if (callerRole != RoleUtils.Admin)
         {
-            // Encoded by her, or corrected by her: either way she has already had her hands on
-            // these marks, so she is not the second pair of eyes on them.
+            // Encoded by the caller, or corrected by them: either way they have already had their
+            // hands on these marks, so they are not the second pair of eyes on them.
             // Two plain queries over keys, deliberately: reaching through g.StudyLoad.ClassID
             // reads as null on Postgres unless the navigation was included, which is how the
             // active-term rule in f59d0ae passed 21 tests and refused every real grade.
@@ -218,15 +219,17 @@ public class ClassService : IClassService
                 .Where(l => l.ClassID == classId)
                 .Select(l => l.StudyLoadID)
                 .ToListAsync();
-            var hersAlready = await _context.Grades
+            var theirsAlready = await _context.Grades
                 .AsNoTracking()
                 .AnyAsync(g => loadIds.Contains(g.StudyLoadID)
                     && (g.SubmittedByUserID == callerId || g.ModifiedByUserID == callerId));
-            if (hersAlready)
+            if (theirsAlready)
             {
-                throw new UnauthorizedAccessException(
-                    "You entered or corrected the marks on this sheet, so somebody else in the "
-                    + "office has to verify it.");
+                throw new UnauthorizedAccessException(callerRole == RoleUtils.Registrar
+                    ? "You entered or corrected the marks on this sheet, so somebody else in the "
+                      + "office has to verify it."
+                    : "You entered or corrected the marks on this sheet, so somebody else has to "
+                      + "verify it.");
             }
         }
 

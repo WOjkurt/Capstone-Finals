@@ -277,6 +277,33 @@ public class GradeReleaseTests : IDisposable
     }
 
     [Fact]
+    public async Task AProgramHeadCannotVerifyASheetTheyEncoded()
+    {
+        // UAT-046: Program Heads grade the classes assigned to them, so the same rule holds.
+        var grade = await _context.Grades.FirstAsync(g => g.StudyLoadID == _studyLoadId);
+        grade.SubmittedByUserID = _programHead;
+        await _context.SaveChangesAsync();
+
+        var refused = await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _classes.SetVerifiedAsync(_classId, true, _programHead, RoleUtils.ProgramHead));
+
+        Assert.Contains("somebody else has to verify it", refused.Message);
+        Assert.Null((await _context.Classes.AsNoTracking().FirstAsync(c => c.ClassID == _classId)).VerifiedAt);
+    }
+
+    [Fact]
+    public async Task ACollegeHeadCannotVerifyASheetTheyCorrected()
+    {
+        var grade = await _context.Grades.FirstAsync(g => g.StudyLoadID == _studyLoadId);
+        grade.ModifiedByUserID = _collegeHead;
+        grade.ModifiedAt = DateTime.UtcNow;
+        await _context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(
+            () => _classes.SetVerifiedAsync(_classId, true, _collegeHead, RoleUtils.CollegeHead));
+    }
+
+    [Fact]
     public async Task ARegistrarCannotVerifyAMarkSheCorrected()
     {
         // Encoded by the teacher, but she is the one who changed it, which is the same problem.
