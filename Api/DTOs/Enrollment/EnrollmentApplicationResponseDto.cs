@@ -35,6 +35,8 @@ public class EnrollmentApplicationResponseDto
     public DateTime? WithdrawnAt { get; set; }
     public Guid? WithdrawnByUserID { get; set; }
     public string? WithdrawnReason { get; set; }
+    public DateTime? RejectedAt { get; set; }
+    public string? RejectionReason { get; set; }
 
     public EnrollmentFormDto? Form { get; set; }
     public List<ContactDto> Contacts { get; set; } = new();

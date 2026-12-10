@@ -54,6 +54,14 @@ public class EnrollmentApplication
     /// <summary>Why it was withdrawn, in the Registrar's words.</summary>
     public string? WithdrawnReason { get; set; }
 
+    /// <summary>When the Registrar rejected the application; <see cref="ReviewedByUserID"/> says who.</summary>
+    public DateTime? RejectedAt { get; set; }
+
+    /// <summary>Why it was rejected, in the Registrar's words. Required since UAT-005, so it can be
+    /// read on the application itself and not only in the Activity Log.</summary>
+    [MaxLength(1000)]
+    public string? RejectionReason { get; set; }
+
     /// <summary>For a returning student: what they changed since last time, e.g. "Mobile Number, Barangay, Father".</summary>
     [MaxLength(2000)]
     public string? ChangedFields { get; set; }

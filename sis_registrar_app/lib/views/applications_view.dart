@@ -1196,10 +1196,13 @@ class _ApplicationsViewState extends State<ApplicationsView> {
               Text('Specify reason for rejecting ${app.form?.fullName ?? "this applicant"}:'),
               const SizedBox(height: 12),
               TextField(
+                key: const ValueKey('reject_reason_field'),
                 controller: reasonCtrl,
                 maxLines: 3,
+                maxLength: 1000,
                 decoration: const InputDecoration(
                   hintText: 'e.g. Incomplete requirements, invalid credentials...',
+                  helperText: 'Required. It is kept on the application.',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -1207,21 +1210,25 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              onPressed: () {
-                context.read<ApplicationsBloc>().add(
-                  RejectApplicationEvent(
-                    app.applicationId,
-                    reason: reasonCtrl.text.trim().isNotEmpty ? reasonCtrl.text.trim() : null,
-                  ),
-                );
-                Navigator.of(dialogCtx).pop();
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFEF4444),
-                foregroundColor: Colors.white,
+            // A rejection needs a reason (UAT-005): the button waits for one.
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: reasonCtrl,
+              builder: (_, value, _) => ElevatedButton(
+                key: const ValueKey('confirm_reject_button'),
+                onPressed: value.text.trim().isEmpty
+                    ? null
+                    : () {
+                        context.read<ApplicationsBloc>().add(
+                          RejectApplicationEvent(app.applicationId, reason: value.text.trim()),
+                        );
+                        Navigator.of(dialogCtx).pop();
+                      },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFEF4444),
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Confirm Rejection'),
               ),
-              child: const Text('Confirm Rejection'),
             ),
           ],
         ),
@@ -1410,6 +1417,35 @@ class _ApplicationDetailDialog extends StatelessWidget {
                             ],
                           ),
                         ),
+                        // UAT-005: why it was rejected is read here, not dug out of the Activity Log.
+                        if (detail.status == 3) ...[
+                          const SizedBox(height: 12),
+                          Container(
+                            key: const ValueKey('rejected_banner'),
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFFEF2F2),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(color: const Color(0xFFFCA5A5)),
+                            ),
+                            child: Text(
+                              [
+                                detail.rejectedAt != null
+                                    ? 'Rejected on ${formatDate(detail.rejectedAt!)}.'
+                                    : 'Rejected.',
+                                (detail.rejectionReason?.trim().isNotEmpty ?? false)
+                                    ? 'Reason: ${detail.rejectionReason!.trim()}'
+                                    : 'No reason was recorded.',
+                              ].join(' '),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: Color(0xFF991B1B),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (detail.isReturning) ...[
                           const SizedBox(height: 12),
                           Container(

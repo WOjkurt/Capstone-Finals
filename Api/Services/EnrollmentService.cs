@@ -468,8 +468,21 @@ public class EnrollmentService : IEnrollmentService
             throw new InvalidOperationException($"Application cannot be rejected because its current status is not Pending (Status: {application.Status}).");
         }
 
+        // UAT-005: a rejection without a reason cannot be explained to the applicant later.
+        var trimmed = reason?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            throw new InvalidOperationException("Give a reason for rejecting this application.");
+        }
+        if (trimmed.Length > 1000)
+        {
+            throw new InvalidOperationException("The reason is too long. Keep it under 1000 characters.");
+        }
+
         application.Status = EnrollmentApplicationStatus.Rejected; // 3 = Rejected
         application.ReviewedByUserID = reviewedByUserId;
+        application.RejectedAt = DateTime.UtcNow;
+        application.RejectionReason = trimmed;
         await _applicationRepository.UpdateAsync(application);
     }
 
@@ -996,6 +1009,8 @@ public class EnrollmentService : IEnrollmentService
             WithdrawnAt = application.WithdrawnAt,
             WithdrawnByUserID = application.WithdrawnByUserID,
             WithdrawnReason = application.WithdrawnReason,
+            RejectedAt = application.RejectedAt,
+            RejectionReason = application.RejectionReason,
             ChangedFields = string.IsNullOrEmpty(application.ChangedFields)
                 ? new()
                 : application.ChangedFields.Split(", ").ToList(),

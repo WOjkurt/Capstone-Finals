@@ -196,9 +196,9 @@ public class EnrollmentApplicationsController : ControllerBase
             var log = this.ActivityLog();
             if (log != null)
             {
-                var reason = string.IsNullOrWhiteSpace(dto?.Reason) ? "no reason given" : dto!.Reason!;
+                // The service has already refused a missing reason.
                 await log.LogAsync(reviewedByUserId, ActivityActions.ApplicationRejected,
-                    $"Rejected enrollment application {id}: {reason}");
+                    $"Rejected enrollment application {id}: {dto!.Reason!.Trim()}");
             }
 
             return Ok(new { message = "Application rejected successfully." });

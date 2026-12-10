@@ -516,6 +516,10 @@ class EnrollmentApplicationModel {
   final DateTime? withdrawnAt;
   final String? withdrawnReason;
 
+  /// When and why the Registrar rejected the application (UAT-005).
+  final DateTime? rejectedAt;
+  final String? rejectionReason;
+
   const EnrollmentApplicationModel({
     required this.applicationId,
     required this.responseId,
@@ -535,6 +539,8 @@ class EnrollmentApplicationModel {
     this.confirmedAt,
     this.withdrawnAt,
     this.withdrawnReason,
+    this.rejectedAt,
+    this.rejectionReason,
   });
 
   factory EnrollmentApplicationModel.fromJson(Map<String, dynamic> json) {
@@ -555,6 +561,8 @@ class EnrollmentApplicationModel {
       confirmedAt: DateTime.tryParse(json['confirmedAt'] as String? ?? '')?.toLocal(),
       withdrawnAt: DateTime.tryParse(json['withdrawnAt'] as String? ?? '')?.toLocal(),
       withdrawnReason: json['withdrawnReason'] as String?,
+      rejectedAt: DateTime.tryParse(json['rejectedAt'] as String? ?? '')?.toLocal(),
+      rejectionReason: json['rejectionReason'] as String?,
       changedFields: [for (final f in json['changedFields'] as List<dynamic>? ?? const []) f as String],
       form: json['form'] != null
           ? EnrollmentFormModel.fromJson(

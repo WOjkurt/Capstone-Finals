@@ -195,6 +195,38 @@ public class EnrollmentConfirmationTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectingKeepsTheReasonOnTheApplication()
+    {
+        // UAT-005: the reason has to be readable on the application, not only in the Activity Log.
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+
+        await _service.RejectApplicationAsync(id, _registrar, "  Incomplete requirements  ");
+
+        var dto = await _service.GetApplicationByIdAsync(id);
+        Assert.Equal(EnrollmentApplicationStatus.Rejected, dto!.Status);
+        Assert.Equal("Incomplete requirements", dto.RejectionReason);
+        Assert.Equal(_registrar, dto.ReviewedByUserID);
+        Assert.NotNull(dto.RejectedAt);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task RejectingWithoutAReasonIsRefused(string? reason)
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => _service.RejectApplicationAsync(id, _registrar, reason));
+
+        Assert.Contains("reason", refused.Message);
+        var saved = await _context.EnrollmentApplications.AsNoTracking().FirstAsync(a => a.ApplicationID == id);
+        Assert.Equal(EnrollmentApplicationStatus.Pending, saved.Status);
+        Assert.Null(saved.RejectedAt);
+    }
+
+    [Fact]
     public async Task WithdrawingWithoutAReasonIsAllowed()
     {
         var id = await ApplicationAsync(EnrollmentApplicationStatus.Active);

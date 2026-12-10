@@ -474,6 +474,13 @@ namespace Api.Migrations
                     b.Property<int>("ProgramID")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("RejectedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
                     b.Property<Guid>("ResponseID")
                         .HasColumnType("uuid");
 
