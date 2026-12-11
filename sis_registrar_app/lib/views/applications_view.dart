@@ -725,10 +725,14 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     if (app.canConfirm) {
       return RowActions(
         moreKey: moreKey,
-        primary: ElevatedButton(
-          key: ValueKey('confirm_${app.applicationId}'),
-          onPressed: () => _openConfirmDialog(context, app),
-          child: const Text('Confirm'),
+        // Confirming needs Accounting's tick on the enrollment fee; the server refuses without it.
+        primary: Tooltip(
+          message: app.enrollmentFeePaid ? '' : 'Waiting for Accounting to record the enrollment fee',
+          child: ElevatedButton(
+            key: ValueKey('confirm_${app.applicationId}'),
+            onPressed: app.enrollmentFeePaid ? () => _openConfirmDialog(context, app) : null,
+            child: const Text('Confirm'),
+          ),
         ),
         more: [review, withdraw],
       );
@@ -873,16 +877,17 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     );
   }
 
-  /// Paid is Accounting's hold and nothing else: this system stores no amounts, so the cell
-  /// says whether the office is holding the student, not how much they owe.
+  /// Paid is Accounting's tick on this term's enrollment fee: a record that it was paid, not the
+  /// absence of a hold, so nobody shows as paid just because nothing was recorded against them.
+  /// No amounts are stored in this system.
   Widget _buildPaidCell(EnrollmentApplicationModel app) {
     if (app.studentUserId == null) {
-      // No account yet means nobody for Accounting to hold, which is not the same as paid.
+      // No account yet means nothing Accounting can record against, which is not the same as paid.
       return const Text('—', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
     }
-    return app.hasUnpaidBalance
-        ? StatusBadge.tag(label: 'Not paid', icon: Icons.cancel_outlined)
-        : StatusBadge.tag(label: 'Paid', icon: Icons.check_circle_outline_rounded);
+    return app.enrollmentFeePaid
+        ? StatusBadge.tag(label: 'Paid', icon: Icons.check_circle_outline_rounded)
+        : StatusBadge.tag(label: 'Not paid', icon: Icons.cancel_outlined);
   }
 
   Widget _renderStatusBadge(int status) => StatusBadge.forEnrollmentStatus(status);

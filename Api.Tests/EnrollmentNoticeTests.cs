@@ -577,6 +577,12 @@ public class EnrollmentNoticeTests : IDisposable
         var a = await _context.EnrollmentApplications.FirstAsync(x => x.ApplicationID == app);
         a.Status = EnrollmentApplicationStatus.Active;
         a.StudentUserID = student;
+        // Confirming needs Accounting's tick on the enrollment fee for the term.
+        _context.PaymentStatuses.Add(new PaymentStatus
+        {
+            PaymentStatusID = Guid.NewGuid(), UserID = student, TermID = _term, EnrollmentFeePaid = true,
+            RecordedByUserID = _registrar, RecordedAt = DateTime.UtcNow,
+        });
         await _context.SaveChangesAsync();
         return (app, student);
     }

@@ -200,6 +200,11 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   }
 
   void _onSelectTab(int index) {
+    // Profile sits past the end of the menu list, so it has no menu item to look up.
+    if (index >= _navItems.length) {
+      setState(() => _selectedIndex = index);
+      return;
+    }
     final item = _navItems[index];
     // A heading is not a page. Tapping it opens or closes the group; the pages are its children.
     if (item['group'] == true) {
@@ -425,7 +430,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                         // A closed group wears its child's highlight, so the sidebar still says
                         // where you are instead of looking as though nothing is selected.
                         navItems[i]['group'] == true
-                            ? (!_gradesOpen && navItems[currentIndex]['child'] == true)
+                            ? (!_gradesOpen && currentIndex < navItems.length && navItems[currentIndex]['child'] == true)
                             : i == currentIndex,
                         _badgeCount(navItems[i]['badge'] as String?, dashboard),
                         () => _onSelectTab(i),

@@ -27,6 +27,13 @@ public class EnrollmentApplicationResponseDto
     /// </summary>
     public bool HasUnpaidBalance { get; set; }
 
+    /// <summary>
+    /// True when Accounting has ticked "Enrollment fee paid" for this student in this
+    /// application's term. Confirming the enrollment needs it. False for an applicant with no
+    /// account, whom Accounting cannot record anything against yet.
+    /// </summary>
+    public bool EnrollmentFeePaid { get; set; }
+
     /// <summary>The office's "Date Confirmed": when the Registrar confirmed this term's
     /// enrollment, which is a different day from <see cref="CreatedAt"/>.</summary>
     public DateTime? ConfirmedAt { get; set; }

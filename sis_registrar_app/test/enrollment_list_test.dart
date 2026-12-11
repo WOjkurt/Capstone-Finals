@@ -20,6 +20,7 @@ EnrollmentApplicationModel row({
   int status = 4,
   String? studentUserId = 's1',
   bool unpaid = false,
+  bool feePaid = true,
   DateTime? confirmedAt,
   String lastName = 'Cruz',
 }) =>
@@ -32,6 +33,7 @@ EnrollmentApplicationModel row({
       studentUserId: studentUserId,
       createdAt: DateTime(2026, 11, 20),
       hasUnpaidBalance: unpaid,
+      enrollmentFeePaid: feePaid,
       confirmedAt: confirmedAt,
       form: EnrollmentFormModel(
         firstName: 'Ana', middleName: 'Santos', lastName: lastName, suffix: '', dateOfBirth: '2006-03-14',
@@ -241,11 +243,13 @@ void main() {
 
   // ── Paid, which is a hold and not an amount ───────────────────────────────
 
-  testWidgets('Paid reads the Accounting hold, and an applicant with no account reads neither',
+  /// Kurt, 2026-12-11: everyone used to read "Paid" until Accounting put a hold on them. Paid is
+  /// now Accounting's tick on the term's enrollment fee, so saying nothing is not saying paid.
+  testWidgets('Paid reads Accounting\'s enrollment fee tick, and an applicant with no account reads neither',
       (tester) async {
     await pump(tester, [
-      row(id: 'a1', unpaid: false, lastName: 'Settled'),
-      row(id: 'a2', unpaid: true, lastName: 'Owing'),
+      row(id: 'a1', feePaid: true, lastName: 'Settled'),
+      row(id: 'a2', feePaid: false, lastName: 'Owing'),
       // A new applicant has no account, so there is nobody for Accounting to hold. Showing
       // "Paid" here would be a claim nobody made.
       row(id: 'a3', status: 1, studentUserId: null, lastName: 'Newcomer'),
@@ -294,6 +298,18 @@ void main() {
     expect(
         tester.widget<ElevatedButton>(find.byKey(const ValueKey('confirm_enrollment_submit'))).onPressed,
         isNotNull);
+  });
+
+  testWidgets('Confirm waits until Accounting has ticked the enrollment fee', (tester) async {
+    await pump(tester, [row(id: 'a1', feePaid: false)]);
+
+    final confirm = find.byKey(const ValueKey('confirm_a1'));
+    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
+    expect(find.byTooltip('Waiting for Accounting to record the enrollment fee'), findsOneWidget);
+    await tester.tap(confirm, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('confirm_enrollment_dialog')), findsNothing);
+    expect(bloc.seen.whereType<ConfirmEnrollmentEvent>(), isEmpty);
   });
 
   testWidgets('a paid student gets no warning', (tester) async {

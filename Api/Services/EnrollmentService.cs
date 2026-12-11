@@ -583,7 +583,9 @@ public class EnrollmentService : IEnrollmentService
             return null;
         }
 
-        return await MapToDtoAsync(application);
+        var dto = await MapToDtoAsync(application);
+        dto.EnrollmentFeePaid = await EnrollmentFeePaidAsync(application.StudentUserID, application.TermID);
+        return dto;
     }
 
     public async Task<EnrollmentApplicationResponseDto?> GetLatestFormForStudentAsync(Guid studentUserId)
@@ -641,25 +643,44 @@ public class EnrollmentService : IEnrollmentService
         if (studentIds.Count > 0)
         {
             var held = await _applicationRepository.GetStudentsWithUnpaidBalanceAsync(studentIds);
+            var feePaid = (await _context.PaymentStatuses.AsNoTracking()
+                    .Where(p => p.EnrollmentFeePaid && studentIds.Contains(p.UserID))
+                    .Select(p => new { p.UserID, p.TermID })
+                    .ToListAsync())
+                .Select(p => (p.UserID, p.TermID))
+                .ToHashSet();
             foreach (var row in result)
             {
                 row.HasUnpaidBalance = row.StudentUserID.HasValue && held.Contains(row.StudentUserID.Value);
+                row.EnrollmentFeePaid = row.StudentUserID.HasValue && feePaid.Contains((row.StudentUserID.Value, row.TermID));
             }
         }
 
         return result;
     }
 
+    /// <summary>Whether Accounting has ticked the enrollment fee for this student in this term.</summary>
+    private Task<bool> EnrollmentFeePaidAsync(Guid? studentId, Guid termId) =>
+        studentId is not { } id
+            ? Task.FromResult(false)
+            : _context.PaymentStatuses.AsNoTracking()
+                .AnyAsync(p => p.UserID == id && p.TermID == termId && p.EnrollmentFeePaid);
+
     /// <summary>
     /// Confirms this term's enrollment -- the Registrar's last step, and the one that produces
     /// the Enrollment Sheet.
     ///
     /// <para>
-    /// An unpaid balance does NOT block it. Holds in this system inform rather than block (the
-    /// same choice as re-enrollment and Honorable Dismissal): Accounting's record can lag behind
-    /// a payment made at the counter minutes ago, and the person who can see both is the
-    /// Registrar. The list shows who is unpaid so she can choose; what the system guarantees is
-    /// that the choice is recorded, not that it is prevented.
+    /// It needs Accounting to have ticked "Enrollment fee paid" for this student and term
+    /// (Kurt, 2026-12-11: Accounting verifies the fee before anyone is enrolled). That is a
+    /// positive record, not the absence of a hold, so a new student is never enrolled just
+    /// because nobody had recorded anything against them yet. The cost is waiting: a fee paid at
+    /// the counter a minute ago needs Accounting's tick before Confirm works.
+    /// </para>
+    /// <para>
+    /// An unpaid-balance hold still does NOT block it on its own. Holds inform rather than block
+    /// (the same choice as re-enrollment and Honorable Dismissal); the list shows them so the
+    /// Registrar can see both.
     /// </para>
     /// </summary>
     public async Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId)
@@ -683,6 +704,13 @@ public class EnrollmentService : IEnrollmentService
                 application.Status == EnrollmentApplicationStatus.Withdrawn
                     ? "This enrollment was withdrawn. Enroll the student again instead of confirming it."
                     : "Only an active student's enrollment can be confirmed. Approve the application and create the login first.");
+        }
+
+        if (!await EnrollmentFeePaidAsync(application.StudentUserID, application.TermID))
+        {
+            throw new InvalidOperationException(
+                "Accounting has not recorded this student's enrollment fee for this term yet. "
+                + "Confirm once the Accounting Office marks it paid.");
         }
 
         application.Status = EnrollmentApplicationStatus.Confirmed;

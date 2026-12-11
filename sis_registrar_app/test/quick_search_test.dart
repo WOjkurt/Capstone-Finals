@@ -18,6 +18,7 @@ import 'package:sis_registrar_app/injection.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/views/clearance_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
+import 'package:sis_registrar_app/views/profile_view.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -268,6 +269,24 @@ void main() {
       }, () => MockClient(_api));
     },
   );
+
+  /// Kurt, 2026-12-11: clicking the profile at the foot of the menu did nothing. The Profile
+  /// page sits past the end of the menu list, and the tap went through code that looks the
+  /// index up in that list, so it threw instead of opening the page.
+  for (final width in [1440.0, 1100.0]) {
+    testWidgets('the profile at the foot of the menu opens the Profile page (${width.toInt()}px)', (tester) async {
+      await http.runWithClient(() async {
+        await _pumpApp(tester, width: width);
+        expect(find.byType(ProfileView, skipOffstage: true), findsNothing);
+
+        await tester.tap(find.byKey(const ValueKey('nav_Profile')));
+        await tester.pumpAndSettle();
+
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(const ValueKey('profile_display_name')), findsOneWidget);
+      }, () => MockClient(_api));
+    });
+  }
 
   testWidgets('the Grades heading opens and closes its group, and a heading is not a page', (tester) async {
     await http.runWithClient(() async {

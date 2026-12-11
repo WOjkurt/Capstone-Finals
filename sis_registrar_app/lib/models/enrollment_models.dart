@@ -523,6 +523,9 @@ class EnrollmentApplicationModel {
   /// no money is stored anywhere in this system.
   final bool hasUnpaidBalance;
 
+  /// Accounting has ticked "Enrollment fee paid" for this student in this term. Confirm needs it.
+  final bool enrollmentFeePaid;
+
   /// When the Registrar confirmed this term's enrollment. Not the day the form arrived.
   final DateTime? confirmedAt;
 
@@ -549,6 +552,7 @@ class EnrollmentApplicationModel {
     this.isReturning = false,
     this.changedFields = const [],
     this.hasUnpaidBalance = false,
+    this.enrollmentFeePaid = false,
     this.confirmedAt,
     this.withdrawnAt,
     this.withdrawnReason,
@@ -571,6 +575,7 @@ class EnrollmentApplicationModel {
       schoolEmail: json['schoolEmail'] as String?,
       isReturning: json['isReturning'] as bool? ?? false,
       hasUnpaidBalance: json['hasUnpaidBalance'] as bool? ?? false,
+      enrollmentFeePaid: json['enrollmentFeePaid'] as bool? ?? false,
       confirmedAt: DateTime.tryParse(json['confirmedAt'] as String? ?? '')?.toLocal(),
       withdrawnAt: DateTime.tryParse(json['withdrawnAt'] as String? ?? '')?.toLocal(),
       withdrawnReason: json['withdrawnReason'] as String?,

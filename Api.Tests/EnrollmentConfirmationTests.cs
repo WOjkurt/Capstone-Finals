@@ -49,7 +49,11 @@ public class EnrollmentConfirmationTests : IDisposable
 
     public void Dispose() => _context.Dispose();
 
-    private async Task<Guid> ApplicationAsync(int status)
+    /// <summary>
+    /// An application in <paramref name="status"/>. An Active one belongs to a student, and by
+    /// default Accounting has ticked their enrollment fee for the term, as Confirm requires.
+    /// </summary>
+    private async Task<Guid> ApplicationAsync(int status, bool feePaid = true)
     {
         if (!await _context.AcademicTerms.AnyAsync(t => t.TermID == _term))
         {
@@ -63,6 +67,7 @@ public class EnrollmentConfirmationTests : IDisposable
 
         var responseId = Guid.NewGuid();
         var applicationId = Guid.NewGuid();
+        var student = Guid.NewGuid();
         _context.EnrollmentResponses.Add(new EnrollmentResponse
         {
             ResponseID = responseId, EmailAddress = "ana@example.com", IsProcessed = true, Timestamp = DateTime.UtcNow
@@ -74,8 +79,16 @@ public class EnrollmentConfirmationTests : IDisposable
             ProgramID = Program,
             TermID = _term,
             Status = status,
-            StudentUserID = null,
+            StudentUserID = status == EnrollmentApplicationStatus.Active ? student : null,
         });
+        if (status == EnrollmentApplicationStatus.Active && feePaid)
+        {
+            _context.PaymentStatuses.Add(new PaymentStatus
+            {
+                PaymentStatusID = Guid.NewGuid(), UserID = student, TermID = _term, EnrollmentFeePaid = true,
+                RecordedByUserID = Guid.NewGuid(), RecordedAt = DateTime.UtcNow,
+            });
+        }
         _context.EnrollmentForms.Add(new EnrollmentForm
         {
             EnrollmentID = Guid.NewGuid(), ApplicationID = applicationId,
@@ -161,9 +174,8 @@ public class EnrollmentConfirmationTests : IDisposable
         // Holds in this system inform rather than block: Accounting's record can lag a payment
         // made at the counter minutes ago, and the Registrar is the one who can see both.
         var id = await ApplicationAsync(EnrollmentApplicationStatus.Active);
-        var studentId = Guid.NewGuid();
         var row = await _context.EnrollmentApplications.FirstAsync(a => a.ApplicationID == id);
-        row.StudentUserID = studentId;
+        var studentId = row.StudentUserID!.Value;
         _context.EnrollmentHolds.Add(new EnrollmentHold
         {
             HoldID = Guid.NewGuid(), UserID = studentId, Reason = EnrollmentHoldReasons.UnpaidBalance,
@@ -173,6 +185,63 @@ public class EnrollmentConfirmationTests : IDisposable
 
         var dto = await _service.ConfirmEnrollmentAsync(id, _registrar);
         Assert.Equal(EnrollmentApplicationStatus.Confirmed, dto.Status);
+    }
+
+    // ── Accounting's enrollment fee (Kurt, 2026-12-11) ──────────────────────
+
+    [Fact]
+    public async Task ConfirmingIsRefused_UntilAccountingTicksTheEnrollmentFee()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active, feePaid: false);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ConfirmEnrollmentAsync(id, _registrar));
+        Assert.Contains("enrollment fee", ex.Message);
+        Assert.Equal(EnrollmentApplicationStatus.Active, (await RowAsync(id)).Status);
+
+        var row = await RowAsync(id);
+        _context.PaymentStatuses.Add(new PaymentStatus
+        {
+            PaymentStatusID = Guid.NewGuid(), UserID = row.StudentUserID!.Value, TermID = _term, EnrollmentFeePaid = true,
+            RecordedByUserID = Guid.NewGuid(), RecordedAt = DateTime.UtcNow,
+        });
+        await _context.SaveChangesAsync();
+
+        Assert.Equal(EnrollmentApplicationStatus.Confirmed, (await _service.ConfirmEnrollmentAsync(id, _registrar)).Status);
+    }
+
+    [Fact]
+    public async Task AFeeRecordedButNotTicked_OrForAnotherTerm_DoesNotCount()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active, feePaid: false);
+        var student = (await RowAsync(id)).StudentUserID!.Value;
+        _context.PaymentStatuses.AddRange(
+            new PaymentStatus
+            {
+                PaymentStatusID = Guid.NewGuid(), UserID = student, TermID = _term, EnrollmentFeePaid = false,
+                Plan = PaymentPlans.Installment, RecordedByUserID = Guid.NewGuid(), RecordedAt = DateTime.UtcNow,
+            },
+            new PaymentStatus
+            {
+                PaymentStatusID = Guid.NewGuid(), UserID = student, TermID = Guid.NewGuid(), EnrollmentFeePaid = true,
+                RecordedByUserID = Guid.NewGuid(), RecordedAt = DateTime.UtcNow,
+            });
+        await _context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ConfirmEnrollmentAsync(id, _registrar));
+    }
+
+    [Fact]
+    public async Task TheListSaysWhoseEnrollmentFeeIsIn()
+    {
+        var paid = await ApplicationAsync(EnrollmentApplicationStatus.Active);
+        var notYet = await ApplicationAsync(EnrollmentApplicationStatus.Active, feePaid: false);
+        var applicant = await ApplicationAsync(EnrollmentApplicationStatus.Approved);
+
+        var rows = await _service.GetApplicationsAsync();
+        Assert.True(rows.Single(r => r.ApplicationID == paid).EnrollmentFeePaid);
+        Assert.False(rows.Single(r => r.ApplicationID == notYet).EnrollmentFeePaid);
+        Assert.False(rows.Single(r => r.ApplicationID == applicant).EnrollmentFeePaid);
+        Assert.True((await _service.GetApplicationByIdAsync(paid))!.EnrollmentFeePaid);
     }
 
     // ── Withdrawing ───────────────────────────────────────────────────────────
