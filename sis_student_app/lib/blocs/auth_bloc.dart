@@ -41,12 +41,17 @@ class AuthenticatedState extends AuthState {
   /// From /api/Me; empty when the account has no name on file.
   final String? fullName;
 
+  /// True when the browser brought back an earlier sign-in (a reload, or a tab the browser had
+  /// unloaded), false when the student has just typed their password.
+  final bool restored;
+
   AuthenticatedState({
     required this.email,
     required this.role,
     required this.roleName,
     required this.userId,
     this.fullName,
+    this.restored = false,
   });
 
   /// What the menu shows: the person's name, or their email when no name is on file.
@@ -122,6 +127,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
         roleName: roleName,
         userId: userId,
         fullName: userInfo['fullName'] as String?,
+        restored: true,
       ));
     } catch (e, st) {
       if (e is ApiException && e.statusCode == 403 && e.message.contains('email_not_verified')) {

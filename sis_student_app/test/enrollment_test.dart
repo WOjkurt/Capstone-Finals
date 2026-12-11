@@ -286,6 +286,7 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: IdleSignOut(
         timeout: const Duration(seconds: 10),
+        checkEvery: const Duration(seconds: 1),
         onTimeout: () => signedOut++,
         child: const Scaffold(body: SizedBox.expand()),
       ),

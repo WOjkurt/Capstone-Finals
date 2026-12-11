@@ -1,0 +1,94 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sis_student_app/views/widgets/idle_sign_out.dart';
+
+/// SEC-013 failed on the live site: a student left idle past 15 minutes stayed signed in.
+/// The old widget was a countdown, which stops while the computer sleeps and starts again
+/// when the browser reloads the tab. These tests hold the clock-based check to the cases a
+/// countdown misses.
+class _MemoryStore implements LastActivityStore {
+  DateTime? value;
+  _MemoryStore([this.value]);
+  @override
+  Future<DateTime?> read() async => value;
+  @override
+  Future<void> write(DateTime at) async => value = at;
+}
+
+Widget _app({
+  required VoidCallback onTimeout,
+  LastActivityStore? store,
+  bool restored = false,
+  Duration checkEvery = const Duration(seconds: 1),
+}) =>
+    MaterialApp(
+      home: IdleSignOut(
+        timeout: const Duration(seconds: 10),
+        checkEvery: checkEvery,
+        store: store,
+        restored: restored,
+        onTimeout: onTimeout,
+        child: const Scaffold(body: SizedBox.expand()),
+      ),
+    );
+
+void main() {
+  testWidgets('coming back to the tab after the limit signs out, even if no check ran meanwhile',
+      (tester) async {
+    var signedOut = 0;
+    // A check every hour stands in for a sleeping computer: the clock moves, the timer does not fire.
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, checkEvery: const Duration(hours: 1)));
+    await tester.pump(const Duration(seconds: 11));
+    expect(signedOut, 0);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(signedOut, 1);
+  });
+
+  testWidgets('the first tap after the limit signs out instead of counting as activity', (tester) async {
+    var signedOut = 0;
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, checkEvery: const Duration(hours: 1)));
+    await tester.pump(const Duration(seconds: 11));
+    await tester.tapAt(const Offset(50, 50));
+    expect(signedOut, 1);
+  });
+
+  testWidgets('a reloaded tab whose last activity is past the limit signs out at once', (tester) async {
+    var signedOut = 0;
+    final store = _MemoryStore(clock.now().subtract(const Duration(minutes: 20)));
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, store: store, restored: true));
+    await tester.pump();
+    expect(signedOut, 1);
+  });
+
+  testWidgets('a reloaded tab keeps the earlier activity time, so a reload does not restart the wait',
+      (tester) async {
+    var signedOut = 0;
+    final store = _MemoryStore(clock.now().subtract(const Duration(seconds: 7)));
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, store: store, restored: true));
+    await tester.pump(const Duration(seconds: 2));
+    expect(signedOut, 0);
+    await tester.pump(const Duration(seconds: 2));
+    expect(signedOut, 1);
+  });
+
+  testWidgets('a fresh sign-in ignores an old stored time and records a new one', (tester) async {
+    var signedOut = 0;
+    final old = clock.now().subtract(const Duration(days: 1));
+    final store = _MemoryStore(old);
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, store: store));
+    await tester.pump(const Duration(seconds: 5));
+    expect(signedOut, 0);
+    expect(store.value!.isAfter(old), isTrue);
+  });
+
+  testWidgets('activity is stored, so a reload later knows about it', (tester) async {
+    final store = _MemoryStore();
+    await tester.pumpWidget(_app(onTimeout: () {}, store: store));
+    final start = store.value!;
+    await tester.pump(const Duration(seconds: 8));
+    await tester.tapAt(const Offset(50, 50));
+    expect(store.value!.difference(start), const Duration(seconds: 8));
+  });
+}

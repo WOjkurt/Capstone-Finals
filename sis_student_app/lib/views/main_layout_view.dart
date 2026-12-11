@@ -118,6 +118,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
 
     return IdleSignOut(
       timeout: idleTimeout,
+      store: PrefsLastActivityStore(),
+      restored: widget.auth.restored,
       onTimeout: () => context.read<AuthBloc>().add(LogoutRequested()),
       child: LayoutBuilder(
       builder: (context, constraints) {
