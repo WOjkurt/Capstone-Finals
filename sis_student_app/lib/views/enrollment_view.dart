@@ -6,6 +6,7 @@ import '../repositories/reenrollment_repository.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
 import 'widgets/enrollment_fields.dart';
+import 'widgets/enrollment_wizard.dart';
 import 'widgets/page_header.dart';
 
 final _day = DateFormat('MMM d, yyyy');
@@ -55,7 +56,6 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   Map<int, Map<String, dynamic>> _originalContacts = {};
 
   static const _steps = ['Personal information', 'Contact and address', 'Parents and guardian', 'Schooling and family', 'Review and send'];
-  static const _reviewStep = 4;
 
   // "provBarangay", "provZipCode"... but not "province", which is part of the main address.
   static final _isProvincial = RegExp(r'^prov[A-Z]');
@@ -255,7 +255,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   Widget _body() {
     if (_error != null) {
-      return _Notice(
+      return EnrollmentNotice(
         key: const ValueKey('enrollment_error'),
         icon: Icons.error_outline_rounded,
         color: AppColors.error,
@@ -270,7 +270,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     }
     switch (s.state) {
       case ReenrollmentStatus.closed:
-        return const _Notice(
+        return const EnrollmentNotice(
           key: ValueKey('enrollment_closed'),
           icon: Icons.event_busy_outlined,
           color: AppColors.textSecondary,
@@ -278,15 +278,15 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           lines: ['When the Registrar opens enrollment for the next term, you can enroll here.'],
         );
       case ReenrollmentStatus.notEligible:
-        return _Notice(
+        return EnrollmentNotice(
           key: const ValueKey('enrollment_not_eligible'),
           icon: Icons.info_outline_rounded,
-          color: const Color(0xFFB45309),
+          color: enrollmentAmber,
           title: 'You can\'t enroll online for ${s.termLabel ?? 'this term'}',
           lines: s.reasons,
         );
       case ReenrollmentStatus.onHold:
-        return _Notice(
+        return EnrollmentNotice(
           key: const ValueKey('enrollment_on_hold'),
           icon: Icons.block_rounded,
           color: AppColors.error,
@@ -303,58 +303,26 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     }
   }
 
-  Widget _openBanner(ReenrollmentStatus s) => Container(
+  Widget _openBanner(ReenrollmentStatus s) => EnrollmentOpenBanner(
         key: const ValueKey('enrollment_open_banner'),
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: AppColors.primaryLight,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.primary),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Enrollment for ${s.termLabel} is open',
-                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.primaryDark)),
-            const SizedBox(height: 6),
-            Text(
-              [
-                if (s.closesOn != null) 'You can enroll until ${_day.format(s.closesOn!)}.',
-                'Your information${s.filledFromTerm != null ? ' from ${s.filledFromTerm}' : ''} is already filled in. '
-                    'Check it, change what is different, and send it.',
-              ].join(' '),
-              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            FilledButton.icon(
-              key: const ValueKey('start_enrollment_button'),
-              icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-              label: Text('Enroll for ${s.termLabel}'),
-              onPressed: () => setState(() => _editing = true),
-            ),
-          ],
+        title: 'Enrollment for ${s.termLabel} is open',
+        lines: [
+          [
+            if (s.closesOn != null) 'You can enroll until ${_day.format(s.closesOn!)}.',
+            'Your information${s.filledFromTerm != null ? ' from ${s.filledFromTerm}' : ''} is already filled in. '
+                'Check it, change what is different, and send it.',
+          ].join(' '),
+        ],
+        button: FilledButton.icon(
+          key: const ValueKey('start_enrollment_button'),
+          icon: const Icon(Icons.how_to_reg_outlined, size: 18),
+          label: Text('Enroll for ${s.termLabel}'),
+          onPressed: () => setState(() => _editing = true),
         ),
       );
 
   Widget _submitted(ReenrollmentStatus s) {
     final approved = s.applicationStatus == 'Active' || s.applicationStatus == 'Approved';
-    Widget step(String text, {required bool done, bool now = false}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 5),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(done ? Icons.check_circle_rounded : (now ? Icons.timelapse_rounded : Icons.radio_button_unchecked),
-                  size: 18,
-                  color: done ? AppColors.success : (now ? const Color(0xFFB45309) : AppColors.textMuted)),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(text,
-                    style: TextStyle(
-                        fontSize: 13, color: done || now ? AppColors.textPrimary : AppColors.textSecondary)),
-              ),
-            ],
-          ),
-        );
     return Container(
       key: const ValueKey('enrollment_submitted'),
       padding: const EdgeInsets.all(18),
@@ -369,23 +337,13 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           Text('Enrollment for ${s.termLabel}',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(
-              color: approved ? AppColors.accentGreenLight : AppColors.accentAmberLight,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: Text(approved ? 'Approved by the Registrar' : 'Waiting for the Registrar',
-                style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: approved ? AppColors.accentGreenDark : const Color(0xFFB45309))),
-          ),
+          EnrollmentStatusChip(approved ? 'Approved by the Registrar' : 'Waiting for the Registrar', good: approved),
           const SizedBox(height: 12),
-          step('Sent${s.submittedAt != null ? ' on ${_day.format(s.submittedAt!.toLocal())}' : ''}', done: true),
-          step('The Registrar checks your information', done: approved, now: !approved),
-          step('The College Head prepares your study load', done: false, now: approved),
-          step('Enrolled: your new classes appear under Schedule', done: false),
+          EnrollmentProgressStep('Sent${s.submittedAt != null ? ' on ${_day.format(s.submittedAt!.toLocal())}' : ''}',
+              done: true),
+          EnrollmentProgressStep('The Registrar checks your information', done: approved, now: !approved),
+          EnrollmentProgressStep('The College Head prepares your study load', done: false, now: approved),
+          const EnrollmentProgressStep('Enrolled: your new classes appear under Schedule', done: false),
         ],
       ),
     );
@@ -393,142 +351,26 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   // ── The step-by-step form ─────────────────────────────────────────────────
 
-  Widget _wizard(ReenrollmentStatus s) {
-    final last = _step == _reviewStep;
-    return Scaffold(
-      backgroundColor: AppColors.scaffoldBg,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text('Enroll for ${s.termLabel}',
-                          style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-                    ),
-                    IconButton(
-                      key: const ValueKey('cancel_enrollment_button'),
-                      tooltip: 'Cancel',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: _sending ? null : _cancel,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text('Step ${_step + 1} of ${_steps.length} · ${_steps[_step]}',
-                    key: const ValueKey('step_title'),
-                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary)),
-                const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(4),
-                  child: LinearProgressIndicator(
-                    value: (_step + 1) / _steps.length,
-                    minHeight: 6,
-                    backgroundColor: AppColors.borderSubtle,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          Expanded(
-            child: SingleChildScrollView(
-              key: ValueKey('step_scroll_$_step'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Form(key: _formKey, child: _stepBody(s)),
-                ),
-              ),
-            ),
-          ),
-          Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: SafeArea(
-              top: false,
-              child: LayoutBuilder(builder: (context, box) {
-                // On a phone the main button fills the row (easy to reach with a thumb) and Back is an arrow.
-                final narrow = box.maxWidth < 480;
-                final Widget main = !last
-                    ? FilledButton.icon(
-                        key: const ValueKey('next_button'),
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                        label: const Text('Next'),
-                        onPressed: _next,
-                      )
-                    : FilledButton.icon(
-                        key: const ValueKey('send_enrollment_button'),
-                        icon: _sending
-                            ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
-                            : const Icon(Icons.send_rounded, size: 18),
-                        label: const Text('Send enrollment'),
-                        onPressed: _sending || !_confirmed || _yearLevel == null ? null : _submit,
-                      );
-                final buttons = Row(
-                  children: [
-                    if (_step > 0)
-                      narrow
-                          ? IconButton.outlined(
-                              key: const ValueKey('back_button'),
-                              tooltip: 'Back',
-                              icon: const Icon(Icons.arrow_back_rounded),
-                              onPressed: _sending ? null : _back,
-                            )
-                          : OutlinedButton.icon(
-                              key: const ValueKey('back_button'),
-                              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                              label: const Text('Back'),
-                              onPressed: _sending ? null : _back,
-                            ),
-                    if (narrow) ...[
-                      if (_step > 0) const SizedBox(width: 10),
-                      Expanded(child: main),
-                    ] else ...[
-                      const Spacer(),
-                      main,
-                    ],
-                  ],
-                );
-                if (_stepError == null) return buttons;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        key: const ValueKey('step_error'),
-                        children: [
-                          const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.error),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(_stepError!,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.error)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    buttons,
-                  ],
-                );
-              }),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
+  Widget _wizard(ReenrollmentStatus s) => EnrollmentWizard(
+        title: 'Enroll for ${s.termLabel}',
+        steps: _steps,
+        step: _step,
+        onCancel: _cancel,
+        onBack: _back,
+        onNext: _next,
+        sending: _sending,
+        stepError: _stepError,
+        formKey: _formKey,
+        sendButton: FilledButton.icon(
+          key: const ValueKey('send_enrollment_button'),
+          icon: _sending
+              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.send_rounded, size: 18),
+          label: const Text('Send enrollment'),
+          onPressed: _sending || !_confirmed || _yearLevel == null ? null : _submit,
+        ),
+        child: _stepBody(s),
+      );
 
   /// The gap between one card and the next. It is the pause between subjects, so it is wider
   /// than any gap inside a card.
@@ -625,67 +467,18 @@ class _EnrollmentViewState extends State<EnrollmentView> {
       };
 
   Widget _contactCard(int type) {
-    final c = _contacts[type]!;
     final open = _openContacts.contains(type);
-    final changed = _anyContactChange(type);
-    final given = _hasContact(type);
-    return Container(
+    return EnrollmentContactCard(
       key: ValueKey('contact_card_$type'),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-      decoration: _card.copyWith(
-        border: Border.all(color: changed ? const Color(0xFFF59E0B) : AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(_relations[type]! + (changed ? '  ·  changed' : ''),
-                        style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: changed ? const Color(0xFFB45309) : AppColors.textSecondary)),
-                    const SizedBox(height: 2),
-                    Text(
-                      given ? [_text(c['firstName']), _text(c['middleName']), _text(c['lastName'])].where((s) => s.isNotEmpty).join(' ') : 'Not given',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        fontStyle: given ? FontStyle.normal : FontStyle.italic,
-                        color: given ? AppColors.textPrimary : AppColors.textMuted,
-                      ),
-                    ),
-                    if (_text(c['contactNo']).isNotEmpty)
-                      Text(_text(c['contactNo']), style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-              TextButton(
-                key: ValueKey('edit_contact_$type'),
-                onPressed: () => setState(() => open ? _openContacts.remove(type) : _openContacts.add(type)),
-                child: Text(open
-                    ? 'Done'
-                    : given
-                        ? 'Edit'
-                        : 'Add'),
-              ),
-            ],
-          ),
-          if (open) ...[
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: _fields(c, _fieldsForContact(type), const {}, (k) => _contactChanged(type, k),
-                  prefix: 'c$type'),
-            ),
-          ],
-        ],
-      ),
+      relation: _relations[type]!,
+      contact: _contacts[type]!,
+      open: open,
+      given: _hasContact(type),
+      changed: _anyContactChange(type),
+      toggleKey: ValueKey('edit_contact_$type'),
+      onToggle: () => setState(() => open ? _openContacts.remove(type) : _openContacts.add(type)),
+      fields: _fields(_contacts[type]!, _fieldsForContact(type), const {}, (k) => _contactChanged(type, k),
+          prefix: 'c$type'),
     );
   }
 
@@ -747,7 +540,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
-                        const Icon(Icons.edit_note_rounded, size: 18, color: Color(0xFFB45309)),
+                        const Icon(Icons.edit_note_rounded, size: 18, color: enrollmentAmber),
                         const SizedBox(width: 8),
                         Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
                         Text(_steps[step], style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
@@ -772,11 +565,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     );
   }
 
-  static final _card = BoxDecoration(
-    color: Colors.white,
-    borderRadius: BorderRadius.circular(10),
-    border: Border.all(color: AppColors.border),
-  );
+  static final _card = enrollmentCardDecoration;
 
   /// A responsive grid: one column on phones, two or three on wider screens.
   Widget _fields(Map<String, dynamic> data, List<_Field> fields, Set<String> locked, bool Function(String) changed,
@@ -788,48 +577,5 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         changed: changed,
         prefix: prefix,
         onChanged: (key, value) => setState(() => data[key] = value),
-      );
-}
-
-/// A short message card: closed, can't enroll yet, or an error.
-class _Notice extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String title;
-  final List<String> lines;
-  final Widget? action;
-
-  const _Notice({super.key, required this.icon, required this.color, required this.title, required this.lines, this.action});
-
-  @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.border),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color, size: 26),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 6),
-                  for (final l in lines)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(l, style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-                    ),
-                  if (action != null) ...[const SizedBox(height: 8), action!],
-                ],
-              ),
-            ),
-          ],
-        ),
       );
 }

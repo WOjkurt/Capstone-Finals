@@ -96,7 +96,9 @@ void main() {
       backToSignIn = 0;
     });
 
-    Future<void> pump(WidgetTester tester, {double width = 1280}) async {
+    /// Opens the page and, unless told not to, presses "Apply" on the open banner, the way an
+    /// applicant reaches the first step.
+    Future<void> pump(WidgetTester tester, {double width = 1280, bool start = true}) async {
       tester.view.physicalSize = Size(width, 3600);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
@@ -110,6 +112,11 @@ void main() {
         ));
         await tester.pumpAndSettle();
       }, client);
+      final begin = find.byKey(const ValueKey('start_application_button'));
+      if (start && begin.evaluate().isNotEmpty) {
+        await tester.tap(begin);
+        await tester.pumpAndSettle();
+      }
     }
 
     Future<void> act(WidgetTester tester, Future<void> Function() action) async {
@@ -124,20 +131,8 @@ void main() {
       await tester.pump();
     }
 
-    /// Scrolls to Send and taps it, the way an applicant reaches it.
-    ///
-    /// The form asks its questions one under the next, so it is taller than any viewport worth
-    /// pretending about. Tapping a finder that is off-screen does not fail -- it quietly misses,
-    /// and the test then reads "nothing was submitted" as the behaviour it was checking for.
-    Future<void> tapSubmit(WidgetTester tester) async {
-      final submit = find.byKey(const ValueKey('apply_submit_button'));
-      await tester.ensureVisible(submit);
-      await tester.pumpAndSettle();
-      await tester.tap(submit);
-    }
-
-    /// Scrolls something into view and taps it. Everything on this form is below the fold at
-    /// some point, and an off-screen tap misses silently rather than failing.
+    /// Scrolls something into view and taps it. An off-screen tap misses silently rather than
+    /// failing, and the test then reads "nothing happened" as the behaviour it was checking for.
     Future<void> tapAt(WidgetTester tester, Key key) async {
       final target = find.byKey(key);
       await tester.ensureVisible(target);
@@ -145,13 +140,55 @@ void main() {
       await tester.tap(target);
     }
 
-    /// Same, for something found by its words. Answering further down the form scrolls the
-    /// earlier questions off the TOP, so a choice made twice needs reaching for the second time.
     Future<void> tapText(WidgetTester tester, String text) async {
       final target = find.text(text);
       await tester.ensureVisible(target);
       await tester.pumpAndSettle();
       await tester.tap(target);
+    }
+
+    String stepTitle(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const ValueKey('step_title'))).data!;
+
+    Future<void> next(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('next_button')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      await tester.tap(find.byKey(const ValueKey('back_button')));
+      await tester.pumpAndSettle();
+    }
+
+    /// From the review, jumps back to one step through its line in "Your answers".
+    Future<void> openStep(WidgetTester tester, int step) async {
+      await tapAt(tester, ValueKey('apply_review_step_$step'));
+      await tester.pumpAndSettle();
+    }
+
+    /// Unfolds a father (1), mother (2) or guardian (3) card on the parents step.
+    Future<void> openContact(WidgetTester tester, int type) async {
+      if (find.byKey(ValueKey('apply_c$type:firstName')).evaluate().isNotEmpty) return;
+      await tapAt(tester, ValueKey('apply_edit_contact_$type'));
+      await tester.pumpAndSettle();
+    }
+
+    /// Next through every step left, then ticks the confirmation and presses Send -- unless a
+    /// step stops it, which is then left on screen for the test to look at.
+    Future<void> tapSubmit(WidgetTester tester) async {
+      for (var i = 0; i < 6; i++) {
+        final nextButton = find.byKey(const ValueKey('next_button'));
+        if (nextButton.evaluate().isEmpty) break;
+        await tester.tap(nextButton);
+        await tester.pumpAndSettle();
+        if (find.byKey(const ValueKey('step_error')).evaluate().isNotEmpty) return;
+      }
+      final confirm = find.byKey(const ValueKey('confirm_checkbox'));
+      if (tester.widget<CheckboxListTile>(confirm).value != true) {
+        await tapAt(tester, const ValueKey('confirm_checkbox'));
+        await tester.pumpAndSettle();
+      }
+      await tapAt(tester, const ValueKey('apply_submit_button'));
     }
 
     /// Opens the calendar on a date field and accepts whatever it opens on, which is fixed:
@@ -177,24 +214,41 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    /// Everything the form insists on, and nothing more.
+    /// Everything the form insists on, step by step, ending on the review. A transferee's
+    /// previous college and course are filled in too when the schooling step asks for them.
     Future<void> fillTheRequiredAnswers(WidgetTester tester) async {
-      await type(tester, 'apply_email', 'applicant@example.com');
       await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+      await next(tester);
+
+      await type(tester, 'apply:lastName', 'Dela Cruz');
+      await type(tester, 'apply:firstName', 'Juan');
       await choose(tester, 'apply:civilStatus', 'Single');
       // Sex is required: the API has always refused an empty one, and the form now says so
       // rather than letting the applicant find out from a 400.
       await choose(tester, 'apply:sex', 'Male');
       await type(tester, 'apply:nationality', 'Filipino');
+      await pickDate(tester, 'apply:dateOfBirth');
+      await next(tester);
+
+      await type(tester, 'apply_email', 'applicant@example.com');
       await type(tester, 'apply:mobileNumber', '09171234567');
       await type(tester, 'apply:barangay', 'Pardo');
       await type(tester, 'apply:cityMunicipality', 'Cebu City');
       await type(tester, 'apply:province', 'Cebu');
       await type(tester, 'apply:zipCode', '6000');
+      await next(tester);
+
+      await next(tester); // parents and guardian: asked for, not demanded
+
       await type(tester, 'apply:lastSchoolAttended', 'Abellana NHS');
-      await pickDate(tester, 'apply:dateOfBirth');
       // A school year, not a day on a calendar.
       await choose(tester, 'apply:yearGraduated', '2025-2026');
+      if (find.byKey(const ValueKey('apply:previousCollege')).evaluate().isNotEmpty) {
+        await type(tester, 'apply:previousCollege', 'Some University');
+        await type(tester, 'apply:previousCourse', 'BSIT');
+      }
+      await next(tester);
+      expect(stepTitle(tester), 'Step 6 of 6 · Review and send');
     }
 
     Map<String, dynamic> sentForm() {
@@ -204,7 +258,7 @@ void main() {
     }
 
     testWidgets('asks the server whether anyone may apply, without signing in', (tester) async {
-      await pump(tester);
+      await pump(tester, start: false);
 
       final asked = requests.single;
       expect(asked.method, 'GET');
@@ -219,28 +273,96 @@ void main() {
       await pump(tester);
 
       expect(find.byKey(const ValueKey('apply_closed')), findsOneWidget);
-      expect(find.byKey(const ValueKey('apply_submit_button')), findsNothing);
+      expect(find.byKey(const ValueKey('start_application_button')), findsNothing);
       expect(find.byKey(const ValueKey('apply_open_banner')), findsNothing);
+      expect(find.byKey(const ValueKey('step_title')), findsNothing);
     });
 
     testWidgets('shows the term and the closing day when enrollment is open', (tester) async {
-      await pump(tester);
+      await pump(tester, start: false);
 
       expect(find.byKey(const ValueKey('apply_open_banner')), findsOneWidget);
       expect(find.textContaining('2026-2027 · 2nd Semester'), findsWidgets);
       expect(find.textContaining('Nov 28, 2026'), findsOneWidget);
+      expect(find.byKey(const ValueKey('start_application_button')), findsOneWidget);
+    });
+
+    testWidgets('the form is laid out in steps, like re-enrollment', (tester) async {
+      await pump(tester);
+
+      expect(stepTitle(tester), 'Step 1 of 6 · Course');
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(find.byKey(const ValueKey('back_button')), findsNothing);
+
+      await fillTheRequiredAnswers(tester);
+
+      expect(find.byKey(const ValueKey('next_button')), findsNothing);
       expect(find.byKey(const ValueKey('apply_submit_button')), findsOneWidget);
+    });
+
+    testWidgets('Next stops on a step with a mistake, and says so', (tester) async {
+      await pump(tester);
+
+      await act(tester, () async {
+        await tapSubmit(tester);
+      });
+
+      expect(requests.where((r) => r.method == 'POST'), isEmpty);
+      expect(stepTitle(tester), 'Step 1 of 6 · Course');
+      expect(find.text('Please fix the fields marked in red.'), findsOneWidget);
+      expect(find.text('Choose a course'), findsWidgets);
+    });
+
+    testWidgets('an applicant must give their name, as the server refuses one without it', (tester) async {
+      await pump(tester);
+      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+      await next(tester);
+
+      await next(tester);
+
+      expect(stepTitle(tester), 'Step 2 of 6 · Personal information');
+      expect(find.text('First name is required'), findsOneWidget);
+      expect(find.text('Last name is required'), findsOneWidget);
+    });
+
+    testWidgets('the review shows the whole application and leads back to each part', (tester) async {
+      await pump(tester);
+      await fillTheRequiredAnswers(tester);
+
+      final answers = find.byKey(const ValueKey('apply_answers_card'));
+      expect(find.descendant(of: answers, matching: find.text('BSIT — BS Information Technology · New student')),
+          findsOneWidget);
+      expect(find.descendant(of: answers, matching: find.text('Juan Dela Cruz')), findsOneWidget);
+      expect(find.descendant(of: answers, matching: find.text('None given')), findsOneWidget);
+
+      // Not sent until they say they checked it.
+      final send = tester.widget<ButtonStyleButton>(find.byKey(const ValueKey('apply_submit_button')));
+      expect(send.onPressed, isNull);
+
+      await openStep(tester, 2);
+      expect(stepTitle(tester), 'Step 3 of 6 · Contact and address');
+      // What they typed is still there.
+      expect(find.text('applicant@example.com'), findsOneWidget);
     });
 
     testWidgets('a transferee is asked where they are coming from; a new student is not',
         (tester) async {
       await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 4);
 
       expect(find.byKey(const ValueKey('apply:previousCollege')), findsNothing);
 
+      for (var i = 0; i < 4; i++) {
+        await back(tester);
+      }
       await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
+      for (var i = 0; i < 4; i++) {
+        await next(tester);
+      }
 
+      expect(stepTitle(tester), 'Step 5 of 6 · Schooling and family');
       expect(find.byKey(const ValueKey('apply:previousCollege')), findsOneWidget);
       expect(find.byKey(const ValueKey('apply:previousCourse')), findsOneWidget);
       expect(find.byKey(const ValueKey('apply:previousStudentID')), findsOneWidget);
@@ -248,6 +370,8 @@ void main() {
 
     testWidgets('an address the server would refuse is marked here instead', (tester) async {
       await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 2);
 
       // The page used to accept these and let the server do the refusing, which meant filling in
       // the whole form first and being turned away at the end.
@@ -257,20 +381,10 @@ void main() {
           await tapSubmit(tester);
         });
         expect(requests.where((r) => r.method == 'POST'), isEmpty, reason: 'sent "$bad"');
+        expect(stepTitle(tester), 'Step 3 of 6 · Contact and address');
       }
 
       expect(find.text('That does not look like an email address'), findsWidgets);
-    });
-
-    testWidgets('an incomplete form is not sent', (tester) async {
-      await pump(tester);
-
-      await act(tester, () async {
-        await tapSubmit(tester);
-      });
-
-      expect(requests.where((r) => r.method == 'POST'), isEmpty);
-      expect(find.textContaining('still need fixing'), findsOneWidget);
     });
 
     testWidgets('a completed form is sent with the course and the kind of applicant',
@@ -287,6 +401,8 @@ void main() {
       final form = sent['form'] as Map<String, dynamic>;
       expect(form['incomingCourse'], 'BSIT');
       expect(form['studentType'], 1);
+      expect(form['firstName'], 'Juan');
+      expect(form['lastName'], 'Dela Cruz');
       expect(form['nationality'], 'Filipino');
       expect(form['mobileNumber'], '09171234567');
       // An old second name for the city would undo the answer above it.
@@ -298,8 +414,6 @@ void main() {
       await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       await fillTheRequiredAnswers(tester);
-      await type(tester, 'apply:previousCollege', 'Some University');
-      await type(tester, 'apply:previousCourse', 'BS Information Technology');
 
       await act(tester, () async {
         await tapSubmit(tester);
@@ -314,6 +428,8 @@ void main() {
         (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 2);
       await type(tester, 'apply_c2:firstName', 'Maria');
       await type(tester, 'apply_c2:lastName', 'Cruz');
       await type(tester, 'apply_c2:contactNo', '09170000002');
@@ -328,9 +444,47 @@ void main() {
       expect(only['firstName'], 'Maria');
     });
 
+    testWidgets('a folded parent card shows who is in it', (tester) async {
+      await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+
+      expect(find.text('Not given'), findsNWidgets(3));
+      await openContact(tester, 2);
+      await type(tester, 'apply_c2:firstName', 'Maria');
+      await type(tester, 'apply_c2:lastName', 'Cruz');
+      await tapAt(tester, const ValueKey('apply_edit_contact_2')); // Done
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('apply_c2:firstName')), findsNothing);
+      expect(find.text('Maria Cruz'), findsOneWidget);
+      expect(find.text('Not given'), findsNWidgets(2));
+    });
+
+    testWidgets('a mistake in a folded parent card opens it on Next', (tester) async {
+      await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 1);
+      await type(tester, 'apply_c1:contactNo', 'call me');
+      await tapAt(tester, const ValueKey('apply_edit_contact_1')); // Done, with the mistake in it
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('apply_c1:contactNo')), findsNothing);
+
+      await act(tester, () async {
+        await tapSubmit(tester);
+      });
+
+      expect(requests.where((r) => r.method == 'POST'), isEmpty);
+      expect(stepTitle(tester), 'Step 4 of 6 · Parents and guardian');
+      expect(find.byKey(const ValueKey('apply_c1:contactNo')), findsOneWidget);
+      expect(find.byKey(const ValueKey('step_error')), findsOneWidget);
+    });
+
     testWidgets('the medical checklists are asked for, and sent as lists', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 4);
 
       await tapAt(tester, const ValueKey('apply_presentMedicalConditions:Allergies'));
       await tester.pump();
@@ -353,11 +507,11 @@ void main() {
     testWidgets('a ticked box can be unticked back to nothing', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 4);
 
-      final chip = find.byKey(const ValueKey('apply_pastMedicalHistory:Fractures'));
-      await tester.tap(chip);
+      await tapAt(tester, const ValueKey('apply_pastMedicalHistory:Fractures'));
       await tester.pump();
-      await tester.tap(chip);
+      await tapAt(tester, const ValueKey('apply_pastMedicalHistory:Fractures'));
       await tester.pump();
 
       await act(tester, () async {
@@ -373,8 +527,7 @@ void main() {
       await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
       await fillTheRequiredAnswers(tester);
-      await type(tester, 'apply:previousCollege', 'Some University');
-      await type(tester, 'apply:previousCourse', 'BSIT');
+      await openStep(tester, 4);
       await type(tester, 'apply:previousStudentID', '2019-00123');
 
       await act(tester, () async {
@@ -388,9 +541,13 @@ void main() {
 
     testWidgets('a parent is asked the things the Google Form asked a parent', (tester) async {
       await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
 
       // Father and mother: birthday, workplace and Messenger account.
-      for (final prefix in ['apply_c1', 'apply_c2']) {
+      for (final type in [1, 2]) {
+        await openContact(tester, type);
+        final prefix = 'apply_c$type';
         expect(find.byKey(ValueKey('$prefix:dateOfBirth')), findsOneWidget);
         expect(find.byKey(ValueKey('$prefix:workplace')), findsOneWidget);
         expect(find.byKey(ValueKey('$prefix:facebookAccount')), findsOneWidget);
@@ -400,7 +557,10 @@ void main() {
 
     testWidgets('every parent and the guardian are asked a middle name', (tester) async {
       await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
       for (final type in [1, 2, 3]) {
+        await openContact(tester, type);
         expect(find.byKey(ValueKey('apply_c$type:middleName')), findsOneWidget, reason: 'contact $type');
       }
     });
@@ -408,6 +568,7 @@ void main() {
     testWidgets('family status is picked from the Registrar\'s list and sent', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 4);
       final field = find.byKey(const ValueKey('apply:familyStatus'));
       expect(find.descendant(of: field, matching: find.byType(TextField)), findsNothing, reason: 'a list, not a box to type in');
       await choose(tester, 'apply:familyStatus', 'Father is deceased');
@@ -422,6 +583,9 @@ void main() {
     testWidgets('a guardian is asked how they are related and whether the student lives with them',
         (tester) async {
       await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 3);
 
       expect(find.byKey(const ValueKey('apply_c3:guardianRelationshipDescription')), findsOneWidget);
       expect(find.byKey(const ValueKey('apply_lives_with_guardian')), findsOneWidget);
@@ -434,6 +598,8 @@ void main() {
     testWidgets('a parent is sent with every detail that was filled in', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 1);
       await type(tester, 'apply_c1:firstName', 'Pedro');
       await type(tester, 'apply_c1:middleName', 'Santos');
       await type(tester, 'apply_c1:lastName', 'Cruz');
@@ -457,6 +623,8 @@ void main() {
     testWidgets('the guardian box is sent with the guardian, and never on its own', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 3);
 
       // Ticked with no guardian named: there is nobody for it to describe, so nothing is sent.
       await tapAt(tester, const ValueKey('apply_lives_with_guardian'));
@@ -472,6 +640,8 @@ void main() {
     testWidgets('a named guardian carries the box and the relationship', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
+      await openStep(tester, 3);
+      await openContact(tester, 3);
       await type(tester, 'apply_c3:firstName', 'Tita');
       await type(tester, 'apply_c3:lastName', 'Reyes');
       await type(tester, 'apply_c3:guardianRelationshipDescription', 'Aunt');
@@ -496,10 +666,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('apply_year_level_picker')), findsOneWidget);
 
-      await fillTheRequiredAnswers(tester);
-      await type(tester, 'apply:previousCollege', 'Some University');
-      await type(tester, 'apply:previousCourse', 'BSIT');
       await choose(tester, 'apply_year_level_picker', '3rd year');
+      await fillTheRequiredAnswers(tester);
 
       await act(tester, () async {
         await tapSubmit(tester);
@@ -519,9 +687,11 @@ void main() {
       expect(find.byKey(const ValueKey('apply_submitted')), findsOneWidget);
       expect(find.byKey(const ValueKey('apply_reference')), findsOneWidget);
       expect(find.text('3F2A9C14'), findsOneWidget);
+      expect(find.text('Waiting for the Registrar'), findsOneWidget);
       expect(find.textContaining('We could not email it to you'), findsOneWidget);
       // The form is gone, so a second tap cannot send it twice.
       expect(find.byKey(const ValueKey('apply_submit_button')), findsNothing);
+      expect(find.byKey(const ValueKey('step_title')), findsNothing);
     });
 
     testWidgets('when the reference was emailed, the page says where to', (tester) async {
@@ -552,8 +722,9 @@ void main() {
 
       expect(find.textContaining('closed right now'), findsOneWidget);
       expect(find.byKey(const ValueKey('apply_submitted')), findsNothing);
-      // Still on the form, with what was typed still in it.
+      // Still on the review, with what was typed still in the form.
       expect(find.byKey(const ValueKey('apply_submit_button')), findsOneWidget);
+      await openStep(tester, 1);
       expect(find.text('Filipino'), findsOneWidget);
     });
 
@@ -575,10 +746,10 @@ void main() {
       await pump(tester);
       await tapText(tester, 'Transferring in');
       await tester.pumpAndSettle();
-      await fillTheRequiredAnswers(tester);
-      await type(tester, 'apply:previousCollege', 'Some University');
       await choose(tester, 'apply_year_level_picker', '3rd year');
+      await fillTheRequiredAnswers(tester);
 
+      await openStep(tester, 0);
       await tapText(tester, 'New student');
       await tester.pumpAndSettle();
 
@@ -595,48 +766,51 @@ void main() {
       expect(form.containsKey('yearLevel'), false);
     });
 
-    testWidgets('the whole form fits a phone screen without overflowing', (tester) async {
-      await pump(tester, width: 360);
-      await tapText(tester, 'Transferring in');
+    for (final width in [320.0, 360.0]) {
+      testWidgets('phone ($width): every step fits without overflowing', (tester) async {
+        await pump(tester, width: width);
+        await tapText(tester, 'Transferring in');
+        await tester.pumpAndSettle();
+        await choose(tester, 'apply_year_level_picker', '3rd year');
+        await fillTheRequiredAnswers(tester);
+        expect(tester.takeException(), isNull, reason: 'review');
+
+        await back(tester);
+        expect(tester.takeException(), isNull, reason: 'schooling');
+        await back(tester);
+        for (final type in [1, 2, 3]) {
+          await openContact(tester, type);
+        }
+        expect(tester.takeException(), isNull, reason: 'parents');
+        await back(tester);
+        await tapAt(tester, const ValueKey('apply_add_provincial_address'));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: 'address');
+        await back(tester);
+        expect(tester.takeException(), isNull, reason: 'personal');
+        await back(tester);
+        expect(tester.takeException(), isNull, reason: 'course');
+      });
+    }
+
+    testWidgets('cancelling with answers asks first, then goes back to the start, emptied', (tester) async {
+      await pump(tester);
+      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+
+      await tester.tap(find.byKey(const ValueKey('cancel_application_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Leave without sending?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm_leave_button')));
       await tester.pumpAndSettle();
 
-      // Every section has to lay out, including the ones only a transferee sees.
-      for (var i = 0; i < 12; i++) {
-        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -400));
-        await tester.pump();
-      }
-
-      expect(tester.takeException(), isNull);
-    });
-
-    testWidgets('a failed submit brings the first unanswered question into view', (tester) async {
-      await pump(tester, width: 360);
-
-      // Answer the first section fully, leave the next one empty, and submit from the bottom.
-      await type(tester, 'apply_email', 'applicant@example.com');
-      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
-      for (var i = 0; i < 12; i++) {
-        await tester.drag(find.byType(SingleChildScrollView).first, const Offset(0, -400));
-        await tester.pump();
-      }
-
-      final nationality = find.byKey(const ValueKey('apply:nationality'));
-      expect(nationality, findsOneWidget);
-      final before = tester.getTopLeft(nationality).dy;
-
-      await act(tester, () async {
-        await tapSubmit(tester);
-      });
-
-      // 'About you' holds the first missing answer, so the page came back up to it.
-      final after = tester.getTopLeft(nationality).dy;
-      expect(after, greaterThan(before));
-      expect(after, lessThan(tester.view.physicalSize.height));
-      expect(requests.where((r) => r.method == 'POST'), isEmpty);
+      expect(find.byKey(const ValueKey('apply_open_banner')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('start_application_button')));
+      await tester.pumpAndSettle();
+      expect(find.text('BSIT — BS Information Technology'), findsNothing);
     });
 
     testWidgets('there is always a way back to sign in', (tester) async {
-      await pump(tester);
+      await pump(tester, start: false);
 
       await tester.tap(find.byKey(const ValueKey('apply_back_button')));
       await tester.pumpAndSettle();
