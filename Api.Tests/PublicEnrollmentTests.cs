@@ -427,10 +427,11 @@ public class PublicEnrollmentTests : IDisposable
     /// What the Google Form asked of each parent and guardian, as the Excel importer still reads
     /// it. ContactName, Relationship and ContactNumber are left out on purpose: they are
     /// write-only fallbacks that older webhook payloads used, and they land in the fields above.
+    /// MiddleName was added on 2026-12-11; the Google Form never asked it.
     /// </summary>
     public static readonly string[] AskedOfEachContact =
     {
-        "FirstName", "LastName", "Occupation", "ContactNo", "Email", "DateOfBirth", "Workplace",
+        "FirstName", "MiddleName", "LastName", "Occupation", "ContactNo", "Email", "DateOfBirth", "Workplace",
         "FacebookAccount", "LivingWithGuardian", "GuardianRelationshipDescription",
     };
 

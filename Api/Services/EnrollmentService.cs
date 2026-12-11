@@ -278,6 +278,7 @@ public class EnrollmentService : IEnrollmentService
         foreach (var c in responseData.Contacts)
         {
             c.FirstName = Name(c.FirstName, ValidationConstants.NameMax, nameof(c.FirstName)) ?? string.Empty;
+            c.MiddleName = Name(c.MiddleName, ValidationConstants.NameMax, nameof(c.MiddleName));
             c.LastName = Name(c.LastName, ValidationConstants.NameMax, nameof(c.LastName)) ?? string.Empty;
             c.Occupation = Truncate(c.Occupation, ValidationConstants.AddressMax, nameof(c.Occupation));
             c.ContactNo = Truncate(PhoneAndZip.CleanPhone(c.ContactNo), ValidationConstants.PhoneMax, nameof(c.ContactNo)) ?? string.Empty;

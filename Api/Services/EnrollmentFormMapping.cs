@@ -74,6 +74,7 @@ public static class EnrollmentFormMapping
         ContactID = Guid.NewGuid(),
         EnrollmentID = enrollmentId,
         FirstName = c.FirstName,
+        MiddleName = string.IsNullOrWhiteSpace(c.MiddleName) ? null : c.MiddleName.Trim(),
         LastName = c.LastName,
         RelationType = c.RelationType,
         Occupation = c.Occupation,
@@ -150,6 +151,7 @@ public static class EnrollmentFormMapping
     public static ContactDto ToDto(Contact c) => new()
     {
         FirstName = c.FirstName,
+        MiddleName = string.IsNullOrWhiteSpace(c.MiddleName) ? null : c.MiddleName.Trim(),
         LastName = c.LastName,
         RelationType = c.RelationType,
         Occupation = c.Occupation,

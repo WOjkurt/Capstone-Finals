@@ -78,6 +78,32 @@ public class EnrollmentServiceSanitizeTests
         Assert.Equal("Nuñez", contact.LastName);
     }
 
+    /// <summary>A parent's middle name is cleaned like their other names, and left out when not given.</summary>
+    [Fact]
+    public async Task CreateResponse_ContactMiddleName_IsCleanedLikeTheOtherNames()
+    {
+        var (service, repo) = BuildService();
+        EnrollmentResponse? saved = null;
+        repo.Setup(r => r.AddAsync(It.IsAny<EnrollmentResponse>()))
+            .Callback<EnrollmentResponse>(r => saved = r)
+            .Returns(Task.CompletedTask);
+
+        await service.CreateResponseAsync(new CreateEnrollmentResponseDto
+        {
+            EmailAddress = "applicant@example.com",
+            Form = new ResponseFormDataDto { FirstName = "Ana", LastName = "Reyes" },
+            Contacts =
+            [
+                new ResponseContactDto { FirstName = "Juan", MiddleName = "  Dolóres ", LastName = "Reyes", RelationType = 1 },
+                new ResponseContactDto { FirstName = "Maria", LastName = "Reyes", RelationType = 2 },
+            ],
+        });
+
+        var contacts = ExtractContacts(saved!);
+        Assert.Equal("Dolores", contacts.Single(c => c.RelationType == 1).MiddleName);
+        Assert.Null(contacts.Single(c => c.RelationType == 2).MiddleName);
+    }
+
     [Fact]
     public async Task CreateResponse_CleansNumbers_KeepsOnesItCannotFix()
     {

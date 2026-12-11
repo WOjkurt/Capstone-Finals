@@ -177,6 +177,8 @@ public class ResponseFormDataDto
 public class ResponseContactDto
 {
     public string FirstName { get; set; } = string.Empty;
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? MiddleName { get; set; }
     public string LastName { get; set; } = string.Empty;
 
     /// <summary>Lookup ID matching Contact.RelationType (int, e.g. 1 = Father, 2 = Mother, 3 = Guardian).</summary>

@@ -254,6 +254,7 @@ class EnrollmentFormModel {
 
 class ContactModel {
   final String firstName;
+  final String? middleName;
   final String lastName;
   final int relationType;
   final String occupation;
@@ -267,6 +268,7 @@ class ContactModel {
 
   const ContactModel({
     required this.firstName,
+    this.middleName,
     required this.lastName,
     required this.relationType,
     required this.occupation,
@@ -282,6 +284,7 @@ class ContactModel {
   factory ContactModel.fromJson(Map<String, dynamic> json) {
     return ContactModel(
       firstName: json['firstName'] as String? ?? '',
+      middleName: json['middleName'] as String?,
       lastName: json['lastName'] as String? ?? '',
       relationType: json['relationType'] is int
           ? json['relationType'] as int
@@ -300,6 +303,7 @@ class ContactModel {
 
   Map<String, dynamic> toJson() => {
         'firstName': firstName,
+        if (middleName != null && middleName!.trim().isNotEmpty) 'middleName': middleName!.trim(),
         'lastName': lastName,
         'relationType': relationType,
         'occupation': occupation,
@@ -313,6 +317,9 @@ class ContactModel {
         if (guardianRelationshipDescription != null)
           'guardianRelationshipDescription': guardianRelationshipDescription,
       };
+
+  /// First, middle and last name, skipping any that are blank.
+  String get fullName => [firstName, middleName ?? '', lastName].map((s) => s.trim()).where((s) => s.isNotEmpty).join(' ');
 
   String get relationName {
     switch (relationType) {

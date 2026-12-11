@@ -398,6 +398,27 @@ void main() {
       }
     });
 
+    testWidgets('every parent and the guardian are asked a middle name', (tester) async {
+      await pump(tester);
+      for (final type in [1, 2, 3]) {
+        expect(find.byKey(ValueKey('apply_c$type:middleName')), findsOneWidget, reason: 'contact $type');
+      }
+    });
+
+    testWidgets('family status is picked from the Registrar\'s list and sent', (tester) async {
+      await pump(tester);
+      await fillTheRequiredAnswers(tester);
+      final field = find.byKey(const ValueKey('apply:familyStatus'));
+      expect(find.descendant(of: field, matching: find.byType(TextField)), findsNothing, reason: 'a list, not a box to type in');
+      await choose(tester, 'apply:familyStatus', 'Father is deceased');
+
+      await act(tester, () async {
+        await tapSubmit(tester);
+      });
+
+      expect(sentForm()['form']['familyStatus'], 'Father is deceased');
+    });
+
     testWidgets('a guardian is asked how they are related and whether the student lives with them',
         (tester) async {
       await pump(tester);
@@ -414,6 +435,7 @@ void main() {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
       await type(tester, 'apply_c1:firstName', 'Pedro');
+      await type(tester, 'apply_c1:middleName', 'Santos');
       await type(tester, 'apply_c1:lastName', 'Cruz');
       await type(tester, 'apply_c1:contactNo', '09170000001');
       await pickDate(tester, 'apply_c1:dateOfBirth');
@@ -426,6 +448,7 @@ void main() {
 
       final father = (sentForm()['contacts'] as List<dynamic>).single as Map<String, dynamic>;
       expect(father['relationType'], 1);
+      expect(father['middleName'], 'Santos');
       expect(father['dateOfBirth'], openedOn(birthday: true));
       expect(father['workplace'], 'City Hall');
       expect(father['facebookAccount'], 'pedro.cruz');

@@ -652,7 +652,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                             color: changed ? const Color(0xFFB45309) : AppColors.textSecondary)),
                     const SizedBox(height: 2),
                     Text(
-                      given ? '${_text(c['firstName'])} ${_text(c['lastName'])}'.trim() : 'Not given',
+                      given ? [_text(c['firstName']), _text(c['middleName']), _text(c['lastName'])].where((s) => s.isNotEmpty).join(' ') : 'Not given',
                       style: TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,

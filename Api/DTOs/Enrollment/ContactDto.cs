@@ -10,6 +10,10 @@ public class ContactDto
     [Api.Common.PersonName]
     [System.Text.Json.Serialization.JsonConverter(typeof(Api.Common.PlainNameConverter))]
     public required string FirstName { get; set; }
+    [StringLength(ValidationConstants.NameMax)]
+    [Api.Common.PersonName]
+    [System.Text.Json.Serialization.JsonConverter(typeof(Api.Common.PlainNameConverter))]
+    public string? MiddleName { get; set; }
     [Required]
     [StringLength(ValidationConstants.NameMax)]
     [Api.Common.PersonName]

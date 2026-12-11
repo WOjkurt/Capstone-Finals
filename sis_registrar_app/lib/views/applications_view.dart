@@ -1755,7 +1755,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                               ),
                               child: Row(
                                 children: [
-                                  Expanded(child: pair('Name', '${c.firstName} ${c.lastName}')),
+                                  Expanded(child: pair('Name', c.fullName)),
                                   Expanded(child: pair('Relation', c.relationName)),
                                   Expanded(child: pair('Occupation', c.occupation)),
                                   Expanded(child: pair('Phone', c.contactNo)),

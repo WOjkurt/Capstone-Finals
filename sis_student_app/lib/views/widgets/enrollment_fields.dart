@@ -254,10 +254,22 @@ const enrollmentAddressFields = [
   EnrollmentField('provZipCode', 'Provincial ZIP code', check: zipError),
 ];
 
+/// The same choices the Registrar's screen offers when processing a response, word for word, so
+/// an answer given here arrives already selected there.
+const familyStatusChoices = [
+  'Parents are Separated',
+  'Both parents are present / living together',
+  'Father is deceased',
+  'Mother is deceased',
+  'Both parents are deceased',
+  'Mother is living abroad',
+  'Father is living abroad',
+];
+
 const enrollmentFamilyFields = [
   EnrollmentField('birthOrder', 'Birth order'),
   EnrollmentField('numberOfSiblings', 'Number of siblings', number: true),
-  EnrollmentField('familyStatus', 'Family status'),
+  EnrollmentField('familyStatus', 'Family status', choices: familyStatusChoices, wide: true),
 ];
 
 const enrollmentHealthFields = [
@@ -289,6 +301,7 @@ const enrollmentSchoolingFields = [
 const enrollmentContactFields = [
   EnrollmentField('lastName', 'Last name', required: true),
   EnrollmentField('firstName', 'First name', required: true),
+  EnrollmentField('middleName', 'Middle name'),
   EnrollmentField('contactNo', 'Contact number', required: true, check: phoneError),
   EnrollmentField('occupation', 'Occupation'),
   EnrollmentField('email', 'Email'),
@@ -303,6 +316,7 @@ const enrollmentContactFields = [
 const enrollmentContactFieldsOptional = [
   EnrollmentField('lastName', 'Last name'),
   EnrollmentField('firstName', 'First name'),
+  EnrollmentField('middleName', 'Middle name'),
   EnrollmentField('contactNo', 'Contact number', check: phoneError),
   EnrollmentField('occupation', 'Occupation'),
   EnrollmentField('email', 'Email'),
@@ -318,6 +332,7 @@ const enrollmentRelations = {1: 'Father', 2: 'Mother', 3: 'Guardian'};
 List<EnrollmentField> enrollmentContactFieldsFor(int relation) => [
       const EnrollmentField('lastName', 'Last name'),
       const EnrollmentField('firstName', 'First name'),
+      const EnrollmentField('middleName', 'Middle name'),
       const EnrollmentField('contactNo', 'Mobile number', check: phoneError),
       const EnrollmentField('occupation', 'Occupation'),
       const EnrollmentField('email', 'Email'),

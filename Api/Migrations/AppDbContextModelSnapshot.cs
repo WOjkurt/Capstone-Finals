@@ -282,6 +282,9 @@ namespace Api.Migrations
                     b.Property<bool?>("LivingWithGuardian")
                         .HasColumnType("boolean");
 
+                    b.Property<string>("MiddleName")
+                        .HasColumnType("text");
+
                     b.Property<string>("Occupation")
                         .HasColumnType("text");
 

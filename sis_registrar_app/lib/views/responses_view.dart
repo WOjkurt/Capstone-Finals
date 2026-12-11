@@ -481,6 +481,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
 
   // ── Tab 6: Father / Mother / Guardian Contacts ─────────────────────────────
   late final TextEditingController _fatherFirstNameCtrl;
+  late final TextEditingController _fatherMiddleNameCtrl;
   late final TextEditingController _fatherLastNameCtrl;
   late final TextEditingController _fatherContactNoCtrl;
   late final TextEditingController _fatherEmailCtrl;
@@ -490,6 +491,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
   late final TextEditingController _fatherFacebookCtrl;
 
   late final TextEditingController _motherFirstNameCtrl;
+  late final TextEditingController _motherMiddleNameCtrl;
   late final TextEditingController _motherLastNameCtrl;
   late final TextEditingController _motherContactNoCtrl;
   late final TextEditingController _motherEmailCtrl;
@@ -499,6 +501,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
   late final TextEditingController _motherFacebookCtrl;
 
   late final TextEditingController _guardianFirstNameCtrl;
+  late final TextEditingController _guardianMiddleNameCtrl;
   late final TextEditingController _guardianLastNameCtrl;
   late final TextEditingController _guardianContactNoCtrl;
   late final TextEditingController _guardianEmailCtrl;
@@ -695,6 +698,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     }
 
     _fatherFirstNameCtrl = TextEditingController(text: father?.firstName ?? '');
+    _fatherMiddleNameCtrl = TextEditingController(text: father?.middleName ?? '');
     _fatherLastNameCtrl = TextEditingController(text: father?.lastName ?? '');
     _fatherContactNoCtrl = TextEditingController(text: father?.contactNo ?? '');
     _fatherEmailCtrl = TextEditingController(text: father?.email ?? '');
@@ -704,6 +708,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _fatherFacebookCtrl = TextEditingController(text: father?.facebookAccount ?? '');
 
     _motherFirstNameCtrl = TextEditingController(text: mother?.firstName ?? '');
+    _motherMiddleNameCtrl = TextEditingController(text: mother?.middleName ?? '');
     _motherLastNameCtrl = TextEditingController(text: mother?.lastName ?? '');
     _motherContactNoCtrl = TextEditingController(text: mother?.contactNo ?? '');
     _motherEmailCtrl = TextEditingController(text: mother?.email ?? '');
@@ -713,6 +718,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _motherFacebookCtrl = TextEditingController(text: mother?.facebookAccount ?? '');
 
     _guardianFirstNameCtrl = TextEditingController(text: guardian?.firstName ?? '');
+    _guardianMiddleNameCtrl = TextEditingController(text: guardian?.middleName ?? '');
     _guardianLastNameCtrl = TextEditingController(text: guardian?.lastName ?? '');
     _guardianContactNoCtrl = TextEditingController(text: guardian?.contactNo ?? '');
     _guardianEmailCtrl = TextEditingController(text: guardian?.email ?? '');
@@ -766,6 +772,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _otherMedicalDiagnosisCtrl.dispose();
 
     _fatherFirstNameCtrl.dispose();
+    _fatherMiddleNameCtrl.dispose();
     _fatherLastNameCtrl.dispose();
     _fatherContactNoCtrl.dispose();
     _fatherEmailCtrl.dispose();
@@ -775,6 +782,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _fatherFacebookCtrl.dispose();
 
     _motherFirstNameCtrl.dispose();
+    _motherMiddleNameCtrl.dispose();
     _motherLastNameCtrl.dispose();
     _motherContactNoCtrl.dispose();
     _motherEmailCtrl.dispose();
@@ -784,6 +792,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _motherFacebookCtrl.dispose();
 
     _guardianFirstNameCtrl.dispose();
+    _guardianMiddleNameCtrl.dispose();
     _guardianLastNameCtrl.dispose();
     _guardianContactNoCtrl.dispose();
     _guardianEmailCtrl.dispose();
@@ -795,6 +804,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
 
   bool _hasAnyOtherFatherField() {
     return _fatherFirstNameCtrl.text.trim().isNotEmpty ||
+        _fatherMiddleNameCtrl.text.trim().isNotEmpty ||
         _fatherLastNameCtrl.text.trim().isNotEmpty ||
         _fatherContactNoCtrl.text.trim().isNotEmpty ||
         _fatherEmailCtrl.text.trim().isNotEmpty ||
@@ -881,6 +891,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     if (hasFather) {
       contacts.add(ContactModel(
         firstName: _fatherFirstNameCtrl.text.trim(),
+        middleName: _fatherMiddleNameCtrl.text.trim().isNotEmpty ? _fatherMiddleNameCtrl.text.trim() : null,
         lastName: _fatherLastNameCtrl.text.trim(),
         relationType: 1, // Father
         occupation: _fatherOccupationCtrl.text.trim(),
@@ -895,6 +906,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     if (_motherFirstNameCtrl.text.trim().isNotEmpty) {
       contacts.add(ContactModel(
         firstName: _motherFirstNameCtrl.text.trim(),
+        middleName: _motherMiddleNameCtrl.text.trim().isNotEmpty ? _motherMiddleNameCtrl.text.trim() : null,
         lastName: _motherLastNameCtrl.text.trim(),
         relationType: 2, // Mother
         occupation: _motherOccupationCtrl.text.trim(),
@@ -909,6 +921,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     if (_guardianFirstNameCtrl.text.trim().isNotEmpty) {
       contacts.add(ContactModel(
         firstName: _guardianFirstNameCtrl.text.trim(),
+        middleName: _guardianMiddleNameCtrl.text.trim().isNotEmpty ? _guardianMiddleNameCtrl.text.trim() : null,
         lastName: _guardianLastNameCtrl.text.trim(),
         relationType: 3, // Guardian
         occupation: _guardianOccupationCtrl.text.trim(),
@@ -1882,6 +1895,17 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextFormField(
+                      controller: _fatherMiddleNameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Middle Name',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: EnyeButton(controller: _fatherMiddleNameCtrl),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
                       controller: _fatherLastNameCtrl,
                       decoration: InputDecoration(
                         labelText: 'Last Name',
@@ -1988,6 +2012,17 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: TextFormField(
+                      controller: _motherMiddleNameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Middle Name',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: EnyeButton(controller: _motherMiddleNameCtrl),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
                       controller: _motherLastNameCtrl,
                       decoration: InputDecoration(
                         labelText: 'Last Name',
@@ -2080,6 +2115,17 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'First Name',
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _guardianFirstNameCtrl),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextFormField(
+                      controller: _guardianMiddleNameCtrl,
+                      decoration: InputDecoration(
+                        labelText: 'Middle Name',
+                        border: const OutlineInputBorder(),
+                        suffixIcon: EnyeButton(controller: _guardianMiddleNameCtrl),
                       ),
                     ),
                   ),

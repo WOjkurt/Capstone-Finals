@@ -398,6 +398,65 @@ void main() {
     expect(contacts.single['contactNo'], '09170000002');
   });
 
+  /// Kurt, 2026-12-11: family status was a box to type in, and parents had no middle name.
+  testWidgets('a parent\'s middle name and the family status from a list are sent', (tester) async {
+    await pump(tester, [
+      firstFormStatus(),
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+    ]);
+    await toContacts(tester);
+
+    await tester.tap(find.byKey(const ValueKey('edit_contact_2')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('c2:firstName')), 'Maria');
+    await tester.enterText(find.byKey(const ValueKey('c2:middleName')), 'Santos');
+    await tester.enterText(find.byKey(const ValueKey('c2:lastName')), 'Dela Cruz');
+    await tester.enterText(find.byKey(const ValueKey('c2:contactNo')), '09170000002');
+    await tester.pumpAndSettle();
+    expect(find.text('Maria Santos Dela Cruz'), findsOneWidget, reason: 'the card shows the full name');
+
+    await next(tester);
+    final status = find.byKey(const ValueKey('f:familyStatus'));
+    expect(find.descendant(of: status, matching: find.byType(TextField)), findsNothing, reason: 'a list, not a box to type in');
+    await tester.ensureVisible(status);
+    await tester.tap(status);
+    await tester.pumpAndSettle();
+    for (final choice in familyStatusChoices) {
+      expect(find.text(choice), findsWidgets, reason: choice);
+    }
+    await tester.tap(find.text('Mother is living abroad').last);
+    await tester.pumpAndSettle();
+
+    await next(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm_checkbox')));
+    await tester.pumpAndSettle();
+    await act(tester, () => tester.tap(find.byKey(const ValueKey('send_enrollment_button'))));
+
+    final body = jsonDecode(requests.singleWhere((r) => r.method == 'POST').body) as Map<String, dynamic>;
+    expect((body['contacts'] as List).single['middleName'], 'Santos');
+    expect(body['form']['familyStatus'], 'Mother is living abroad');
+  });
+
+  testWidgets('a family status typed in before the list existed is kept, not lost', (tester) async {
+    final status = firstFormStatus();
+    (status['form'] as Map<String, dynamic>)['familyStatus'] = 'Living with grandparents';
+    await pump(tester, [status]);
+    await toContacts(tester);
+    await next(tester);
+    expect(find.descendant(of: find.byKey(const ValueKey('f:familyStatus')), matching: find.text('Living with grandparents')),
+        findsOneWidget);
+  });
+
+  testWidgets('phone (320): the longest family status fits', (tester) async {
+    final status = firstFormStatus();
+    (status['form'] as Map<String, dynamic>)['familyStatus'] = 'Both parents are present / living together';
+    await pump(tester, [status], width: 320);
+    await toContacts(tester);
+    await next(tester);
+    expect(find.text('Both parents are present / living together'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   /// Schooling before DBTC was never drawn on this screen at all.
   ///
   /// Every one of those fields is in LockedFields, so for a returning student they are the

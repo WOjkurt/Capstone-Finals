@@ -130,7 +130,7 @@ class _EnrollmentFormSectionState extends State<EnrollmentFormSection> {
               ? 'Guardian (${c.guardianRelationshipDescription!.trim()})'
               : c.relationName,
           [
-            '${c.firstName} ${c.lastName}'.trim(),
+            c.fullName,
             if (_text(c.contactNo) != null) c.contactNo.trim(),
             if (_text(c.email) != null) c.email!.trim(),
             if (_text(c.occupation) != null) c.occupation.trim(),
