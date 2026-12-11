@@ -330,16 +330,21 @@ else
     });
 }
 
-// 2. Forwarded Headers (MUST be before HSTS and RateLimiter so the real client IP and HTTPS scheme are used behind Render's reverse proxy)
+// 2. Forwarded Headers (MUST be before HSTS and RateLimiter so the real client IP and HTTPS scheme are used behind Caddy)
+// Only Caddy is believed, and it runs on this same machine. Anyone else could write any address into
+// X-Forwarded-For and get a fresh rate limit with every request. If Caddy ever moves to another
+// machine, its address must be added here, or every visitor will share one limit.
 var forwardedHeadersOptions = new ForwardedHeadersOptions
 {
     ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
 };
 forwardedHeadersOptions.KnownIPNetworks.Clear();
 forwardedHeadersOptions.KnownProxies.Clear();
+forwardedHeadersOptions.KnownProxies.Add(System.Net.IPAddress.Loopback);
+forwardedHeadersOptions.KnownProxies.Add(System.Net.IPAddress.IPv6Loopback);
 app.UseForwardedHeaders(forwardedHeadersOptions);
 
-// 3. HSTS (must come AFTER UseForwardedHeaders so X-Forwarded-Proto: https is recognized behind Render's proxy)
+// 3. HSTS (must come AFTER UseForwardedHeaders so X-Forwarded-Proto: https is recognized behind Caddy)
 if (!app.Environment.IsDevelopment())
 {
     app.UseHsts();

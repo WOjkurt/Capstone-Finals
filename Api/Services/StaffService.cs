@@ -36,6 +36,9 @@ public class StaffService : IStaffService
         _logger = logger;
     }
 
+    /// <summary>Where sign-in accounts are kept. Tests point this at a stand-in.</summary>
+    protected virtual FirebaseAuth SignIns => FirebaseAuth.DefaultInstance;
+
     public async Task<StaffResponseDto> CreateStaffAsync(CreateStaffDto dto, Guid adminUserId)
     {
         if (dto.Role is RoleUtils.Admin or RoleUtils.Student || !RoleUtils.IsValidRole(dto.Role))
@@ -78,7 +81,7 @@ public class StaffService : IStaffService
         UserRecord firebaseUser;
         try
         {
-            firebaseUser = await FirebaseAuth.DefaultInstance.CreateUserAsync(new UserRecordArgs
+            firebaseUser = await SignIns.CreateUserAsync(new UserRecordArgs
             {
                 Email = email,
                 EmailVerified = true,
@@ -88,7 +91,11 @@ public class StaffService : IStaffService
         }
         catch (FirebaseAuthException ex)
         {
-            throw new InvalidOperationException($"Failed to create Firebase user: {ex.Message}");
+            // The raw text names our sign-in provider and how it is set up, so it stays in the log.
+            _logger.LogError(ex, "Firebase refused a new staff account. AuthErrorCode={AuthErrorCode}", ex.AuthErrorCode);
+            throw new InvalidOperationException(ex.AuthErrorCode == AuthErrorCode.EmailAlreadyExists
+                ? "This email address already has a sign-in account. Use a different email."
+                : "The sign-in account could not be created. Check the email address and try again.");
         }
 
         var user = new User
@@ -123,18 +130,19 @@ public class StaffService : IStaffService
         catch (Exception dbEx)
         {
             await transaction.RollbackAsync();
+            _logger.LogError(dbEx, "Could not save a new staff record; removing its sign-in account.");
 
             // Compensation: Delete created Firebase user so we don't leave orphaned accounts
             try
             {
-                await FirebaseAuth.DefaultInstance.DeleteUserAsync(firebaseUser.Uid);
+                await SignIns.DeleteUserAsync(firebaseUser.Uid);
             }
             catch (Exception fbEx)
             {
                 _logger.LogError(fbEx, "Compensation failed: could not delete orphaned Firebase account after DB rollback. FirebaseUID={FirebaseUID}", firebaseUser.Uid);
             }
 
-            throw new InvalidOperationException($"Failed to save staff record: {dbEx.Message}");
+            throw new InvalidOperationException("The staff record could not be saved. Check the details and try again.");
         }
 
         // No setup link is generated here any more, and none is handed back.
