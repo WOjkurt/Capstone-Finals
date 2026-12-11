@@ -41,9 +41,11 @@ public class StaffService : IStaffService
 
     public async Task<StaffResponseDto> CreateStaffAsync(CreateStaffDto dto, Guid adminUserId)
     {
-        if (dto.Role is RoleUtils.Admin or RoleUtils.Student || !RoleUtils.IsValidRole(dto.Role))
+        // Only an Admin reaches this (the controller checks), so only an Admin can create another one.
+        // Changing an existing account into an Admin stays refused in UpdateStaffAsync.
+        if (dto.Role is RoleUtils.Student || !RoleUtils.IsValidRole(dto.Role))
         {
-            throw new InvalidOperationException("Invalid role. Only Registrar (2), Teacher (3), Program Head (4), College Head (6), or Accounting (7) accounts can be created through staff management.");
+            throw new InvalidOperationException("Invalid role. Only Admin (1), Registrar (2), Teacher (3), Program Head (4), College Head (6), or Accounting (7) accounts can be created through staff management.");
         }
 
         var email = dto.Email.Trim().ToLowerInvariant();
@@ -68,7 +70,7 @@ public class StaffService : IStaffService
             }
         }
 
-        int? effectiveProgramId = dto.Role is RoleUtils.CollegeHead or RoleUtils.Accounting ? null : dto.ProgramID;
+        int? effectiveProgramId = dto.Role is RoleUtils.Admin or RoleUtils.CollegeHead or RoleUtils.Accounting ? null : dto.ProgramID;
         if (effectiveProgramId.HasValue)
         {
             var prog = await _academicProgramRepository.GetByIdAsync(effectiveProgramId.Value);

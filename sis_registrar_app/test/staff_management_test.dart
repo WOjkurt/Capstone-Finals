@@ -785,6 +785,43 @@ void main() {
       expect(acctPayload['role'], 7);
     });
 
+    testWidgets('Create Dialog: an Admin is created only after the warning is accepted', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1280, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Add Staff'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('add_staff_role_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(DropdownMenuItem<int>, 'Admin').last, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(find.text('Academic Program (Optional)'), findsNothing);
+
+      await tester.enterText(find.byKey(const ValueKey('staff_email_field')), 'head.admin@dbtc-cebu.edu.ph');
+      await tester.enterText(find.byKey(const ValueKey('staff_first_name_field')), 'Ana');
+      await tester.enterText(find.byKey(const ValueKey('staff_last_name_field')), 'Cruz');
+
+      // Cancelling goes back to the form with nothing sent.
+      await tester.tap(find.text('Create Account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create an Admin account?'), findsOneWidget);
+      expect(find.textContaining('head.admin@dbtc-cebu.edu.ph will have full access'), findsOneWidget);
+      await tester.tap(find.text('Cancel').last);
+      await tester.pumpAndSettle();
+      expect(mockRepo.lastCreateRequest, isNull);
+      expect(find.byKey(const ValueKey('staff_email_field')), findsOneWidget);
+
+      await tester.tap(find.text('Create Account'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm_create_admin')));
+      await tester.pumpAndSettle();
+      expect(mockRepo.lastCreateRequest!.role, 1);
+      expect(mockRepo.lastCreateRequest!.programId, isNull);
+    });
+
     testWidgets('Create Dialog: switching from Program Head to College Head clears program, and switching back requires it', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1280, 900));
       addTearDown(() => tester.binding.setSurfaceSize(null));

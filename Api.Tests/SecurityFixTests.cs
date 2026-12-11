@@ -90,15 +90,15 @@ public class ForwardedHeaderTrustTests
     }
 }
 
-/// <summary>SEC-005: what went wrong inside goes to the log, and the Admin reads a plain sentence.</summary>
-public sealed class StaffCreationErrorTests : IDisposable
+/// <summary>Creating staff, and SEC-005: what went wrong inside goes to the log, and the Admin reads a plain sentence.</summary>
+public sealed class StaffCreationTests : IDisposable
 {
     private readonly FakeFirebase _firebase = new();
     private readonly FirebaseApp _app;
     private readonly Mock<IUserRepository> _users = new();
     private readonly ListLogger _log = new();
 
-    public StaffCreationErrorTests()
+    public StaffCreationTests()
     {
         // A named app, never the default one: that is shared by every test in the process.
         _app = FirebaseApp.Create(new AppOptions
@@ -148,8 +148,42 @@ public sealed class StaffCreationErrorTests : IDisposable
         Assert.Contains(_firebase.Calls, c => c.EndsWith("accounts:delete"));
     }
 
-    private sealed class TestStaffService(FirebaseAuth signIns, AppDbContext context, IUserRepository users, ILogger<StaffService> log)
-        : StaffService(context, users, Mock.Of<IUserDetailsRepository>(), Mock.Of<IPositionRepository>(),
+    private static CreateStaffDto NewStaff(int role) => new()
+    {
+        Email = "new.admin@dbtc-cebu.edu.ph", Firstname = "New", Lastname = "Admin", Role = role, ProgramID = 1
+    };
+
+    [Fact]
+    public async Task AnAdmin_CanBeCreated_AndBelongsToNoProgram()
+    {
+        await using var context = new TestAppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var service = new TestStaffService(FirebaseAuth.GetAuth(_app), context, new UserRepository(context), _log,
+            new UserDetailsRepository(context));
+
+        var created = await service.CreateStaffAsync(NewStaff(RoleUtils.Admin), Guid.NewGuid());
+
+        Assert.Equal(RoleUtils.Admin, created.Role);
+        Assert.Equal(RoleUtils.Admin, (await context.Users.SingleAsync()).Role);
+        Assert.Null((await context.UserDetails.SingleAsync()).ProgramID);
+    }
+
+    [Theory]
+    [InlineData(RoleUtils.Student)]
+    [InlineData(99)]
+    public async Task OtherRoles_AreStillRefused_BeforeASignInIsMade(int role)
+    {
+        await using var context = new TestAppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var service = new TestStaffService(FirebaseAuth.GetAuth(_app), context, _users.Object, _log);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateStaffAsync(NewStaff(role), Guid.NewGuid()));
+        Assert.Empty(_firebase.Calls);
+    }
+
+    private sealed class TestStaffService(FirebaseAuth signIns, AppDbContext context, IUserRepository users,
+        ILogger<StaffService> log, IUserDetailsRepository? details = null)
+        : StaffService(context, users, details ?? Mock.Of<IUserDetailsRepository>(), Mock.Of<IPositionRepository>(),
             Mock.Of<IAcademicProgramRepository>(), new ConfigurationBuilder().Build(), log)
     {
         protected override FirebaseAuth SignIns => signIns;

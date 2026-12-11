@@ -289,6 +289,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                 DropdownMenuItem(value: 4, child: Text('Program Head')),
                                 DropdownMenuItem(value: 6, child: Text('College Head')),
                                 DropdownMenuItem(value: 7, child: Text('Accounting')),
+                                DropdownMenuItem(value: 1, child: Text('Admin')),
                               ],
                               onChanged: (val) {
                                 if (val != null) {
@@ -376,8 +377,13 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                     ElevatedButton(
                       onPressed: state.isSubmitting
                           ? null
-                          : () {
+                          : () async {
                               if (formKey.currentState?.validate() ?? false) {
+                                final bloc = context.read<StaffBloc>();
+                                if (selectedRole == 1 &&
+                                    !await _confirmNewAdmin(dialogCtx, emailCtrl.text.trim())) {
+                                  return;
+                                }
                                 final empIdText = empIdCtrl.text.trim();
                                 final req = CreateStaffRequest(
                                   email: emailCtrl.text.trim(),
@@ -389,7 +395,7 @@ class _StaffManagementViewState extends State<StaffManagementView> {
                                       ? selectedProgramId
                                       : null,
                                 );
-                                context.read<StaffBloc>().add(CreateStaffEvent(req));
+                                bloc.add(CreateStaffEvent(req));
                               }
                             },
                       style: ElevatedButton.styleFrom(
@@ -417,6 +423,37 @@ class _StaffManagementViewState extends State<StaffManagementView> {
         },
       ),
     );
+  }
+
+  /// Asked only for an Admin, because it is the one account this page cannot change or disable
+  /// afterwards: a mistyped address would otherwise stay an Admin for good.
+  Future<bool> _confirmNewAdmin(BuildContext context, String email) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create an Admin account?'),
+        content: SizedBox(
+          width: 420,
+          child: Text(
+            '$email will have full access, including creating other Admins.\n\n'
+            'An Admin account cannot be edited or disabled on this page later. '
+            'Check that the email address is correct.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            key: const ValueKey('confirm_create_admin'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Create Admin'),
+          ),
+        ],
+      ),
+    );
+    return confirmed ?? false;
   }
 
   void _openEditStaffDialog(BuildContext context, StaffModel staff) {

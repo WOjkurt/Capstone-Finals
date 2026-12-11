@@ -184,6 +184,16 @@ public class StaffServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task UpdateStaff_ChangeToAdmin_IsRefused()
+    {
+        var (user, _) = await SeedStaffAsync(RoleUtils.Registrar);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            _service.UpdateStaffAsync(user.UserID, new UpdateStaffDto { Role = RoleUtils.Admin }, Guid.NewGuid()));
+        Assert.Equal(RoleUtils.Registrar, user.Role);
+    }
+
+    [Fact]
     public async Task UpdateStaff_ChangeToProgramHeadWithoutProgramId_ThrowsInvalidOperationException()
     {
         // Arrange
