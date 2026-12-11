@@ -51,7 +51,8 @@ class IdleSignOut extends StatefulWidget {
   /// The sign-in was brought back by the browser, so the last activity may be older than this page.
   final bool restored;
 
-  /// How often the clock is checked while the page is open.
+  /// How often the clock is checked while the page is open. Short, so that a student who wakes the
+  /// computer and looks straight at the page sees the sign-in screen, not their records.
   final Duration checkEvery;
 
   const IdleSignOut({
@@ -61,7 +62,7 @@ class IdleSignOut extends StatefulWidget {
     required this.child,
     this.store,
     this.restored = false,
-    this.checkEvery = const Duration(seconds: 15),
+    this.checkEvery = const Duration(seconds: 1),
   });
 
   @override
@@ -144,6 +145,8 @@ class _IdleSignOutState extends State<IdleSignOut> with WidgetsBindingObserver {
         onPointerDown: (_) => _touch(),
         onPointerSignal: (PointerSignalEvent _) => _touch(),
         onPointerMove: (_) => _touch(),
+        // Moving the mouse is not activity, but it is a sign someone is back: check at once.
+        onPointerHover: (_) => _check(),
         child: widget.child,
       );
 }

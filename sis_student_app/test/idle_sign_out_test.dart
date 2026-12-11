@@ -1,4 +1,5 @@
 import 'package:clock/clock.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_student_app/views/widgets/idle_sign_out.dart';
@@ -51,6 +52,35 @@ void main() {
     await tester.pumpWidget(_app(onTimeout: () => signedOut++, checkEvery: const Duration(hours: 1)));
     await tester.pump(const Duration(seconds: 11));
     await tester.tapAt(const Offset(50, 50));
+    expect(signedOut, 1);
+  });
+
+  testWidgets('moving the mouse after the limit signs out, but before it does not count as activity',
+      (tester) async {
+    var signedOut = 0;
+    await tester.pumpWidget(_app(onTimeout: () => signedOut++, checkEvery: const Duration(hours: 1)));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(10, 10));
+    await tester.pump(const Duration(seconds: 6));
+    await mouse.moveTo(const Offset(40, 40));
+    await tester.pump(const Duration(seconds: 5));
+    expect(signedOut, 0);
+    await mouse.moveTo(const Offset(80, 80));
+    expect(signedOut, 1, reason: 'the hover at 11 s must not have restarted the wait at 6 s');
+    await mouse.removePointer();
+  });
+
+  testWidgets('the check runs every second by default', (tester) async {
+    var signedOut = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: IdleSignOut(
+        timeout: const Duration(seconds: 10),
+        onTimeout: () => signedOut++,
+        child: const Scaffold(body: SizedBox.expand()),
+      ),
+    ));
+    await tester.pump(const Duration(seconds: 10));
+    await tester.pump(const Duration(seconds: 1));
     expect(signedOut, 1);
   });
 
