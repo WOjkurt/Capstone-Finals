@@ -376,12 +376,18 @@ class EnrollmentResponseDataModel {
   }
 }
 
+/// The reference an applicant is shown and emailed after the public form: the first block of the
+/// response id, upper-cased (the API's PublicEnrollmentService.ReferenceFor).
+String applicationReference(String responseId) => responseId.split('-').first.toUpperCase();
+
 class EnrollmentResponseModel {
   final String responseId;
   final DateTime timestamp;
   final String emailAddress;
   final bool isProcessed;
   final EnrollmentResponseDataModel? data;
+
+  String get reference => applicationReference(responseId);
 
   const EnrollmentResponseModel({
     required this.responseId,

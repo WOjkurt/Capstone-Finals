@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Api.Common;
 using Api.DTOs.Enrollment;
+using Api.Services.Mail;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Services;
@@ -29,14 +30,19 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
 {
     private readonly AppDbContext _context;
     private readonly IEnrollmentService _enrollment;
+    private readonly ISchoolMailer? _mailer;
+    private readonly ILogger<PublicEnrollmentService>? _logger;
 
     /// <summary>A first-time applicant (1) or someone transferring in from another school (3).</summary>
     public static readonly int[] AcceptedStudentTypes = { 1, 3 };
 
-    public PublicEnrollmentService(AppDbContext context, IEnrollmentService enrollment)
+    public PublicEnrollmentService(AppDbContext context, IEnrollmentService enrollment,
+        ISchoolMailer? mailer = null, ILogger<PublicEnrollmentService>? logger = null)
     {
         _context = context;
         _enrollment = enrollment;
+        _mailer = mailer;
+        _logger = logger;
     }
 
     /// <summary>The term whose enrollment window covers today; the one closing soonest if several do.</summary>
@@ -149,14 +155,36 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
         }
 
         var responseId = await _enrollment.CreateResponseAsync(dto);
+        var reference = ReferenceFor(responseId);
+        var termLabel = TermLabel.Format(term.SchoolYear, term.Semester);
 
         return new PublicEnrollmentReceiptDto
         {
             ResponseId = responseId,
-            Reference = ReferenceFor(responseId),
-            TermLabel = TermLabel.Format(term.SchoolYear, term.Semester),
-            SubmittedAt = DateTime.UtcNow
+            Reference = reference,
+            TermLabel = termLabel,
+            SubmittedAt = DateTime.UtcNow,
+            Emailed = await SendReceivedAsync(email, form.FirstName, termLabel, reference),
         };
+    }
+
+    /// <summary>
+    /// The application is already saved when this runs, so nothing here may undo it: a mail
+    /// server that is down only means the page tells the applicant to write the reference down.
+    /// </summary>
+    private async Task<bool> SendReceivedAsync(string email, string? firstName, string termLabel, string reference)
+    {
+        if (_mailer == null) return false;
+        try
+        {
+            var (subject, body) = EnrollmentNotices.Received(firstName, termLabel, reference);
+            return await _mailer.SendAsync(email, subject, body);
+        }
+        catch (Exception ex)
+        {
+            _logger?.LogError(ex, "Could not email the application receipt. Reference={Reference}", reference);
+            return false;
+        }
     }
 
     /// <summary>Short enough to write on a scrap of paper or read out over the phone.</summary>

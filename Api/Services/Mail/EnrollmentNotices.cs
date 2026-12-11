@@ -22,6 +22,22 @@ public static class EnrollmentNotices
         string.IsNullOrWhiteSpace(firstName) ? "Hello," : $"Hello {firstName.Trim()},";
 
     /// <summary>
+    /// Sent the moment the public form is submitted: proof they applied, with the reference the
+    /// Registrar's Enrollment list shows, so quoting it finds them. It promises nothing more.
+    /// </summary>
+    public static (string Subject, string Body) Received(string? firstName, string termLabel, string reference)
+    {
+        return ("We received your DBTC-Cebu application",
+            $"{Greeting(firstName)}\n\n"
+            + $"We received your application to Don Bosco Technical College, Cebu for {termLabel.Trim()}.\n\n"
+            + $"Your reference is:\n\n    {reference.Trim()}\n\n"
+            + "Quote it if you need to ask about your application. The Registrar's Office reviews "
+            + "every application by hand and will contact you on this email address and the mobile "
+            + "number you gave."
+            + Signature);
+    }
+
+    /// <summary>
     /// Sent when the Registrar accepts an application. The school email usually does not exist
     /// yet at this point, so the message says one is coming rather than inventing a next step the
     /// applicant cannot take.

@@ -262,7 +262,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       onChanged: (val) => setState(() {}),
       style: const TextStyle(fontSize: 13),
       decoration: InputDecoration(
-        hintText: 'Search name, program or status',
+        hintText: 'Search name, program, status or reference',
         hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
         prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
         prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -310,8 +310,11 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       final progName = (programNameMap[app.programId] ?? '').toLowerCase();
       final statusLabel = app.statusLabel.toLowerCase();
       final appId = app.applicationId.toLowerCase();
+      // The reference the applicant was emailed, so quoting it finds them after processing too.
+      final reference = applicationReference(app.responseId).toLowerCase();
 
       return name.contains(query) ||
+          (app.responseId.isNotEmpty && reference == query) ||
           progCode.contains(query) ||
           progName.contains(query) ||
           statusLabel.contains(query) ||
@@ -784,7 +787,18 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             children: [
               const Icon(Icons.mark_email_unread_outlined, size: 16, color: Color(0xFF64748B)),
               const SizedBox(width: 8),
-              Flexible(child: Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600))),
+              Flexible(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    Text(r.reference,
+                        key: ValueKey('response_reference_${r.responseId}'),
+                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, letterSpacing: 1)),
+                  ],
+                ),
+              ),
             ],
           ),
         ),

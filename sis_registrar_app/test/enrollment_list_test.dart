@@ -86,6 +86,41 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // ── The reference an applicant is emailed ─────────────────────────────────
+
+  testWidgets('a new response shows the reference the applicant was emailed', (tester) async {
+    await pump(tester, const [], responses: [
+      EnrollmentResponseModel(
+        responseId: '7bc95cd0-1111-2222-3333-444444444444',
+        timestamp: DateTime(2026, 12, 11),
+        emailAddress: 'ana@example.com',
+        isProcessed: false,
+      ),
+    ]);
+    expect(find.text('7BC95CD0'), findsOneWidget);
+  });
+
+  testWidgets('quoting the reference finds the application after it was processed', (tester) async {
+    final quoted = EnrollmentApplicationModel(
+      applicationId: 'a9',
+      responseId: '7bc95cd0-1111-2222-3333-444444444444',
+      programId: 1,
+      termId: 't2',
+      status: 2,
+      createdAt: DateTime(2026, 12, 11),
+      form: row().form,
+    );
+    await pump(tester, [row(id: 'a1', lastName: 'Reyes'), quoted]);
+    expect(find.text('Ana Santos Reyes'), findsOneWidget);
+    expect(find.text('Ana Santos Cruz'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Search name, program, status or reference'), '7bc95cd0');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ana Santos Reyes'), findsNothing);
+    expect(find.text('Ana Santos Cruz'), findsOneWidget);
+  });
+
   // ── The list the office prints and hands over ─────────────────────────────
 
   testWidgets('Export sends the rows on screen, with their filters named on the sheet',
@@ -133,7 +168,7 @@ void main() {
       row(id: 'a2', lastName: 'Reyes'),
     ]);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Search name, program or status'), 'reyes');
+    await tester.enterText(find.widgetWithText(TextField, 'Search name, program, status or reference'), 'reyes');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
@@ -153,7 +188,7 @@ void main() {
 
     await pump(tester, [row(id: 'a1', lastName: 'Cruz')]);
     await tester.enterText(
-        find.widgetWithText(TextField, 'Search name, program or status'), 'nobody');
+        find.widgetWithText(TextField, 'Search name, program, status or reference'), 'nobody');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));

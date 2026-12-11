@@ -15,8 +15,8 @@ final _day = DateFormat('MMM d, yyyy');
 /// Submitting creates no account and grants nothing. It adds an unprocessed response to the
 /// Registrar's queue, which is exactly where a Google Forms submission landed.
 ///
-/// There is no confirmation email, so the reference shown at the end is the applicant's only
-/// record of having applied. It is said plainly on that screen rather than left to be assumed.
+/// The reference shown at the end is also emailed to the address they gave. When that email
+/// could not be sent, the screen says so, so nobody sits waiting for one.
 class ApplyView extends StatefulWidget {
   final PublicEnrollmentRepository repository;
   final VoidCallback onBackToSignIn;
@@ -257,11 +257,15 @@ class _ApplyViewState extends State<ApplyView> {
                       fontFamily: 'monospace', fontSize: 26, fontWeight: FontWeight.w700, letterSpacing: 2),
                 ),
                 const SizedBox(height: 10),
-                // Said outright, because an applicant who expects an email will sit waiting for one.
-                const Text(
-                  'Write this down. We do not send a confirmation email, so this is your only record '
-                  'of having applied — quote it if you need to ask about your application.',
-                  style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                // Said outright either way, because an applicant who expects an email will sit
+                // waiting for one.
+                Text(
+                  receipt.emailed
+                      ? 'We have emailed this to ${_email.trim()}. Quote it if you need to ask about your application.'
+                      : 'Write this down. We could not email it to you, so this is your only record '
+                          'of having applied — quote it if you need to ask about your application.',
+                  key: const ValueKey('apply_receipt_note'),
+                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
                 ),
               ],
             ),

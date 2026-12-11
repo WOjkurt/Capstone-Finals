@@ -27,9 +27,9 @@ public class PublicProgramDto
 }
 
 /// <summary>
-/// What the applicant is shown after submitting. There is no confirmation email, so this is the
-/// only proof they get: the reference is short enough to write down or read over the phone, and
-/// the Registrar can find the submission from it.
+/// What the applicant is shown after submitting. The reference is short enough to write down or
+/// read over the phone, and the Registrar's Enrollment list shows it and finds a row by it. The
+/// same reference is emailed to the applicant; Emailed says whether that went out.
 /// </summary>
 public class PublicEnrollmentReceiptDto
 {
@@ -40,4 +40,7 @@ public class PublicEnrollmentReceiptDto
 
     public string TermLabel { get; set; } = string.Empty;
     public DateTime SubmittedAt { get; set; }
+
+    /// <summary>Whether the "we received your application" email was sent to the address given.</summary>
+    public bool Emailed { get; set; }
 }

@@ -508,7 +508,7 @@ void main() {
       expect((sentForm()['form'] as Map<String, dynamic>)['yearLevel'], 3);
     });
 
-    testWidgets('the reference is shown afterwards, and says no email is coming', (tester) async {
+    testWidgets('the reference is shown afterwards, and says when it could not be emailed', (tester) async {
       await pump(tester);
       await fillTheRequiredAnswers(tester);
 
@@ -519,9 +519,24 @@ void main() {
       expect(find.byKey(const ValueKey('apply_submitted')), findsOneWidget);
       expect(find.byKey(const ValueKey('apply_reference')), findsOneWidget);
       expect(find.text('3F2A9C14'), findsOneWidget);
-      expect(find.textContaining('do not send a confirmation email'), findsOneWidget);
+      expect(find.textContaining('We could not email it to you'), findsOneWidget);
       // The form is gone, so a second tap cannot send it twice.
       expect(find.byKey(const ValueKey('apply_submit_button')), findsNothing);
+    });
+
+    testWidgets('when the reference was emailed, the page says where to', (tester) async {
+      await pump(tester);
+      submitBody = {...receipt(), 'emailed': true};
+      await fillTheRequiredAnswers(tester);
+
+      await act(tester, () async {
+        await tapSubmit(tester);
+      });
+
+      expect(find.text('3F2A9C14'), findsOneWidget);
+      expect(find.text('We have emailed this to applicant@example.com. Quote it if you need to ask about your application.'),
+          findsOneWidget);
+      expect(find.textContaining('could not email'), findsNothing);
     });
 
     testWidgets('a refusal is reported and the answers are kept', (tester) async {
