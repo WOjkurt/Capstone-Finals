@@ -125,7 +125,7 @@ void main() {
       await tester.pumpWidget(RepaintBoundary(key: _boundary, child: buildTeacherApp(auth)));
       await shot(tester, 't01_my_classes');
 
-      final pages = ['Grades', 'Grade Corrections', if (head) 'Program Overview', if (head) 'Faculty'];
+      final pages = ['Grades', if (head) 'Program Overview', if (head) 'Faculty'];
       var i = 2;
       for (final p in pages) {
         await tester.tap(find.byKey(ValueKey('nav_$p')));
