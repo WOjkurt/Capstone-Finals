@@ -24,6 +24,12 @@ public interface IPaymentStatusService
     /// Students with nothing recorded are included with a null status.
     /// </summary>
     Task<List<TermPaymentRowDto>> GetByTermAsync(Guid termId, int? programId, int? yearLevel);
+
+    /// <summary>
+    /// The students enrolling for one term and whether their enrollment fee is ticked: the
+    /// Accounting Office's "New enrollees" list.
+    /// </summary>
+    Task<TermEnrolleesDto> GetEnrolleesAsync(Guid termId);
 }
 
 /// <summary>
@@ -117,6 +123,100 @@ public class PaymentStatusService : IPaymentStatusService
             };
         }).ToList();
     }
+
+    /// <summary>
+    /// Built from the term's enrollment applications, not from every student: the office's
+    /// question here is "who is enrolling now, and have they paid the fee", and a list of the
+    /// whole student body buries the twenty who just applied under the eight hundred who did not.
+    ///
+    /// <para>
+    /// Only applications with a student account are listed, because a fee can only be recorded
+    /// against an account. A new applicant has none until the Registrar approves them and links
+    /// their login, so those are counted instead -- otherwise the office looks for somebody who
+    /// has just applied, cannot find them, and has no way to tell why.
+    /// </para>
+    ///
+    /// <para>
+    /// Rejected and withdrawn applications are left out: there is no fee to collect for either.
+    /// The row-level security policy for Accounting is narrowed to the same four statuses.
+    /// </para>
+    /// </summary>
+    public async Task<TermEnrolleesDto> GetEnrolleesAsync(Guid termId)
+    {
+        bool termExists = await _context.AcademicTerms.AsNoTracking().AnyAsync(t => t.TermID == termId);
+        if (!termExists) throw new KeyNotFoundException("Term not found.");
+
+        int[] open =
+        [
+            EnrollmentApplicationStatus.Pending,
+            EnrollmentApplicationStatus.Approved,
+            EnrollmentApplicationStatus.Active,
+            EnrollmentApplicationStatus.Confirmed,
+        ];
+
+        var applications = await _context.EnrollmentApplications.AsNoTracking()
+            .Include(a => a.Program)
+            .Where(a => a.TermID == termId && open.Contains(a.Status))
+            .ToListAsync();
+
+        var linked = applications.Where(a => a.StudentUserID.HasValue).ToList();
+        var studentIds = linked.Select(a => a.StudentUserID!.Value).Distinct().ToList();
+
+        var details = await _context.UserDetails.AsNoTracking()
+            .Where(d => studentIds.Contains(d.UserID))
+            .ToDictionaryAsync(d => d.UserID);
+
+        var feePaid = (await _context.PaymentStatuses.AsNoTracking()
+                .Where(p => p.TermID == termId && p.EnrollmentFeePaid && studentIds.Contains(p.UserID))
+                .Select(p => p.UserID)
+                .ToListAsync())
+            .ToHashSet();
+
+        var enrollees = linked
+            // A student with two open applications for one term would be listed twice; the
+            // newest is the one the Registrar is working on.
+            .GroupBy(a => a.StudentUserID!.Value)
+            .Select(g => g.OrderByDescending(a => a.CreatedAt).First())
+            .Where(a => details.ContainsKey(a.StudentUserID!.Value))
+            .Select(a =>
+            {
+                var d = details[a.StudentUserID!.Value];
+                bool paid = feePaid.Contains(d.UserID);
+                return new TermEnrolleeDto
+                {
+                    ApplicationID = a.ApplicationID,
+                    UserID = d.UserID,
+                    Firstname = d.Firstname,
+                    Lastname = d.Lastname,
+                    StudentID = d.StudentID,
+                    ProgramID = a.ProgramID,
+                    ProgramCode = a.Program?.ProgramCode,
+                    YearLevel = d.YearLevel,
+                    IsReturning = a.IsReturning,
+                    ApplicationStatus = a.Status,
+                    StageLabel = StageLabel(a.Status, paid),
+                    EnrollmentFeePaid = paid,
+                    AppliedAt = a.CreatedAt,
+                };
+            })
+            .OrderBy(e => e.Lastname)
+            .ThenBy(e => e.Firstname)
+            .ToList();
+
+        return new TermEnrolleesDto
+        {
+            Enrollees = enrollees,
+            WaitingForAccount = applications.Count(a => !a.StudentUserID.HasValue),
+        };
+    }
+
+    /// <summary>Where the enrollment stands, in the words the office uses at the counter.</summary>
+    private static string StageLabel(int status, bool feePaid) => status switch
+    {
+        EnrollmentApplicationStatus.Confirmed => "Enrolled",
+        EnrollmentApplicationStatus.Active => feePaid ? "Ready for the Registrar to confirm" : "Waiting for the fee",
+        _ => "With the Registrar",
+    };
 
     /// <summary>
     /// The student's own terms, trimmed to what they may see.

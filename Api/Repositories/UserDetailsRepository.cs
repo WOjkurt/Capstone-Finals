@@ -82,6 +82,7 @@ public class UserDetailsRepository : IUserDetailsRepository
             query = query.Where(ud =>
                 EF.Functions.ILike(ud.Firstname, $"%{term}%", "\\") ||
                 EF.Functions.ILike(ud.Lastname, $"%{term}%", "\\") ||
+                (ud.StudentID != null && EF.Functions.ILike(ud.StudentID, $"%{term}%", "\\")) ||
                 (ud.User != null && EF.Functions.ILike(ud.User.Email, $"%{term}%", "\\"))
             );
         }

@@ -183,6 +183,11 @@ BEGIN
   SELECT count(*) INTO n FROM "StudentPersonalDetails";
   PERFORM pg_temp.check('accounting cannot read personal details', n, 0);
 
+  -- rls_11 lets Accounting read enrollment APPLICATIONS for its New enrollees list. The forms
+  -- behind them -- names, addresses, parents -- must stay closed.
+  SELECT count(*) INTO n FROM "EnrollmentForms";
+  PERFORM pg_temp.check('accounting cannot read enrollment forms', n, 0);
+
   RAISE NOTICE 'RLS verification passed.';
 END $$;
 

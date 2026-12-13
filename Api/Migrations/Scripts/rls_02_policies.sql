@@ -244,6 +244,13 @@ CREATE POLICY "EnrollmentApplications_student_insert" ON "EnrollmentApplications
     AND "IsReturning" = true
   );
 
+-- The Accounting Office reads this term's applications for its "New enrollees" list: who is
+-- enrolling, and whether their enrollment fee is ticked. Not the forms, which carry the personal
+-- details, and not rejected or withdrawn ones, which carry the Registrar's reasons. See rls_11.
+DROP POLICY IF EXISTS "EnrollmentApplications_accounting_read" ON "EnrollmentApplications";
+CREATE POLICY "EnrollmentApplications_accounting_read" ON "EnrollmentApplications" FOR SELECT
+  USING (app.is_accounting() AND "Status" IN (1, 2, 4, 5));
+
 DROP POLICY IF EXISTS "EnrollmentApplications_write" ON "EnrollmentApplications";
 CREATE POLICY "EnrollmentApplications_write" ON "EnrollmentApplications" FOR ALL
   USING (app.is_staff()) WITH CHECK (app.is_staff());

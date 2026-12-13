@@ -61,6 +61,28 @@ class FakePaymentRepository implements PaymentRepository {
   @override
   Future<List<PaymentStatus>> forStudent(String userId) async => List.of(stored);
 
+  /// The New enrollees list. Juan is on it, so the screen opens with somebody to choose.
+  TermEnrollees enrolleesResult = const TermEnrollees(enrollees: [
+    TermEnrollee(
+      applicationId: 'a1',
+      userId: 's1',
+      firstname: 'Juan',
+      lastname: 'Dela Cruz',
+      studentId: '25060208',
+      programCode: 'BSIT',
+      yearLevel: 2,
+      isReturning: true,
+      stageLabel: 'Waiting for the fee',
+    ),
+  ]);
+  final enrolleeTerms = <String>[];
+
+  @override
+  Future<TermEnrollees> enrollees(String termId) async {
+    enrolleeTerms.add(termId);
+    return enrolleesResult;
+  }
+
   @override
   Future<PaymentStatus> save(
     String userId, {
@@ -127,6 +149,12 @@ Future<void> pumpAccounting(WidgetTester tester, {int role = 7}) async {
 Future<void> pumpAccountingEmpty(WidgetTester tester, {int role = 7}) async {
   accounting.returnEmpty = true;
   await _mount(tester, role);
+}
+
+/// The whole-student-body search lives on the second tab since the New enrollees list (13 Dec).
+Future<void> showAllStudents(WidgetTester tester) async {
+  await tester.tap(find.text('All students'));
+  await tester.pumpAndSettle();
 }
 
 Future<void> choose(WidgetTester tester, String key, String label) async {
@@ -296,6 +324,7 @@ void main() {
   group('the screen matches the rest of the system', () {
     testWidgets('before searching, the panel says what to do instead of sitting empty', (tester) async {
       await pumpAccountingEmpty(tester);
+      await showAllStudents(tester);
 
       expect(find.textContaining('Search for a student'), findsOneWidget);
       expect(find.textContaining('Choose a student'), findsOneWidget);
@@ -303,6 +332,7 @@ void main() {
 
     testWidgets('typing searches on its own, after the house 300ms wait', (tester) async {
       await pumpAccountingEmpty(tester);
+      await showAllStudents(tester);
 
       await tester.enterText(find.byType(TextField).first, 'dela');
       await tester.pump(const Duration(milliseconds: 100));
@@ -316,6 +346,7 @@ void main() {
 
     testWidgets('a burst of typing sends one search, for the final text', (tester) async {
       await pumpAccountingEmpty(tester);
+      await showAllStudents(tester);
 
       for (final q in ['d', 'de', 'del', 'dela']) {
         await tester.enterText(find.byType(TextField).first, q);
@@ -394,6 +425,141 @@ void main() {
 
       expect(find.byKey(const ValueKey('save_payment')), findsNothing);
       expect(find.byKey(const ValueKey('read_only_notice')), findsOneWidget);
+    });
+  });
+
+  group('New enrollees (13 Dec)', () {
+    TermEnrollee enrollee(String id, String last,
+            {String program = 'BSIT', int year = 1, bool returning = false, bool paid = false}) =>
+        TermEnrollee(
+          applicationId: 'a-$id',
+          userId: id,
+          firstname: 'Test',
+          lastname: last,
+          programCode: program,
+          yearLevel: year,
+          isReturning: returning,
+          enrollmentFeePaid: paid,
+          stageLabel: paid ? 'Ready for the Registrar to confirm' : 'Waiting for the fee',
+        );
+
+    void seed() {
+      payments.enrolleesResult = TermEnrollees(waitingForAccount: 2, enrollees: [
+        enrollee('e1', 'Abella', program: 'BSIT', year: 1),
+        enrollee('e2', 'Bautista', program: 'BSME', year: 1, paid: true),
+        enrollee('e3', 'Cortes', program: 'BSIT', year: 3, returning: true),
+      ]);
+    }
+
+    testWidgets('the screen opens on this term\'s enrollees, not the whole school', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      expect(payments.enrolleeTerms, ['t1'], reason: 'the active term, loaded once');
+      expect(find.text('Abella, Test'), findsOneWidget);
+      expect(find.text('Bautista, Test'), findsOneWidget);
+      expect(find.text('Cortes, Test'), findsOneWidget);
+      expect(find.text('3 shown · 2 not paid'), findsOneWidget);
+    });
+
+    testWidgets('applicants with no account yet are explained, not silently missing', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      expect(find.byKey(const ValueKey('enrollees_waiting_for_account')), findsOneWidget);
+      expect(find.textContaining('2 more applicants have no student account yet'), findsOneWidget);
+    });
+
+    testWidgets('filtering by fee shows only the ones still to pay', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      await choose(tester, 'enrollees_fee', 'Not paid');
+
+      expect(find.text('Abella, Test'), findsOneWidget);
+      expect(find.text('Cortes, Test'), findsOneWidget);
+      expect(find.text('Bautista, Test'), findsNothing);
+    });
+
+    testWidgets('program, year and new-or-returning narrow it too', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      await choose(tester, 'enrollees_program', 'BSIT');
+      expect(find.text('Bautista, Test'), findsNothing);
+
+      await choose(tester, 'enrollees_type', 'Returning');
+      expect(find.text('Abella, Test'), findsNothing);
+      expect(find.text('Cortes, Test'), findsOneWidget);
+
+      await choose(tester, 'enrollees_year', 'Year 1');
+      expect(find.text('No enrollees match these filters.'), findsOneWidget);
+    });
+
+    testWidgets('the search box narrows by name', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      await tester.enterText(find.byKey(const ValueKey('enrollees_search')), 'cort');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Cortes, Test'), findsOneWidget);
+      expect(find.text('Abella, Test'), findsNothing);
+    });
+
+    testWidgets('choosing an enrollee opens their payment form', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      await tester.tap(find.text('Abella, Test'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Test Abella'), findsOneWidget);
+      expect(find.byKey(const ValueKey('payment_term')), findsOneWidget);
+    });
+
+    testWidgets('ticking the fee reloads the list, so the row turns Paid', (tester) async {
+      await pumpAccounting(tester);
+      expect(payments.enrolleeTerms.length, 1);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('enrollment_fee_paid')));
+      await tester.tap(find.byKey(const ValueKey('enrollment_fee_paid')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('save_payment')));
+      await tester.pumpAndSettle();
+
+      expect(payments.enrolleeTerms.length, 2);
+    });
+
+    /// The filters sit two to a row in a panel as narrow as 260px; a laptop must not overflow.
+    for (final width in [1024.0, 1280.0]) {
+      testWidgets('the list and its filters fit a ${width.toInt()}px laptop', (tester) async {
+        seed();
+        await getIt.reset();
+        getIt.allowReassignment = true;
+        getIt.registerSingleton<AccountingRepository>(accounting);
+        getIt.registerSingleton<HoldRepository>(holds);
+        getIt.registerSingleton<PaymentRepository>(payments);
+        tester.view.physicalSize = Size(width - 240, 680); // minus the side menu
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.reset);
+
+        await tester.pumpWidget(MaterialApp(home: Scaffold(body: AccountingView(role: 7))));
+        await tester.pumpAndSettle();
+        await choose(tester, 'enrollees_fee', 'Not paid');
+
+        expect(tester.takeException(), isNull);
+        expect(find.text('Abella, Test'), findsOneWidget);
+      });
+    }
+
+    testWidgets('changing term loads that term\'s enrollees', (tester) async {
+      seed();
+      await _mount(tester, 7);
+
+      await choose(tester, 'enrollees_term', '2026-2027 (2nd Sem)');
+
+      expect(payments.enrolleeTerms.last, 't2');
     });
   });
 }

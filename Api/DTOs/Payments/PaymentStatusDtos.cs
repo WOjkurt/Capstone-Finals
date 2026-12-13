@@ -97,6 +97,53 @@ public class TermPaymentRowDto
 }
 
 /// <summary>
+/// One student enrolling for a term, as the Accounting Office's "New enrollees" list shows them:
+/// who they are, where their enrollment stands, and whether the enrollment fee is ticked.
+///
+/// <para>
+/// Built from the enrollment applications, so it holds this term's enrollees only, not the whole
+/// student body. It carries no form data: the name comes from the student's account, which
+/// Accounting could already read. The forms themselves stay closed to role 7.
+/// </para>
+/// </summary>
+public class TermEnrolleeDto
+{
+    public Guid ApplicationID { get; set; }
+    public Guid UserID { get; set; }
+    public string Firstname { get; set; } = string.Empty;
+    public string Lastname { get; set; } = string.Empty;
+    public string? StudentID { get; set; }
+    public int? ProgramID { get; set; }
+    public string? ProgramCode { get; set; }
+    public int? YearLevel { get; set; }
+
+    /// <summary>True for an old student enrolling again; false for a first-time enrollee.</summary>
+    public bool IsReturning { get; set; }
+
+    /// <summary>The application status: 1 Pending, 2 Approved, 4 Active, 5 Confirmed.</summary>
+    public int ApplicationStatus { get; set; }
+
+    /// <summary>The same status in the office's words, e.g. "Waiting for the fee".</summary>
+    public string StageLabel { get; set; } = string.Empty;
+
+    public bool EnrollmentFeePaid { get; set; }
+    public DateTime AppliedAt { get; set; }
+}
+
+/// <summary>The "New enrollees" list for one term.</summary>
+public class TermEnrolleesDto
+{
+    public List<TermEnrolleeDto> Enrollees { get; set; } = [];
+
+    /// <summary>
+    /// New applicants for this term who have no student account yet (Pending or Approved, not
+    /// linked). Accounting cannot record a fee for them until the Registrar links the account,
+    /// so they are counted rather than listed, and the screen says so.
+    /// </summary>
+    public int WaitingForAccount { get; set; }
+}
+
+/// <summary>
 /// Accounting recording or correcting a term's payment status.
 ///
 /// <para>

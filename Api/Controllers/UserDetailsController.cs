@@ -87,6 +87,7 @@ public class UserDetailsController : ControllerBase
             Firstname = ud.Firstname,
             Lastname = ud.Lastname,
             Email = ud.User?.Email ?? string.Empty,
+            StudentID = ud.StudentID,
             ProgramID = ud.ProgramID,
             ProgramCode = ud.Program?.ProgramCode,
             YearLevel = ud.YearLevel,

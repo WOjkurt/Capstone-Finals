@@ -18,6 +18,11 @@ import 'widgets/page_header.dart';
 /// The Accounting Office's one screen: find a student, record what they have settled for a term,
 /// and set or clear the hold that blocks them.
 ///
+/// It opens on **New enrollees**: the students enrolling for the chosen term, with whether their
+/// enrollment fee is ticked, filtered by program, year, new or returning, and paid or not. Since
+/// the Registrar cannot Confirm an enrollment until that tick is in, this is the office's queue.
+/// "All students" is the old search over the whole student body, for anyone else.
+///
 /// Deliberately not a payment ledger. NO AMOUNT is recorded here. The figures live in the
 /// Accounting Office's own books and are maintained there; duplicating them would mean two
 /// answers to the same question, and the stale one would be the one blocking a student who had
@@ -63,6 +68,20 @@ class _AccountingViewState extends State<AccountingView> {
   /// Whether this user may record anything. One getter, so no control can disagree with another.
   bool get _canRecord => widget.role == 7;
 
+  /// Which list the left panel shows: this term's enrollees (the default) or every student.
+  bool _showEnrollees = true;
+  TermEnrollees? _enrollees;
+  bool _loadingEnrollees = false;
+  String? _enrolleesError;
+  int _enrolleesSeq = 0;
+  final _enrolleeSearchController = TextEditingController();
+
+  /// The list's filters. Applied on screen: one term's enrollees are a few hundred at most.
+  String? _filterProgram;
+  int? _filterYear;
+  String _filterType = 'all'; // all | new | returning
+  String _filterFee = 'all'; // all | unpaid | paid
+
   /// What the form on screen currently says, before it is saved.
   String? _termId;
   String? _form;
@@ -87,6 +106,7 @@ class _AccountingViewState extends State<AccountingView> {
         _termId ??= terms.where((t) => t.isActive).firstOrNull?.termId ??
             (terms.isNotEmpty ? terms.first.termId : null);
       });
+      _loadEnrollees();
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() => _error = e.message);
@@ -97,6 +117,7 @@ class _AccountingViewState extends State<AccountingView> {
   void dispose() {
     _searchDebounce?.cancel();
     _searchController.dispose();
+    _enrolleeSearchController.dispose();
     _noteController.dispose();
     super.dispose();
   }
@@ -114,6 +135,79 @@ class _AccountingViewState extends State<AccountingView> {
       if (h.isOpen && h.reason == EnrollmentHoldReasons.unpaidBalance) return h;
     }
     return null;
+  }
+
+  /// Loads the term's enrollees. Each load remembers the number it started with, so switching
+  /// term twice quickly cannot leave the first term's list on screen.
+  Future<void> _loadEnrollees() async {
+    final termId = _termId;
+    if (termId == null) return;
+    final mine = ++_enrolleesSeq;
+    setState(() {
+      _loadingEnrollees = true;
+      _enrolleesError = null;
+    });
+    try {
+      final result = await _payments.enrollees(termId);
+      if (!mounted || mine != _enrolleesSeq) return;
+      setState(() {
+        _enrollees = result;
+        // A program or year that is not in this term's list would hide everybody.
+        if (_filterProgram != null && !result.enrollees.any((e) => e.programCode == _filterProgram)) {
+          _filterProgram = null;
+        }
+        if (_filterYear != null && !result.enrollees.any((e) => e.yearLevel == _filterYear)) {
+          _filterYear = null;
+        }
+      });
+    } on ApiException catch (e) {
+      if (!mounted || mine != _enrolleesSeq) return;
+      setState(() => _enrolleesError = e.message);
+    } catch (e, st) {
+      // Anything else -- a dropped connection, an older API that does not know this route --
+      // must still leave the screen usable, with "All students" one tap away.
+      if (!mounted || mine != _enrolleesSeq) return;
+      setState(() => _enrolleesError = 'Could not load the new enrollees. ${getFriendlyErrorMessage(e, st)}');
+    } finally {
+      if (mounted && mine == _enrolleesSeq) {
+        setState(() => _loadingEnrollees = false);
+      }
+    }
+  }
+
+  /// The enrollees that pass every filter and the search box.
+  List<TermEnrollee> get _visibleEnrollees {
+    final q = _enrolleeSearchController.text.trim().toLowerCase();
+    return (_enrollees?.enrollees ?? const <TermEnrollee>[]).where((e) {
+      if (_filterProgram != null && e.programCode != _filterProgram) return false;
+      if (_filterYear != null && e.yearLevel != _filterYear) return false;
+      if (_filterType == 'new' && e.isReturning) return false;
+      if (_filterType == 'returning' && !e.isReturning) return false;
+      if (_filterFee == 'paid' && !e.enrollmentFeePaid) return false;
+      if (_filterFee == 'unpaid' && e.enrollmentFeePaid) return false;
+      if (q.isNotEmpty &&
+          !'${e.firstname} ${e.lastname}'.toLowerCase().contains(q) &&
+          !'${e.lastname}, ${e.firstname}'.toLowerCase().contains(q) &&
+          !(e.studentId ?? '').toLowerCase().contains(q)) {
+        return false;
+      }
+      return true;
+    }).toList();
+  }
+
+  /// Opens an enrollee in the detail panel, on the term the list is showing.
+  void _selectEnrollee(TermEnrollee e) {
+    _select(UserSearchResultModel(
+      userId: e.userId,
+      firstname: e.firstname,
+      lastname: e.lastname,
+      email: '',
+      role: 5,
+      programId: e.programId,
+      programCode: e.programCode,
+      yearLevel: e.yearLevel,
+      studentId: e.studentId,
+    ));
   }
 
   /// Typing searches, as it does everywhere else in this app -- the field used to need an
@@ -268,6 +362,8 @@ class _AccountingViewState extends State<AccountingView> {
       final payments = await _payments.forStudent(student.userId);
       if (!mounted) return;
       setState(() => _studentPayments = payments);
+      // The fee tick shows on the list, so the list must hear about it.
+      _loadEnrollees();
       _toast(
         _openUnpaidHold != null
             // Said plainly, because the natural assumption is that paying releases them.
@@ -457,13 +553,14 @@ class _AccountingViewState extends State<AccountingView> {
               padding: const EdgeInsets.all(24),
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  // The New enrollees filters need a little more room than a bare search box.
                   final listWidth = constraints.maxWidth < 900
-                      ? (constraints.maxWidth * 0.35).clamp(240.0, 320.0)
-                      : 320.0;
+                      ? (constraints.maxWidth * 0.38).clamp(260.0, 340.0)
+                      : 360.0;
                   return Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      SizedBox(width: listWidth, child: _searchPanel()),
+                      SizedBox(width: listWidth, child: _listPanel()),
                       const SizedBox(width: 24),
                       Expanded(
                         child: Container(
@@ -483,7 +580,8 @@ class _AccountingViewState extends State<AccountingView> {
     );
   }
 
-  Widget _searchPanel() {
+  /// The left panel: a switch between this term's enrollees and the whole student body.
+  Widget _listPanel() {
     return Container(
       decoration: _panel,
       // The list runs to the panel's edge, so without this it paints over the rounded corners.
@@ -492,12 +590,273 @@ class _AccountingViewState extends State<AccountingView> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
+            padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+            child: SegmentedButton<bool>(
+              key: const ValueKey('accounting_list_switch'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: true, label: Text('New enrollees')),
+                ButtonSegment(value: false, label: Text('All students')),
+              ],
+              selected: {_showEnrollees},
+              onSelectionChanged: (v) => setState(() => _showEnrollees = v.first),
+            ),
+          ),
+          Expanded(child: _showEnrollees ? _enrolleesPanel() : _searchPanel()),
+        ],
+      ),
+    );
+  }
+
+  static InputDecoration _filterDecoration(String label) => InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        border: const OutlineInputBorder(),
+      );
+
+  Widget _enrolleesPanel() {
+    final all = _enrollees?.enrollees ?? const <TermEnrollee>[];
+    final visible = _visibleEnrollees;
+    final programs = {for (final e in all) if (e.programCode != null) e.programCode!}.toList()..sort();
+    final years = {for (final e in all) if (e.yearLevel != null) e.yearLevel!}.toList()..sort();
+    final unpaid = visible.where((e) => !e.enrollmentFeePaid).length;
+    final waiting = _enrollees?.waitingForAccount ?? 0;
+    const small = TextStyle(fontSize: 13, color: AppColors.textPrimary);
+
+    // The filters and the list scroll as one. On a 768px laptop the filters alone take most of
+    // the panel, and a fixed header would leave the list a sliver -- or overflow it.
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
             padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Find a student', style: _sectionTitle),
+                DropdownButtonFormField<String>(
+                  key: const ValueKey('enrollees_term'),
+                  initialValue: _termId,
+                  isExpanded: true,
+                  decoration: _filterDecoration('Term'),
+                  style: small,
+                  items: [
+                    for (final t in _terms)
+                      DropdownMenuItem(
+                          value: t.termId, child: Text(t.isActive ? '${t.label}  ·  current' : t.label)),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _termId = v);
+                    _fillFormFromRecord();
+                    _loadEnrollees();
+                  },
+                ),
                 const SizedBox(height: 10),
+                TextField(
+                  key: const ValueKey('enrollees_search'),
+                  controller: _enrolleeSearchController,
+                  onChanged: (_) => setState(() {}),
+                  style: small,
+                  decoration: InputDecoration(
+                    hintText: 'Name or student number...',
+                    hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                    prefixIcon: const Icon(Icons.search, size: 20, color: Color(0xFF64748B)),
+                    isDense: true,
+                    filled: true,
+                    fillColor: const Color(0xFFF8FAFC),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String?>(
+                      key: const ValueKey('enrollees_program'),
+                      initialValue: _filterProgram,
+                      isExpanded: true,
+                      decoration: _filterDecoration('Program'),
+                      style: small,
+                      items: [
+                        const DropdownMenuItem<String?>(value: null, child: Text('All')),
+                        for (final p in programs) DropdownMenuItem<String?>(value: p, child: Text(p)),
+                      ],
+                      onChanged: (v) => setState(() => _filterProgram = v),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<int?>(
+                      key: const ValueKey('enrollees_year'),
+                      initialValue: _filterYear,
+                      isExpanded: true,
+                      decoration: _filterDecoration('Year'),
+                      style: small,
+                      items: [
+                        const DropdownMenuItem<int?>(value: null, child: Text('All')),
+                        for (final y in years) DropdownMenuItem<int?>(value: y, child: Text('Year $y')),
+                      ],
+                      onChanged: (v) => setState(() => _filterYear = v),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('enrollees_type'),
+                      initialValue: _filterType,
+                      isExpanded: true,
+                      decoration: _filterDecoration('Student'),
+                      style: small,
+                      items: const [
+                        DropdownMenuItem(value: 'all', child: Text('All')),
+                        DropdownMenuItem(value: 'new', child: Text('New')),
+                        DropdownMenuItem(value: 'returning', child: Text('Returning')),
+                      ],
+                      onChanged: (v) => setState(() => _filterType = v ?? 'all'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      key: const ValueKey('enrollees_fee'),
+                      initialValue: _filterFee,
+                      isExpanded: true,
+                      decoration: _filterDecoration('Enrollment fee'),
+                      style: small,
+                      items: const [
+                        DropdownMenuItem(value: 'all', child: Text('All')),
+                        DropdownMenuItem(value: 'unpaid', child: Text('Not paid')),
+                        DropdownMenuItem(value: 'paid', child: Text('Paid')),
+                      ],
+                      onChanged: (v) => setState(() => _filterFee = v ?? 'all'),
+                    ),
+                  ),
+                ]),
+                if (_enrolleesError != null) ...[
+                  const SizedBox(height: 8),
+                  Text(_enrolleesError!, style: const TextStyle(fontSize: 12, color: AppColors.error)),
+                ],
+                if (_enrollees != null) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '${visible.length} shown · $unpaid not paid',
+                    key: const ValueKey('enrollees_count'),
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                  ),
+                ],
+                if (waiting > 0) ...[
+                  const SizedBox(height: 8),
+                  // The case that started this list: someone applied, and the office could not
+                  // find them. Say why, and whose step is next.
+                  Text(
+                    waiting == 1
+                        ? '1 more applicant has no student account yet. The Registrar must approve them and link their login before you can record their fee.'
+                        : '$waiting more applicants have no student account yet. The Registrar must approve them and link their logins before you can record their fees.',
+                    key: const ValueKey('enrollees_waiting_for_account'),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SliverToBoxAdapter(child: Divider(height: 1, color: AppColors.border)),
+        ..._enrolleesList(visible),
+      ],
+    );
+  }
+
+  List<Widget> _enrolleesList(List<TermEnrollee> visible) {
+    if (visible.isEmpty) {
+      final none = (_enrollees?.enrollees ?? const []).isEmpty;
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: _emptyState(
+            Icons.how_to_reg_outlined,
+            _loadingEnrollees && _enrollees == null
+                ? 'Loading...'
+                : none
+                    ? 'Nobody with a student account is enrolling for this term yet.'
+                    : 'No enrollees match these filters.',
+          ),
+        ),
+      ];
+    }
+    return [
+      SliverList.separated(
+        itemCount: visible.length,
+        separatorBuilder: (ctx, i) => const Divider(height: 1, color: AppColors.borderSubtle),
+        itemBuilder: (context, i) {
+          final e = visible[i];
+          final selected = _selected?.userId == e.userId;
+          return ListTile(
+            key: ValueKey('enrollee_${e.userId}'),
+            selected: selected,
+            selectedTileColor: AppColors.primaryLight,
+            title: Text(
+              '${e.lastname}, ${e.firstname}',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            subtitle: Text(
+              [
+                [
+                  if (e.studentId != null && e.studentId!.isNotEmpty) e.studentId!,
+                  if (e.programCode != null) e.programCode!,
+                  if (e.yearLevel != null) 'Year ${e.yearLevel}',
+                  e.isReturning ? 'Returning' : 'New',
+                ].join(' · '),
+                e.stageLabel,
+              ].where((l) => l.isNotEmpty).join('\n'),
+              style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+            ),
+            trailing: _feeChip(e.enrollmentFeePaid),
+            onTap: () => _selectEnrollee(e),
+          );
+        },
+      ),
+    ];
+  }
+
+  /// Paid or not, in the same green and amber as the hold card.
+  static Widget _feeChip(bool paid) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: paid ? AppColors.accentGreenLight : AppColors.accentAmberLight,
+          borderRadius: BorderRadius.circular(999),
+        ),
+        child: Text(
+          paid ? 'Paid' : 'Not paid',
+          style: TextStyle(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: paid ? AppColors.accentGreenDark : const Color(0xFFB45309),
+          ),
+        ),
+      );
+
+  /// The whole student body, fifty at a time. Sits inside [_listPanel], which draws the panel.
+  Widget _searchPanel() {
+    return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 TextField(
                   controller: _searchController,
                   onSubmitted: (q) {
@@ -552,7 +911,10 @@ class _AccountingViewState extends State<AccountingView> {
                 if (_results.isNotEmpty) ...[
                   const SizedBox(height: 10),
                   Text(
-                    '${_results.length} found',
+                    // The API returns at most 50. Saying "50 found" made the rest invisible.
+                    _results.length >= 50
+                        ? 'Showing the first 50. Type a name or student number to narrow it.'
+                        : '${_results.length} found',
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 ],
@@ -562,7 +924,6 @@ class _AccountingViewState extends State<AccountingView> {
           const Divider(height: 1, color: AppColors.border),
           Expanded(child: _resultsList()),
         ],
-      ),
     );
   }
 
@@ -769,6 +1130,7 @@ class _AccountingViewState extends State<AccountingView> {
               setState(() => _termId = v);
               // Switching term must show THAT term's record, not the last one typed.
               _fillFormFromRecord();
+              _loadEnrollees();
             },
           ),
           const SizedBox(height: 12),

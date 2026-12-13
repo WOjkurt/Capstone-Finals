@@ -69,6 +69,16 @@ class PaymentRepository {
         .toList();
   }
 
+  /// This term's enrollees and whether their enrollment fee is ticked -- the "New enrollees"
+  /// list. Filtering by program, year and paid/unpaid happens on screen.
+  Future<TermEnrollees> enrollees(String termId) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.get(
+        Uri.parse('$baseUrl/api/payment-status/term/$termId/enrollees'), headers: headers);
+    _throwIfFailed(res, 'Could not load the new enrollees');
+    return TermEnrollees.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
+  }
+
   Future<PaymentStatus> save(
     String userId, {
     required String termId,

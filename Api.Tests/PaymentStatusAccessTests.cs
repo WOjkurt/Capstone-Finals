@@ -127,6 +127,29 @@ public class PaymentStatusAccessTests : IClassFixture<SecurityApiFactory>
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
+    /// <summary>
+    /// The "New enrollees" list is read by the same offices as everything else here, and no one
+    /// else: which new students have not paid the fee is none of a teacher's business either.
+    /// </summary>
+    [Theory]
+    [InlineData(RoleUtils.Accounting, HttpStatusCode.OK)]
+    [InlineData(RoleUtils.Registrar, HttpStatusCode.OK)]
+    [InlineData(RoleUtils.Admin, HttpStatusCode.OK)]
+    [InlineData(RoleUtils.CollegeHead, HttpStatusCode.OK)]
+    [InlineData(RoleUtils.Teacher, HttpStatusCode.Forbidden)]
+    [InlineData(RoleUtils.ProgramHead, HttpStatusCode.Forbidden)]
+    [InlineData(RoleUtils.Student, HttpStatusCode.Forbidden)]
+    public async Task TheEnrolleesList_IsForTheSameOffices(int role, HttpStatusCode expected)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, $"/api/payment-status/term/{_term}/enrollees");
+        request.Headers.Add("X-Test-User", UserFor(role).ToString());
+        request.Headers.Add("X-Test-Role", role.ToString());
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(expected, response.StatusCode);
+    }
+
     [Fact]
     public async Task SignedOut_IsRefused()
     {

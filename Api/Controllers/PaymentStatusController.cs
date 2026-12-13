@@ -53,6 +53,25 @@ public class PaymentStatusController : ControllerBase
     }
 
     /// <summary>
+    /// The students enrolling for one term and whether their enrollment fee is ticked: the
+    /// Accounting Office's "New enrollees" list. Program, year and paid/unpaid are filtered on
+    /// the screen, because one term's enrollees are a few hundred rows at most.
+    /// </summary>
+    [HttpGet("term/{termId:guid}/enrollees")]
+    [RoleAuthorization(RoleUtils.Admin, RoleUtils.Registrar, RoleUtils.CollegeHead, RoleUtils.Accounting)]
+    public async Task<IActionResult> GetEnrollees(Guid termId)
+    {
+        try
+        {
+            return Ok(await _service.GetEnrolleesAsync(termId));
+        }
+        catch (KeyNotFoundException e)
+        {
+            return NotFound(new { message = e.Message });
+        }
+    }
+
+    /// <summary>
     /// Only the Accounting Office records a payment -- not the Registrar, and not an Admin.
     ///
     /// <para>

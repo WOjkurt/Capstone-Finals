@@ -164,3 +164,71 @@ class TermPaymentRow {
             : PaymentStatus.fromJson(json['status'] as Map<String, dynamic>),
       );
 }
+
+/// One student enrolling for a term, on the Accounting Office's "New enrollees" list.
+///
+/// The name comes from the student's account, never from the enrollment form: the form holds
+/// personal details the Accounting role is not given.
+class TermEnrollee {
+  final String applicationId;
+  final String userId;
+  final String firstname;
+  final String lastname;
+  final String? studentId;
+  final int? programId;
+  final String? programCode;
+  final int? yearLevel;
+
+  /// True for an old student enrolling again; false for a first-time enrollee.
+  final bool isReturning;
+
+  /// Where the enrollment stands, in the office's words, e.g. "Waiting for the fee".
+  final String stageLabel;
+  final bool enrollmentFeePaid;
+
+  const TermEnrollee({
+    required this.applicationId,
+    required this.userId,
+    required this.firstname,
+    required this.lastname,
+    this.studentId,
+    this.programId,
+    this.programCode,
+    this.yearLevel,
+    this.isReturning = false,
+    this.stageLabel = '',
+    this.enrollmentFeePaid = false,
+  });
+
+  factory TermEnrollee.fromJson(Map<String, dynamic> j) => TermEnrollee(
+        applicationId: j['applicationID'] as String? ?? '',
+        userId: j['userID'] as String? ?? j['userId'] as String? ?? '',
+        firstname: j['firstname'] as String? ?? '',
+        lastname: j['lastname'] as String? ?? '',
+        studentId: j['studentID'] as String? ?? j['studentId'] as String?,
+        programId: (j['programID'] as num?)?.toInt(),
+        programCode: j['programCode'] as String?,
+        yearLevel: (j['yearLevel'] as num?)?.toInt(),
+        isReturning: j['isReturning'] as bool? ?? false,
+        stageLabel: j['stageLabel'] as String? ?? '',
+        enrollmentFeePaid: j['enrollmentFeePaid'] as bool? ?? false,
+      );
+}
+
+/// The "New enrollees" list for one term.
+class TermEnrollees {
+  final List<TermEnrollee> enrollees;
+
+  /// New applicants with no student account yet. A fee cannot be recorded against them until
+  /// the Registrar approves them and links their login, so they are counted, not listed.
+  final int waitingForAccount;
+
+  const TermEnrollees({this.enrollees = const [], this.waitingForAccount = 0});
+
+  factory TermEnrollees.fromJson(Map<String, dynamic> j) => TermEnrollees(
+        enrollees: ((j['enrollees'] as List?) ?? const [])
+            .map((e) => TermEnrollee.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        waitingForAccount: (j['waitingForAccount'] as num?)?.toInt() ?? 0,
+      );
+}
