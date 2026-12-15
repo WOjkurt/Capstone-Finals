@@ -44,6 +44,7 @@ public class MeControllerTests
 
         Assert.Equal("Rita Reg", Field(result, "fullName"));
         Assert.Equal("Registrar", Field(result, "roleName"));
+        Assert.Equal(RolePermissions.For(RoleUtils.Registrar), Field(result, "permissions"));
     }
 
     [Fact]

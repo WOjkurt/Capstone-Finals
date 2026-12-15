@@ -48,10 +48,10 @@ public static class EnrollmentNotices
 
         var next = string.IsNullOrWhiteSpace(schoolEmail)
             ? "The Registrar's Office will issue your DBTC school email address. Watch this inbox: "
-              + "we will send it to you here, and you will use it to sign in to the Student Portal."
+              + "we will send it to you here, and you will use it to sign in to the DBTC-Cebu portal."
             : "Your DBTC school email address is:\n\n"
               + $"    {schoolEmail.Trim()}\n\n"
-              + "Go to the Student Portal, choose Sign Up, and create your password using that "
+              + "Go to the DBTC-Cebu portal, choose Sign Up, and create your password using that "
               + "address. Your records are waiting under it.";
 
         return ($"Your DBTC-Cebu application has been accepted",
@@ -73,7 +73,7 @@ public static class EnrollmentNotices
             $"{Greeting(firstName)}\n\n"
             + "Your DBTC school email address has been issued:\n\n"
             + $"    {schoolEmail.Trim()}\n\n"
-            + "Go to the Student Portal, choose Sign Up, and create your password using that "
+            + "Go to the DBTC-Cebu portal, choose Sign Up, and create your password using that "
             + "address. Only this address can reach your records, so keep it somewhere safe.\n\n"
             + "If you have trouble signing in, use \"Forgot password?\" on the sign-in page, or "
             + "contact the Registrar's Office."
@@ -102,7 +102,7 @@ public static class EnrollmentNotices
         string subjectBlock;
         if (subjects.Count == 0)
         {
-            subjectBlock = "Your subjects for this term will appear in the Student Portal under My Schedule "
+            subjectBlock = "Your subjects for this term will appear in the DBTC-Cebu portal under My Schedule "
                            + "once your study load is finalized.";
         }
         else
@@ -120,7 +120,7 @@ public static class EnrollmentNotices
             + lines
             + "\n"
             + subjectBlock + "\n\n"
-            + "You can see your schedule and grades in the Student Portal using your DBTC school email. "
+            + "You can see your schedule and grades in the DBTC-Cebu portal using your DBTC school email. "
             + "If anything above is wrong, please see the Registrar's Office."
             + Signature);
     }

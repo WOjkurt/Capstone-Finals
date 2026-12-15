@@ -183,6 +183,7 @@ public class MeController : ControllerBase
             fullName = string.IsNullOrEmpty(fullName) ? null : fullName,
             role = role,
             roleName = RoleUtils.GetRoleName(role),
+            permissions = RolePermissions.For(role),
             firebaseUID = firebaseUid
         });
     }

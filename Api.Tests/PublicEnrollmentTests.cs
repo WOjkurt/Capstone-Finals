@@ -164,7 +164,7 @@ public class PublicEnrollmentTests : IDisposable
         var refused = await Assert.ThrowsAsync<InvalidOperationException>(
             () => _service.SubmitAsync(Application(studentType: studentType), WhileOpen));
 
-        Assert.Contains("Student Portal", refused.Message);
+        Assert.Contains("DBTC-Cebu portal", refused.Message);
         Assert.Empty(_recorded);
     }
 

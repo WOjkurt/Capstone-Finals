@@ -119,7 +119,7 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
         {
             throw new InvalidOperationException(
                 "Choose whether you are enrolling as a new student or transferring from another school. "
-                + "Students already studying at DBTC enrol through the Student Portal instead.");
+                + "Students already studying at DBTC sign in to the DBTC-Cebu portal to enrol instead.");
         }
 
         if (string.IsNullOrWhiteSpace(form.IncomingCourse))
