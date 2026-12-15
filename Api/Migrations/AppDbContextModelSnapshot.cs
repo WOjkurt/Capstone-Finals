@@ -168,6 +168,24 @@ namespace Api.Migrations
                     b.ToTable("AccreditedSchools");
                 });
 
+            modelBuilder.Entity("Api.Domain.Enrollment.ApplicationFee", b =>
+                {
+                    b.Property<Guid>("ApplicationID")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("RecordedByUserID")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ApplicationID");
+
+                    b.HasIndex("RecordedByUserID");
+
+                    b.ToTable("ApplicationFees");
+                });
+
             modelBuilder.Entity("Api.Domain.Enrollment.Class", b =>
                 {
                     b.Property<Guid>("ClassID")
@@ -453,6 +471,14 @@ namespace Api.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<string>("ApplicantFirstname")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("ApplicantLastname")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
                     b.Property<string>("ChangedFields")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");
@@ -501,6 +527,10 @@ namespace Api.Migrations
 
                     b.Property<Guid>("TermID")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("UnpaidFeeReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
 
                     b.Property<DateTime?>("WithdrawnAt")
                         .HasColumnType("timestamp with time zone");
@@ -1364,6 +1394,25 @@ namespace Api.Migrations
                         .HasDatabaseName("UQ_UserDetails_UserID");
 
                     b.ToTable("UserDetails");
+                });
+
+            modelBuilder.Entity("Api.Domain.Enrollment.ApplicationFee", b =>
+                {
+                    b.HasOne("Api.Domain.Enrollment.EnrollmentApplication", "Application")
+                        .WithOne()
+                        .HasForeignKey("Api.Domain.Enrollment.ApplicationFee", "ApplicationID")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Api.Domain.IdentityAccess.User", "RecordedByUser")
+                        .WithMany()
+                        .HasForeignKey("RecordedByUserID")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Application");
+
+                    b.Navigation("RecordedByUser");
                 });
 
             modelBuilder.Entity("Api.Domain.Enrollment.Class", b =>

@@ -3,6 +3,7 @@ using Api.Repositories;
 using Api.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -207,6 +208,96 @@ public class EnrollmentConfirmationTests : IDisposable
         await _context.SaveChangesAsync();
 
         Assert.Equal(EnrollmentApplicationStatus.Confirmed, (await _service.ConfirmEnrollmentAsync(id, _registrar)).Status);
+    }
+
+    [Fact]
+    public async Task WithoutTheFee_AWrittenReasonConfirms_AndTheFeeStillReadsNotPaid()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active, feePaid: false);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ConfirmEnrollmentAsync(id, _registrar, "   "));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ConfirmEnrollmentAsync(id, _registrar, new string('x', 501)));
+        Assert.Equal(EnrollmentApplicationStatus.Active, (await RowAsync(id)).Status);
+
+        var dto = await _service.ConfirmEnrollmentAsync(id, _registrar, "Full scholar");
+        Assert.Equal(EnrollmentApplicationStatus.Confirmed, dto.Status);
+        Assert.False(dto.EnrollmentFeePaid);
+    }
+
+    // ── The same rule at Approve, which is what opens the login (Kurt, 2026-12-15) ──
+
+    [Fact]
+    public async Task ApprovingIsRefused_WithoutTheFeeOrAReason()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ApproveApplicationAsync(id, _registrar));
+        Assert.Contains("enrollment fee", ex.Message);
+        Assert.Equal(EnrollmentApplicationStatus.Pending, (await RowAsync(id)).Status);
+        Assert.Empty(_mailer.Messages);
+    }
+
+    [Fact]
+    public async Task AnApplicantsFee_LetsThemBeApproved_AndFollowsThemToTheirAccount()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+        var clerk = Guid.NewGuid();
+        await new PaymentStatusService(_context).SaveApplicationFeeAsync(id, true, clerk);
+        Assert.True((await _service.GetApplicationsAsync()).Single().EnrollmentFeePaid);
+
+        await _service.ApproveApplicationAsync(id, _registrar);
+        Assert.Null((await RowAsync(id)).UnpaidFeeReason);
+
+        var user = new Api.Domain.IdentityAccess.User
+        {
+            UserID = Guid.NewGuid(), Email = "ana.cruz@dbtc-cebu.edu.ph", FirebaseUID = "fb-ana", Role = 5, IsActive = true
+        };
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        await _service.LinkAccountAsync(id, user.Email, _registrar);
+
+        var status = Assert.Single(_context.PaymentStatuses.AsNoTracking());
+        Assert.Equal((user.UserID, _term, true, clerk),
+            (status.UserID, status.TermID, status.EnrollmentFeePaid, status.RecordedByUserID));
+        Assert.Equal(EnrollmentApplicationStatus.Confirmed, (await _service.ConfirmEnrollmentAsync(id, _registrar)).Status);
+    }
+
+    [Fact]
+    public async Task AReasonGivenAtApproval_IsNotAskedForAgainAtConfirm()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: " Full scholar ");
+
+        var row = await _context.EnrollmentApplications.FirstAsync(a => a.ApplicationID == id);
+        Assert.Equal("Full scholar", row.UnpaidFeeReason);
+        row.Status = EnrollmentApplicationStatus.Active;
+        row.StudentUserID = Guid.NewGuid();
+        await _context.SaveChangesAsync();
+
+        var dto = await _service.ConfirmEnrollmentAsync(id, _registrar);
+        Assert.Equal((EnrollmentApplicationStatus.Confirmed, false, "Full scholar"),
+            (dto.Status, dto.EnrollmentFeePaid, dto.UnpaidFeeReason));
+    }
+
+    [Fact]
+    public async Task TheReasonForEnrollingWithoutTheFee_IsInTheActivityLog()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active, feePaid: false);
+        var http = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            RequestServices = new ServiceCollection().AddSingleton(_log.Service).BuildServiceProvider()
+        };
+        http.Items["user_id"] = _registrar;
+        var controller = new Api.Controllers.EnrollmentApplicationsController(_service)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = http }
+        };
+
+        var result = await controller.ConfirmEnrollment(id,
+            new Api.DTOs.Enrollment.ConfirmEnrollmentDto { UnpaidFeeReason = " Full scholar " });
+
+        Assert.IsType<Microsoft.AspNetCore.Mvc.OkObjectResult>(result);
+        Assert.Contains(_log.Entries, e => e.Summary.Contains("without the enrollment fee: Full scholar"));
     }
 
     [Fact]

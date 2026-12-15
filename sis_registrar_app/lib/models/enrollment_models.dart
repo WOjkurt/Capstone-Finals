@@ -526,6 +526,12 @@ class EnrollmentApplicationModel {
   /// Accounting has ticked "Enrollment fee paid" for this student in this term. Confirm needs it.
   final bool enrollmentFeePaid;
 
+  /// Why the enrollment went ahead without the fee, if it did.
+  final String? unpaidFeeReason;
+
+  /// Approving or confirming needs a reason first: no fee, and none given yet.
+  bool get needsFeeReason => !enrollmentFeePaid && unpaidFeeReason == null;
+
   /// When the Registrar confirmed this term's enrollment. Not the day the form arrived.
   final DateTime? confirmedAt;
 
@@ -553,6 +559,7 @@ class EnrollmentApplicationModel {
     this.changedFields = const [],
     this.hasUnpaidBalance = false,
     this.enrollmentFeePaid = false,
+    this.unpaidFeeReason,
     this.confirmedAt,
     this.withdrawnAt,
     this.withdrawnReason,
@@ -576,6 +583,7 @@ class EnrollmentApplicationModel {
       isReturning: json['isReturning'] as bool? ?? false,
       hasUnpaidBalance: json['hasUnpaidBalance'] as bool? ?? false,
       enrollmentFeePaid: json['enrollmentFeePaid'] as bool? ?? false,
+      unpaidFeeReason: json['unpaidFeeReason'] as String?,
       confirmedAt: DateTime.tryParse(json['confirmedAt'] as String? ?? '')?.toLocal(),
       withdrawnAt: DateTime.tryParse(json['withdrawnAt'] as String? ?? '')?.toLocal(),
       withdrawnReason: json['withdrawnReason'] as String?,

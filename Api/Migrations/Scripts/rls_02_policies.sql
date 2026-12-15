@@ -284,6 +284,40 @@ CREATE POLICY "PaymentStatuses_write" ON "PaymentStatuses" FOR ALL
   USING (app.is_accounting())
   WITH CHECK (app.is_accounting());
 
+-- The enrollment fee of a new applicant with no account yet. See rls_12.
+ALTER TABLE "ApplicationFees" ENABLE ROW LEVEL SECURITY;
+
+-- Read: the same offices that read payment status (1, 2, 6, 7). Not teachers, not students.
+DROP POLICY IF EXISTS "ApplicationFees_read" ON "ApplicationFees";
+CREATE POLICY "ApplicationFees_read" ON "ApplicationFees" FOR SELECT
+  USING (app.is_registrar() OR app.is_accounting() OR app.role() = 6);
+
+-- Write: Accounting alone, as for "PaymentStatuses".
+DROP POLICY IF EXISTS "ApplicationFees_write" ON "ApplicationFees";
+CREATE POLICY "ApplicationFees_write" ON "ApplicationFees" FOR ALL
+  USING (app.is_accounting())
+  WITH CHECK (app.is_accounting());
+
+-- The Registrar creates the login, and that copies the tick to the student. This is the ONLY
+-- payment row a Registrar can write: the fee, ticked, for a student and term whose application
+-- Accounting has already ticked, under the name of whoever in Accounting ticked it, and nothing
+-- else filled in. It cannot be used to mark anybody paid.
+DROP POLICY IF EXISTS "PaymentStatuses_carry_over" ON "PaymentStatuses";
+CREATE POLICY "PaymentStatuses_carry_over" ON "PaymentStatuses" FOR INSERT
+  WITH CHECK (
+    app.is_registrar()
+    AND "EnrollmentFeePaid"
+    AND "PaymentForm" IS NULL AND "Plan" IS NULL AND "Note" IS NULL
+    AND EXISTS (
+      SELECT 1
+      FROM "ApplicationFees" f
+      JOIN "EnrollmentApplications" a ON a."ApplicationID" = f."ApplicationID"
+      WHERE a."StudentUserID" = "PaymentStatuses"."UserID"
+        AND a."TermID" = "PaymentStatuses"."TermID"
+        AND f."RecordedByUserID" = "PaymentStatuses"."RecordedByUserID"
+    )
+  );
+
 -- ── Audit log ─────────────────────────────────────────────────────────────────
 -- Append-only, and the INSERT policy is unconditional on purpose: a sign-in that is being
 -- REFUSED still has to be recorded, and at that moment the session has no user at all.

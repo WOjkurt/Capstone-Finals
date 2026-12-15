@@ -529,6 +529,7 @@ void main() {
       // Create an application where yearLevel is 0 (the exact root cause scenario)
       final appWithZeroYear = EnrollmentApplicationModel(
         applicationId: 'app-zero-year-001',
+        enrollmentFeePaid: true,
         responseId: 'resp-001',
         programId: 1,
         termId: '2026-1S',

@@ -52,15 +52,18 @@ public class EnrollmentApplicationsController : ControllerBase
 
         try
         {
-            await _enrollmentService.ApproveApplicationAsync(id, reviewedByUserId, dto?.YearLevel);
+            await _enrollmentService.ApproveApplicationAsync(id, reviewedByUserId, dto?.YearLevel, dto?.UnpaidFeeReason);
 
             var log = this.ActivityLog();
             if (log != null)
             {
+                var approved = await _enrollmentService.GetApplicationByIdAsync(id);
                 await log.LogAsync(reviewedByUserId, ActivityActions.ApplicationApproved,
-                    dto?.YearLevel == null
+                    (dto?.YearLevel == null
                         ? $"Approved enrollment application {id}"
-                        : $"Approved enrollment application {id}, year level set to {dto.YearLevel}");
+                        : $"Approved enrollment application {id}, year level set to {dto.YearLevel}")
+                    + WithoutFee(approved),
+                    approved?.StudentUserID);
             }
 
             return Ok(new { message = "Application approved successfully." });
@@ -74,6 +77,10 @@ public class EnrollmentApplicationsController : ControllerBase
             return BadRequest(new { message = ex.Message });
         }
     }
+
+    /// <summary>For the activity log: the reason, when an enrollment went ahead without the fee.</summary>
+    private static string WithoutFee(EnrollmentApplicationResponseDto? app) =>
+        app is { EnrollmentFeePaid: false, UnpaidFeeReason: { } reason } ? $" without the enrollment fee: {reason}" : "";
 
     /// <summary>The student's name for the activity log, falling back to the id.</summary>
     private static string NameOf(EnrollmentApplicationResponseDto app, Guid id)
@@ -91,7 +98,7 @@ public class EnrollmentApplicationsController : ControllerBase
     /// Enrollment Sheet. An unpaid balance does not block it -- see ConfirmEnrollmentAsync.
     /// </summary>
     [HttpPatch("{id:guid}/confirm")]
-    public async Task<IActionResult> ConfirmEnrollment(Guid id)
+    public async Task<IActionResult> ConfirmEnrollment(Guid id, [FromBody] ConfirmEnrollmentDto? dto = null)
     {
         if (!HttpContext.Items.TryGetValue("user_id", out var userIdObj) || userIdObj is not Guid confirmedByUserId)
         {
@@ -100,13 +107,13 @@ public class EnrollmentApplicationsController : ControllerBase
 
         try
         {
-            var updated = await _enrollmentService.ConfirmEnrollmentAsync(id, confirmedByUserId);
+            var updated = await _enrollmentService.ConfirmEnrollmentAsync(id, confirmedByUserId, dto?.UnpaidFeeReason);
 
             var log = this.ActivityLog();
             if (log != null)
             {
                 await log.LogAsync(confirmedByUserId, ActivityActions.EnrollmentConfirmed,
-                    $"Confirmed enrollment for {NameOf(updated, id)}", updated.StudentUserID);
+                    $"Confirmed enrollment for {NameOf(updated, id)}{WithoutFee(updated)}", updated.StudentUserID);
             }
 
             return Ok(updated);

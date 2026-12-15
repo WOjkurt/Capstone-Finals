@@ -28,6 +28,7 @@ public class AppDbContext : DbContext
     public DbSet<SchoolSettings> SchoolSettings { get; set; }
     public DbSet<EnrollmentHold> EnrollmentHolds { get; set; }
     public DbSet<PaymentStatus> PaymentStatuses { get; set; }
+    public DbSet<ApplicationFee> ApplicationFees { get; set; }
     public DbSet<DocumentRequest> DocumentRequests { get; set; }
     public DbSet<Api.Domain.Audit.ActivityLog> ActivityLogs { get; set; }
 
@@ -460,6 +461,19 @@ public class AppDbContext : DbContext
             entity.HasOne(h => h.User)
                 .WithMany()
                 .HasForeignKey(h => h.UserID)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ApplicationFee>(entity =>
+        {
+            entity.HasOne(f => f.Application)
+                .WithOne()
+                .HasForeignKey<ApplicationFee>(f => f.ApplicationID)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(f => f.RecordedByUser)
+                .WithMany()
+                .HasForeignKey(f => f.RecordedByUserID)
                 .OnDelete(DeleteBehavior.Restrict);
         });
 

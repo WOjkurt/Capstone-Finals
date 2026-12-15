@@ -83,6 +83,12 @@ class FakePaymentRepository implements PaymentRepository {
     return enrolleesResult;
   }
 
+  final applicationFees = <(String, bool)>[];
+
+  @override
+  Future<void> saveApplicationFee(String applicationId, {required bool paid}) async =>
+      applicationFees.add((applicationId, paid));
+
   @override
   Future<PaymentStatus> save(
     String userId, {
@@ -444,7 +450,7 @@ void main() {
         );
 
     void seed() {
-      payments.enrolleesResult = TermEnrollees(waitingForAccount: 2, enrollees: [
+      payments.enrolleesResult = TermEnrollees(enrollees: [
         enrollee('e1', 'Abella', program: 'BSIT', year: 1),
         enrollee('e2', 'Bautista', program: 'BSME', year: 1, paid: true),
         enrollee('e3', 'Cortes', program: 'BSIT', year: 3, returning: true),
@@ -462,12 +468,36 @@ void main() {
       expect(find.text('3 shown · 2 not paid'), findsOneWidget);
     });
 
-    testWidgets('applicants with no account yet are explained, not silently missing', (tester) async {
-      seed();
+    const newcomer = TermEnrollee(
+        applicationId: 'a-new', firstname: 'Ana', lastname: 'Newcomer', programCode: 'BSIT', stageLabel: 'Waiting for the fee');
+
+    testWidgets('a new applicant with no account can have the enrollment fee ticked, and only that', (tester) async {
+      payments.enrolleesResult = const TermEnrollees(enrollees: [newcomer]);
       await _mount(tester, 7);
 
-      expect(find.byKey(const ValueKey('enrollees_waiting_for_account')), findsOneWidget);
-      expect(find.textContaining('2 more applicants have no student account yet'), findsOneWidget);
+      await tester.tap(find.text('Newcomer, Ana'));
+      await tester.pumpAndSettle();
+      expect(find.text('Ana Newcomer'), findsOneWidget);
+      expect(find.byKey(const ValueKey('payment_form')), findsNothing);
+      expect(find.text('Place unpaid balance hold'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('applicant_fee_paid')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('save_applicant_fee')));
+      await tester.pumpAndSettle();
+
+      expect(payments.applicationFees, [('a-new', true)]);
+      expect(payments.enrolleeTerms.length, 2, reason: 'the list reloads, so the row turns Paid');
+    });
+
+    testWidgets('the Registrar reads an applicant\'s fee and cannot change it', (tester) async {
+      payments.enrolleesResult = const TermEnrollees(enrollees: [newcomer]);
+      await _mount(tester, 2);
+      await tester.tap(find.text('Newcomer, Ana'));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('applicant_fee_paid'))).onChanged, isNull);
+      expect(find.byKey(const ValueKey('save_applicant_fee')), findsNothing);
     });
 
     testWidgets('filtering by fee shows only the ones still to pay', (tester) async {

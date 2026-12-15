@@ -1,4 +1,5 @@
 using Api.Auth;
+using Api.Domain.Audit;
 using Api.DTOs.Payments;
 using Api.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -91,6 +92,36 @@ public class PaymentStatusController : ControllerBase
         try
         {
             return Ok(await _service.SaveAsync(userId, dto, callerId));
+        }
+        catch (KeyNotFoundException e)
+        {
+            return NotFound(new { message = e.Message });
+        }
+        catch (InvalidOperationException e)
+        {
+            return BadRequest(new { message = e.Message });
+        }
+    }
+
+    /// <summary>
+    /// Ticks or unticks the enrollment fee of a new applicant with no account yet. Accounting only,
+    /// like <see cref="Save"/>. Logged, because unticking removes the record of who ticked it.
+    /// </summary>
+    [HttpPut("application/{applicationId:guid}/fee")]
+    [RoleAuthorization(RoleUtils.Accounting)]
+    public async Task<IActionResult> SaveApplicationFee(Guid applicationId, [FromBody] SaveApplicationFeeDto dto)
+    {
+        if (this.CallerId() is not { } callerId) return Unauthorized(new { message = "Authentication required." });
+
+        try
+        {
+            var name = await _service.SaveApplicationFeeAsync(applicationId, dto.EnrollmentFeePaid, callerId);
+            if (this.ActivityLog() is { } log)
+            {
+                await log.LogAsync(callerId, ActivityActions.ApplicationFeeRecorded,
+                    $"Enrollment fee of applicant {name} marked {(dto.EnrollmentFeePaid ? "paid" : "not paid")}");
+            }
+            return Ok(new { enrollmentFeePaid = dto.EnrollmentFeePaid });
         }
         catch (KeyNotFoundException e)
         {

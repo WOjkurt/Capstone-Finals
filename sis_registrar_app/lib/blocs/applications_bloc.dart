@@ -23,7 +23,10 @@ class ClearApplicationDetail extends ApplicationsEvent {}
 class ApproveApplicationEvent extends ApplicationsEvent {
   final String applicationId;
   final int? yearLevel;
-  ApproveApplicationEvent(this.applicationId, {this.yearLevel});
+
+  /// Why they are approved before Accounting recorded the enrollment fee; null when not needed.
+  final String? unpaidFeeReason;
+  ApproveApplicationEvent(this.applicationId, {this.yearLevel, this.unpaidFeeReason});
 }
 
 class RejectApplicationEvent extends ApplicationsEvent {
@@ -35,7 +38,10 @@ class RejectApplicationEvent extends ApplicationsEvent {
 /// Confirm this term's enrollment: the step that produces the Enrollment Sheet.
 class ConfirmEnrollmentEvent extends ApplicationsEvent {
   final String applicationId;
-  ConfirmEnrollmentEvent(this.applicationId);
+
+  /// Why they are enrolled before Accounting recorded the enrollment fee; null when not needed.
+  final String? unpaidFeeReason;
+  ConfirmEnrollmentEvent(this.applicationId, {this.unpaidFeeReason});
 }
 
 /// Withdraw this term's enrollment. The student keeps their account.
@@ -183,7 +189,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
           ConfirmEnrollmentEvent event, Emitter<ApplicationsState> emit) =>
       _runAction(
         emit,
-        () => _enrollmentRepo.confirmEnrollment(event.applicationId),
+        () => _enrollmentRepo.confirmEnrollment(event.applicationId, unpaidFeeReason: event.unpaidFeeReason),
         'Enrollment confirmed. The Enrollment Sheet can be printed now.',
       );
 
@@ -261,7 +267,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
     emit(current.copyWith(isActionInProgress: true));
     try {
       await _enrollmentRepo.approveApplication(event.applicationId,
-          yearLevel: event.yearLevel);
+          yearLevel: event.yearLevel, unpaidFeeReason: event.unpaidFeeReason);
       final updatedList = await _fetch(current.statusFilter, current.filters);
       emit(ApplicationsActionSuccess(
         message: 'Application approved successfully.',

@@ -62,6 +62,21 @@ public class EnrollmentApplication
     [MaxLength(1000)]
     public string? RejectionReason { get; set; }
 
+    /// <summary>
+    /// The applicant's name, copied from the form when it is processed. Accounting records a new
+    /// applicant's enrollment fee before there is an account to read a name from, and the form
+    /// itself stays closed to that office. Null for a returning student, whose account has it.
+    /// </summary>
+    [MaxLength(100)]
+    public string? ApplicantFirstname { get; set; }
+
+    [MaxLength(100)]
+    public string? ApplicantLastname { get; set; }
+
+    /// <summary>Why the enrollment went ahead before Accounting recorded the enrollment fee, if it did.</summary>
+    [MaxLength(500)]
+    public string? UnpaidFeeReason { get; set; }
+
     /// <summary>For a returning student: what they changed since last time, e.g. "Mobile Number, Barangay, Father".</summary>
     [MaxLength(2000)]
     public string? ChangedFields { get; set; }

@@ -15,8 +15,7 @@ namespace Api.Tests;
 /// <para>
 /// Kurt, 13 Dec: he enrolled a new applicant and Accounting could not see them. The office could
 /// only search the whole student body, fifty at a time, and a new applicant has no account to
-/// find until the Registrar links one. This list starts from the term's applications instead, and
-/// counts the applicants who are not yet findable so the office can tell why.
+/// find until the Registrar links one. This list starts from the term's applications instead.
 /// </para>
 /// </summary>
 public class PaymentTermEnrolleesTests : IDisposable
@@ -80,11 +79,15 @@ public class PaymentTermEnrolleesTests : IDisposable
         return id;
     }
 
-    private void SeedApplication(Guid? student, int status, Guid? term = null, int program = 1, bool returning = false)
+    private Guid SeedApplication(Guid? student, int status, Guid? term = null, int program = 1, bool returning = false,
+        string? lastname = null)
     {
+        var id = Guid.NewGuid();
         _context.EnrollmentApplications.Add(new EnrollmentApplication
         {
-            ApplicationID = Guid.NewGuid(),
+            ApplicationID = id,
+            ApplicantFirstname = lastname == null ? null : "Ana",
+            ApplicantLastname = lastname,
             ResponseID = Guid.NewGuid(),
             ProgramID = program,
             TermID = term ?? _termId,
@@ -94,6 +97,7 @@ public class PaymentTermEnrolleesTests : IDisposable
             CreatedAt = DateTime.UtcNow,
         });
         _context.SaveChanges();
+        return id;
     }
 
     private void TickFee(Guid student, Guid? term = null)
@@ -141,17 +145,41 @@ public class PaymentTermEnrolleesTests : IDisposable
         Assert.Equal("Ready for the Registrar to confirm", row.StageLabel);
     }
 
-    /// <summary>The exact case from 13 Dec: applied, no account yet, so it cannot be listed.</summary>
+    /// <summary>
+    /// The exact case from 13 Dec: applied, no account yet. They are listed, because their fee has
+    /// to be recorded before the Registrar approves them and an account exists.
+    /// </summary>
     [Fact]
-    public async Task AnApplicantWithNoAccount_IsCounted_NotListed()
+    public async Task AnApplicantWithNoAccount_IsListed_AndTheirFeeCanBeTickedAndUnticked()
     {
-        SeedApplication(null, EnrollmentApplicationStatus.Pending);
-        SeedApplication(null, EnrollmentApplicationStatus.Approved);
+        var id = SeedApplication(null, EnrollmentApplicationStatus.Pending, lastname: "Newcomer");
 
-        var result = await _service.GetEnrolleesAsync(_termId);
+        var row = Assert.Single((await _service.GetEnrolleesAsync(_termId)).Enrollees);
+        Assert.Null(row.UserID);
+        Assert.Equal(("Ana", "Newcomer", "BSIT"), (row.Firstname, row.Lastname, row.ProgramCode));
+        Assert.Equal((false, "Waiting for the fee"), (row.EnrollmentFeePaid, row.StageLabel));
 
-        Assert.Empty(result.Enrollees);
-        Assert.Equal(2, result.WaitingForAccount);
+        var clerk = Guid.NewGuid();
+        Assert.Equal("Newcomer, Ana", await _service.SaveApplicationFeeAsync(id, true, clerk));
+        await _service.SaveApplicationFeeAsync(id, true, Guid.NewGuid());   // twice changes nothing
+        Assert.Equal(clerk, Assert.Single(_context.ApplicationFees).RecordedByUserID);
+        row = Assert.Single((await _service.GetEnrolleesAsync(_termId)).Enrollees);
+        Assert.Equal((true, "Ready for the Registrar to approve"), (row.EnrollmentFeePaid, row.StageLabel));
+
+        await _service.SaveApplicationFeeAsync(id, false, clerk);
+        Assert.False(Assert.Single((await _service.GetEnrolleesAsync(_termId)).Enrollees).EnrollmentFeePaid);
+    }
+
+    [Fact]
+    public async Task AnApplicationFee_IsRefused_OnceThereIsAnAccount_OrTheApplicationIsClosed()
+    {
+        var linked = SeedApplication(SeedStudent("Linked"), EnrollmentApplicationStatus.Active);
+        var rejected = SeedApplication(null, EnrollmentApplicationStatus.Rejected, lastname: "Rejected");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SaveApplicationFeeAsync(linked, true, Guid.NewGuid()));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SaveApplicationFeeAsync(rejected, true, Guid.NewGuid()));
+        await Assert.ThrowsAsync<KeyNotFoundException>(() => _service.SaveApplicationFeeAsync(Guid.NewGuid(), true, Guid.NewGuid()));
+        Assert.Empty(_context.ApplicationFees);
     }
 
     [Fact]
@@ -164,7 +192,7 @@ public class PaymentTermEnrolleesTests : IDisposable
 
         Assert.True(row.IsReturning);
         Assert.Equal(3, row.YearLevel);
-        Assert.Equal("With the Registrar", row.StageLabel);
+        Assert.Equal("Waiting for the fee", row.StageLabel);
     }
 
     [Fact]
@@ -177,7 +205,6 @@ public class PaymentTermEnrolleesTests : IDisposable
         var result = await _service.GetEnrolleesAsync(_termId);
 
         Assert.Empty(result.Enrollees);
-        Assert.Equal(0, result.WaitingForAccount);
     }
 
     [Fact]

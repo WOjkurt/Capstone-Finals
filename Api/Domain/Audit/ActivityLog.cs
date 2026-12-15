@@ -125,6 +125,9 @@ public static class ActivityActions
     /// school, which is <see cref="StudentLeft"/>.</summary>
     public const string EnrollmentWithdrawn = "ENROLLMENT_WITHDRAWN";
 
+    /// <summary>Accounting ticked, or unticked, the enrollment fee of an applicant with no account yet.</summary>
+    public const string ApplicationFeeRecorded = "APPLICATION_FEE_RECORDED";
+
     /// <summary>The College Head advised that an enrolled subject be dropped or withdrawn, or the advice was dismissed.</summary>
     public const string LoadAdvice = "LOAD_ADVICE";
 
@@ -135,6 +138,6 @@ public static class ActivityActions
         PersonalDetailsUpdated, StandingChanged, ProgramShifted, SettingsChanged, HoldAdded, HoldRemoved, ReenrollmentSubmitted, CurriculumChanged, StudentIdChanged, RecordsImported, SchoolEmailSet,
         DocumentRequested, DocumentReleased, StudentGraduated, GraduationUndone, StudentLeft, DepartureUndone, GradeSubmitted, StaffCreated, RoleChanged, AccountDisabled, AccountReactivated, ApplicationApproved, ApplicationRejected, AccountLinked,
         SignInBlocked, AccessDenied, ApplicantNotified, GradeModified, GradeSheetVerified, GradesReleased,
-        EnrollmentConfirmed, EnrollmentWithdrawn
+        EnrollmentConfirmed, EnrollmentWithdrawn, ApplicationFeeRecorded
     };
 }

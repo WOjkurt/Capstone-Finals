@@ -124,9 +124,10 @@ class EnrollmentRepository {
     if (res.statusCode != 201) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
   }
 
-  Future<void> approveApplication(String id, {int? yearLevel}) async {
+  /// [unpaidFeeReason] is needed when Accounting has not recorded the enrollment fee.
+  Future<void> approveApplication(String id, {int? yearLevel, String? unpaidFeeReason}) async {
     final headers = await _auth.getAuthHeaders();
-    final body = yearLevel != null ? jsonEncode({'yearLevel': yearLevel}) : '{}';
+    final body = jsonEncode({'yearLevel': ?yearLevel, 'unpaidFeeReason': ?unpaidFeeReason});
     final res = await http.patch(
         Uri.parse('$baseUrl/api/EnrollmentApplications/$id/approve'),
         headers: headers,
@@ -145,11 +146,13 @@ class EnrollmentRepository {
   }
 
   /// Confirms this term's enrollment: the step that produces the Enrollment Sheet.
-  Future<EnrollmentApplicationModel> confirmEnrollment(String id) async {
+  /// [unpaidFeeReason] is needed when Accounting has not recorded the enrollment fee.
+  Future<EnrollmentApplicationModel> confirmEnrollment(String id, {String? unpaidFeeReason}) async {
     final headers = await _auth.getAuthHeaders();
     final res = await http.patch(
         Uri.parse('$baseUrl/api/EnrollmentApplications/$id/confirm'),
-        headers: headers);
+        headers: headers,
+        body: unpaidFeeReason != null ? jsonEncode({'unpaidFeeReason': unpaidFeeReason}) : '{}');
     if (res.statusCode != 200) throw ApiException(statusCode: res.statusCode, message: _extractMessage(res.body));
     return EnrollmentApplicationModel.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }

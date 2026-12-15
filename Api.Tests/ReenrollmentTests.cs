@@ -337,7 +337,7 @@ public class ReenrollmentTests : IDisposable
             new EnrollmentApplicationRepository(_context), new EnrollmentFormRepository(_context),
             new ContactRepository(_context), new UserDetailsRepository(_context), new UserRepository(_context),
             NullLogger<EnrollmentService>.Instance);
-        await enrollment.ApproveApplicationAsync(id, _registrar);
+        await enrollment.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var app = await _context.EnrollmentApplications.AsNoTracking().SingleAsync(a => a.ApplicationID == id);
         Assert.Equal(EnrollmentApplicationStatus.Active, app.Status);

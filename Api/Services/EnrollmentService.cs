@@ -373,7 +373,9 @@ public class EnrollmentService : IEnrollmentService
                 TermID = dto.TermID,
                 Status = EnrollmentApplicationStatus.Pending, // 1 = Pending
                 CreatedByUserID = createdByUserId,
-                CreatedAt = DateTime.UtcNow
+                CreatedAt = DateTime.UtcNow,
+                ApplicantFirstname = dto.Form.FirstName,
+                ApplicantLastname = dto.Form.LastName
             };
             await _applicationRepository.AddAsync(application);
 
@@ -402,7 +404,12 @@ public class EnrollmentService : IEnrollmentService
         }
     }
 
-    public async Task ApproveApplicationAsync(Guid applicationId, Guid reviewedByUserId, int? yearLevelOverride = null)
+    /// <summary>
+    /// Approves the enrollment. This is what opens the login for a new applicant, so it needs the
+    /// enrollment fee, or a written reason, first (Kurt, 2026-12-15).
+    /// </summary>
+    public async Task ApproveApplicationAsync(
+        Guid applicationId, Guid reviewedByUserId, int? yearLevelOverride = null, string? unpaidFeeReason = null)
     {
         var application = await _applicationRepository.GetByIdAsync(applicationId);
         if (application == null)
@@ -414,6 +421,8 @@ public class EnrollmentService : IEnrollmentService
         {
             throw new InvalidOperationException($"Application cannot be approved because its current status is not Pending (Status: {application.Status}).");
         }
+
+        await RequireFeeOrReasonAsync(application, unpaidFeeReason);
 
         // If the registrar provides a YearLevel override, write it directly onto the form
         // so LinkAccountAsync always has a single source of truth: the form.
@@ -563,6 +572,26 @@ public class EnrollmentService : IEnrollmentService
             application.ReviewedByUserID = reviewedByUserId;
             await _applicationRepository.UpdateAsync(application);
 
+            // The fee Accounting ticked while there was no account now belongs to the student, still
+            // under the name of whoever recorded it. After the update above on purpose: the security
+            // policy allows this row only once the application names this student (rls_12).
+            var fee = await _context.ApplicationFees.AsNoTracking()
+                .FirstOrDefaultAsync(f => f.ApplicationID == applicationId);
+            if (fee != null && !await _context.PaymentStatuses
+                    .AnyAsync(p => p.UserID == user.UserID && p.TermID == application.TermID))
+            {
+                _context.PaymentStatuses.Add(new PaymentStatus
+                {
+                    PaymentStatusID = Guid.NewGuid(),
+                    UserID = user.UserID,
+                    TermID = application.TermID,
+                    EnrollmentFeePaid = true,
+                    RecordedByUserID = fee.RecordedByUserID,
+                    RecordedAt = fee.RecordedAt
+                });
+                await _context.SaveChangesAsync();
+            }
+
             await transaction.CommitAsync();
         }
         catch
@@ -584,7 +613,7 @@ public class EnrollmentService : IEnrollmentService
         }
 
         var dto = await MapToDtoAsync(application);
-        dto.EnrollmentFeePaid = await EnrollmentFeePaidAsync(application.StudentUserID, application.TermID);
+        dto.EnrollmentFeePaid = await EnrollmentFeePaidAsync(application);
         return dto;
     }
 
@@ -656,15 +685,57 @@ public class EnrollmentService : IEnrollmentService
             }
         }
 
+        var applicantIds = result.Where(r => !r.StudentUserID.HasValue).Select(r => r.ApplicationID).ToList();
+        if (applicantIds.Count > 0)
+        {
+            var applicantsPaid = (await _context.ApplicationFees.AsNoTracking()
+                    .Where(f => applicantIds.Contains(f.ApplicationID))
+                    .Select(f => f.ApplicationID)
+                    .ToListAsync())
+                .ToHashSet();
+            foreach (var row in result.Where(r => !r.StudentUserID.HasValue))
+            {
+                row.EnrollmentFeePaid = applicantsPaid.Contains(row.ApplicationID);
+            }
+        }
+
         return result;
     }
 
-    /// <summary>Whether Accounting has ticked the enrollment fee for this student in this term.</summary>
-    private Task<bool> EnrollmentFeePaidAsync(Guid? studentId, Guid termId) =>
-        studentId is not { } id
-            ? Task.FromResult(false)
-            : _context.PaymentStatuses.AsNoTracking()
-                .AnyAsync(p => p.UserID == id && p.TermID == termId && p.EnrollmentFeePaid);
+    /// <summary>
+    /// Whether Accounting has ticked the enrollment fee: on the student's record for the term, or
+    /// on the application itself while there is no account. Never both -- once there is an account,
+    /// Accounting unticking it there has to count.
+    /// </summary>
+    private Task<bool> EnrollmentFeePaidAsync(EnrollmentApplication application) =>
+        application.StudentUserID is { } id
+            ? _context.PaymentStatuses.AsNoTracking()
+                .AnyAsync(p => p.UserID == id && p.TermID == application.TermID && p.EnrollmentFeePaid)
+            : _context.ApplicationFees.AsNoTracking()
+                .AnyAsync(f => f.ApplicationID == application.ApplicationID);
+
+    /// <summary>
+    /// Refuses to go on without the enrollment fee, unless there is a written reason (a scholar,
+    /// say). The reason is kept on the application, so one given at approval is not asked for again
+    /// at Confirm. The caller saves the application.
+    /// </summary>
+    private async Task RequireFeeOrReasonAsync(EnrollmentApplication application, string? unpaidFeeReason)
+    {
+        if (application.UnpaidFeeReason != null || await EnrollmentFeePaidAsync(application)) return;
+
+        var reason = unpaidFeeReason?.Trim();
+        if (string.IsNullOrEmpty(reason))
+        {
+            throw new InvalidOperationException(
+                "Accounting has not recorded this student's enrollment fee for this term yet. "
+                + "Wait until the Accounting Office marks it paid, or give a reason for enrolling them without it.");
+        }
+        if (reason.Length > 500)
+        {
+            throw new InvalidOperationException("The reason is too long. Keep it under 500 characters.");
+        }
+        application.UnpaidFeeReason = reason;
+    }
 
     /// <summary>
     /// Confirms this term's enrollment -- the Registrar's last step, and the one that produces
@@ -678,12 +749,17 @@ public class EnrollmentService : IEnrollmentService
     /// the counter a minute ago needs Accounting's tick before Confirm works.
     /// </para>
     /// <para>
+    /// The exception is a written reason, given here or at approval. The fee still reads Not paid
+    /// afterwards. See <see cref="RequireFeeOrReasonAsync"/>.
+    /// </para>
+    /// <para>
     /// An unpaid-balance hold still does NOT block it on its own. Holds inform rather than block
     /// (the same choice as re-enrollment and Honorable Dismissal); the list shows them so the
     /// Registrar can see both.
     /// </para>
     /// </summary>
-    public async Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(Guid applicationId, Guid confirmedByUserId)
+    public async Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(
+        Guid applicationId, Guid confirmedByUserId, string? unpaidFeeReason = null)
     {
         var application = await _applicationRepository.GetByIdAsync(applicationId);
         if (application == null)
@@ -706,12 +782,7 @@ public class EnrollmentService : IEnrollmentService
                     : "Only an active student's enrollment can be confirmed. Approve the application and create the login first.");
         }
 
-        if (!await EnrollmentFeePaidAsync(application.StudentUserID, application.TermID))
-        {
-            throw new InvalidOperationException(
-                "Accounting has not recorded this student's enrollment fee for this term yet. "
-                + "Confirm once the Accounting Office marks it paid.");
-        }
+        await RequireFeeOrReasonAsync(application, unpaidFeeReason);
 
         application.Status = EnrollmentApplicationStatus.Confirmed;
         application.ConfirmedAt = DateTime.UtcNow;
@@ -1032,6 +1103,7 @@ public class EnrollmentService : IEnrollmentService
             CreatedAt = application.CreatedAt,
             CreatedByUserID = application.CreatedByUserID,
             SchoolEmail = application.SchoolEmail,
+            UnpaidFeeReason = application.UnpaidFeeReason,
             IsReturning = application.IsReturning,
             ConfirmedAt = application.ConfirmedAt,
             ConfirmedByUserID = application.ConfirmedByUserID,

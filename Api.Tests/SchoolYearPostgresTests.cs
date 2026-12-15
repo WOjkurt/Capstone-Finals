@@ -76,6 +76,7 @@ public class SchoolYearPostgresTests
         s.AddScoped<IGradeClearanceRepository, GradeClearanceRepository>();
         s.AddScoped<IAcademicTermRepository, AcademicTermRepository>();
         s.AddScoped<IEnrollmentService, EnrollmentService>();
+        s.AddScoped<IPaymentStatusService, PaymentStatusService>();
         s.AddScoped<ICreditedSubjectService, CreditedSubjectService>();
         s.AddScoped<IReportService, ReportService>();
         s.AddScoped<IStudentRecordService, StudentRecordService>();
@@ -482,8 +483,13 @@ public class SchoolYearPostgresTests
             },
             Contacts = new List<ContactDto> { new() { FirstName = "Mama", LastName = "Student", RelationType = 1, ContactNo = "09123456780" } }
         }, _registrar));
+        // Accounting ticks the enrollment fee while there is no account; the login carries it over.
+        await Step(sp => Svc<IPaymentStatusService>(sp).SaveApplicationFeeAsync(appId, true, _collegeHead));
+        Assert.Contains((await Step(sp => Svc<IPaymentStatusService>(sp).GetEnrolleesAsync(_term1))).Enrollees,
+            e => e.ApplicationID == appId && e.UserID == null && e.EnrollmentFeePaid && e.Lastname == "Student" + _tag);
         await Step(sp => Svc<IEnrollmentService>(sp).ApproveApplicationAsync(appId, _registrar));
         await Step(sp => Svc<IEnrollmentService>(sp).LinkAccountAsync(appId, _student + "@student.dbtc", _registrar));
+        Assert.True((await Step(sp => Svc<IPaymentStatusService>(sp).GetByStudentAsync(_student))).Single().EnrollmentFeePaid);
 
         var details = await Step(sp => Svc<IStudentRecordService>(sp).GetPersonalDetailsAsync(_student));
         Assert.Equal(("Reyes", "Female", "12 Rizal St, Punta Princesa, Cebu City, Cebu", true), (details.MiddleName, details.Sex, details.Address, details.HasEnrollmentForm));

@@ -170,7 +170,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var sent = Assert.Single(_mailer.Messages);
         Assert.Equal(Personal, sent.To);
@@ -186,7 +186,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication(schoolEmail: School);
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var sent = Assert.Single(_mailer.Messages);
         Assert.Contains(School, sent.Body);
@@ -198,7 +198,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         // Approving an application is not enrollment, and the message must not imply it is.
         Assert.Contains("not the same as being enrolled", Assert.Single(_mailer.Messages).Body);
@@ -213,7 +213,7 @@ public class EnrollmentNoticeTests : IDisposable
         application.StudentUserID = Guid.NewGuid();
         await _context.SaveChangesAsync();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         Assert.Empty(_mailer.Messages);
     }
@@ -226,7 +226,7 @@ public class EnrollmentNoticeTests : IDisposable
         _mailer.Fails = true;
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var application = await _context.EnrollmentApplications.FirstAsync(a => a.ApplicationID == id);
         Assert.Equal(EnrollmentApplicationStatus.Approved, application.Status);
@@ -238,7 +238,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication(personal: null);
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var application = await _context.EnrollmentApplications.FirstAsync(a => a.ApplicationID == id);
         Assert.Equal(EnrollmentApplicationStatus.Approved, application.Status);
@@ -316,7 +316,7 @@ public class EnrollmentNoticeTests : IDisposable
         // The order the Registrar usually works in: accept now, issue the address later.
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
         await _service.UpdateSchoolEmailAsync(id, School, _registrar);
 
         Assert.Equal(2, _mailer.Messages.Count);
@@ -368,7 +368,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var entry = Assert.Single(_log.Of(ActivityActions.ApplicantNotified));
         Assert.Equal(_registrar, entry.Actor);
@@ -383,7 +383,7 @@ public class EnrollmentNoticeTests : IDisposable
         _mailer.Fails = true;
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var entry = Assert.Single(_log.Of(ActivityActions.ApplicantNotified));
         Assert.Contains("Could not email", entry.Summary);
@@ -395,7 +395,7 @@ public class EnrollmentNoticeTests : IDisposable
     {
         var id = await PendingApplication(personal: null);
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var entry = Assert.Single(_log.Of(ActivityActions.ApplicantNotified));
         Assert.Contains("no personal email", entry.Summary);
@@ -447,7 +447,7 @@ public class EnrollmentNoticeTests : IDisposable
         _log.Fails = true;
         var id = await PendingApplication();
 
-        await _service.ApproveApplicationAsync(id, _registrar);
+        await _service.ApproveApplicationAsync(id, _registrar, unpaidFeeReason: "Test");
 
         var application = await _context.EnrollmentApplications.FirstAsync(a => a.ApplicationID == id);
         Assert.Equal(EnrollmentApplicationStatus.Approved, application.Status);

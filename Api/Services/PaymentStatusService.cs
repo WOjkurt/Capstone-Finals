@@ -30,6 +30,12 @@ public interface IPaymentStatusService
     /// Accounting Office's "New enrollees" list.
     /// </summary>
     Task<TermEnrolleesDto> GetEnrolleesAsync(Guid termId);
+
+    /// <summary>
+    /// Ticks or unticks the enrollment fee of a new applicant who has no account yet. Returns the
+    /// applicant's name, for the activity log.
+    /// </summary>
+    Task<string> SaveApplicationFeeAsync(Guid applicationId, bool paid, Guid actorId);
 }
 
 /// <summary>
@@ -130,10 +136,9 @@ public class PaymentStatusService : IPaymentStatusService
     /// whole student body buries the twenty who just applied under the eight hundred who did not.
     ///
     /// <para>
-    /// Only applications with a student account are listed, because a fee can only be recorded
-    /// against an account. A new applicant has none until the Registrar approves them and links
-    /// their login, so those are counted instead -- otherwise the office looks for somebody who
-    /// has just applied, cannot find them, and has no way to tell why.
+    /// A new applicant has no account until the Registrar approves the enrollment, and that waits
+    /// for the fee, so they are listed by the name on their application and their fee is recorded
+    /// there (<see cref="SaveApplicationFeeAsync"/>).
     /// </para>
     ///
     /// <para>
@@ -172,6 +177,14 @@ public class PaymentStatusService : IPaymentStatusService
                 .ToListAsync())
             .ToHashSet();
 
+        var applicants = applications.Where(a => !a.StudentUserID.HasValue).ToList();
+        var applicantIds = applicants.Select(a => a.ApplicationID).ToList();
+        var applicantsPaid = (await _context.ApplicationFees.AsNoTracking()
+                .Where(f => applicantIds.Contains(f.ApplicationID))
+                .Select(f => f.ApplicationID)
+                .ToListAsync())
+            .ToHashSet();
+
         var enrollees = linked
             // A student with two open applications for one term would be listed twice; the
             // newest is the one the Registrar is working on.
@@ -199,6 +212,23 @@ public class PaymentStatusService : IPaymentStatusService
                     AppliedAt = a.CreatedAt,
                 };
             })
+            .Concat(applicants.Select(a =>
+            {
+                bool paid = applicantsPaid.Contains(a.ApplicationID);
+                return new TermEnrolleeDto
+                {
+                    ApplicationID = a.ApplicationID,
+                    Firstname = a.ApplicantFirstname ?? string.Empty,
+                    Lastname = a.ApplicantLastname ?? string.Empty,
+                    ProgramID = a.ProgramID,
+                    ProgramCode = a.Program?.ProgramCode,
+                    IsReturning = a.IsReturning,
+                    ApplicationStatus = a.Status,
+                    StageLabel = StageLabel(a.Status, paid),
+                    EnrollmentFeePaid = paid,
+                    AppliedAt = a.CreatedAt,
+                };
+            }))
             .OrderBy(e => e.Lastname)
             .ThenBy(e => e.Firstname)
             .ToList();
@@ -206,8 +236,42 @@ public class PaymentStatusService : IPaymentStatusService
         return new TermEnrolleesDto
         {
             Enrollees = enrollees,
-            WaitingForAccount = applications.Count(a => !a.StudentUserID.HasValue),
         };
+    }
+
+    public async Task<string> SaveApplicationFeeAsync(Guid applicationId, bool paid, Guid actorId)
+    {
+        var application = await _context.EnrollmentApplications.AsNoTracking()
+            .FirstOrDefaultAsync(a => a.ApplicationID == applicationId)
+            ?? throw new KeyNotFoundException("Application not found.");
+
+        if (application.StudentUserID.HasValue)
+        {
+            throw new InvalidOperationException(
+                "This applicant has a student account now. Refresh the list, then record the fee on their account.");
+        }
+        if (application.Status is not (EnrollmentApplicationStatus.Pending or EnrollmentApplicationStatus.Approved))
+        {
+            throw new InvalidOperationException("This application is closed, so there is no fee to record.");
+        }
+
+        var row = await _context.ApplicationFees.FirstOrDefaultAsync(f => f.ApplicationID == applicationId);
+        if (paid && row == null)
+        {
+            _context.ApplicationFees.Add(new ApplicationFee
+            {
+                ApplicationID = applicationId,
+                RecordedByUserID = actorId,
+                RecordedAt = DateTime.UtcNow,
+            });
+        }
+        else if (!paid && row != null)
+        {
+            _context.ApplicationFees.Remove(row);
+        }
+        await _context.SaveChangesAsync();
+
+        return $"{application.ApplicantLastname}, {application.ApplicantFirstname}";
     }
 
     /// <summary>Where the enrollment stands, in the words the office uses at the counter.</summary>
@@ -215,6 +279,7 @@ public class PaymentStatusService : IPaymentStatusService
     {
         EnrollmentApplicationStatus.Confirmed => "Enrolled",
         EnrollmentApplicationStatus.Active => feePaid ? "Ready for the Registrar to confirm" : "Waiting for the fee",
+        EnrollmentApplicationStatus.Pending => feePaid ? "Ready for the Registrar to approve" : "Waiting for the fee",
         _ => "With the Registrar",
     };
 

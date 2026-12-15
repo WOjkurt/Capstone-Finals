@@ -691,10 +691,14 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     if (app.status == 1) {
       return RowActions(
         moreKey: moreKey,
-        primary: ElevatedButton(
-          key: ValueKey('approve_${app.applicationId}'),
-          onPressed: () => _openApproveDialog(context, app),
-          child: const Text('Approve'),
+        // Approving opens the login, so without the enrollment fee the dialog asks for a reason.
+        primary: Tooltip(
+          message: app.needsFeeReason ? _feeNotRecorded : '',
+          child: ElevatedButton(
+            key: ValueKey('approve_${app.applicationId}'),
+            onPressed: () => _openApproveDialog(context, app),
+            child: const Text('Approve'),
+          ),
         ),
         more: [
           review,
@@ -725,12 +729,12 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     if (app.canConfirm) {
       return RowActions(
         moreKey: moreKey,
-        // Confirming needs Accounting's tick on the enrollment fee; the server refuses without it.
+        // As for Approve: no fee and no reason yet means the dialog asks for one.
         primary: Tooltip(
-          message: app.enrollmentFeePaid ? '' : 'Waiting for Accounting to record the enrollment fee',
+          message: app.needsFeeReason ? _feeNotRecorded : '',
           child: ElevatedButton(
             key: ValueKey('confirm_${app.applicationId}'),
-            onPressed: app.enrollmentFeePaid ? () => _openConfirmDialog(context, app) : null,
+            onPressed: () => _openConfirmDialog(context, app),
             child: const Text('Confirm'),
           ),
         ),
@@ -881,10 +885,6 @@ class _ApplicationsViewState extends State<ApplicationsView> {
   /// absence of a hold, so nobody shows as paid just because nothing was recorded against them.
   /// No amounts are stored in this system.
   Widget _buildPaidCell(EnrollmentApplicationModel app) {
-    if (app.studentUserId == null) {
-      // No account yet means nothing Accounting can record against, which is not the same as paid.
-      return const Text('—', style: TextStyle(fontSize: 13, color: AppColors.textMuted));
-    }
     return app.enrollmentFeePaid
         ? StatusBadge.tag(label: 'Paid', icon: Icons.check_circle_outline_rounded)
         : StatusBadge.tag(label: 'Not paid', icon: Icons.cancel_outlined);
@@ -994,7 +994,30 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     });
   }
 
+  static const _feeNotRecorded = 'Accounting has not recorded the enrollment fee';
+
+  /// Asked by Approve and by Confirm when there is no enrollment fee; the server refuses without it.
+  List<Widget> _unpaidFeeReasonField(TextEditingController controller) => [
+        const SizedBox(height: 16),
+        const Text(
+          '$_feeNotRecorded.',
+          style: TextStyle(fontWeight: FontWeight.w600, color: Color(0xFF991B1B)),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          key: const ValueKey('unpaid_fee_reason_field'),
+          controller: controller,
+          maxLines: 2,
+          maxLength: 500,
+          decoration: const InputDecoration(
+            labelText: 'Reason for enrolling without it (required)',
+            border: OutlineInputBorder(),
+          ),
+        ),
+      ];
+
   void _openApproveDialog(BuildContext context, EnrollmentApplicationModel app) {
+    final reasonCtrl = TextEditingController();
     const validYearLevels = [1, 2, 3, 4, 5];
     final currentYear = app.form?.yearLevel;
     int selectedYearLevel = (currentYear != null && validYearLevels.contains(currentYear))
@@ -1047,22 +1070,34 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                       }
                     },
                   ),
+                  if (app.needsFeeReason) ..._unpaidFeeReasonField(reasonCtrl),
                 ],
               ),
               actions: [
                 TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
-                ElevatedButton(
-                  onPressed: () {
-                    context.read<ApplicationsBloc>().add(
-                      ApproveApplicationEvent(app.applicationId, yearLevel: selectedYearLevel),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: reasonCtrl,
+                  builder: (_, value, _) {
+                    final reason = value.text.trim();
+                    return ElevatedButton(
+                      key: const ValueKey('approve_submit'),
+                      onPressed: app.needsFeeReason && reason.isEmpty
+                          ? null
+                          : () {
+                              context.read<ApplicationsBloc>().add(ApproveApplicationEvent(
+                                    app.applicationId,
+                                    yearLevel: selectedYearLevel,
+                                    unpaidFeeReason: app.needsFeeReason ? reason : null,
+                                  ));
+                              Navigator.of(dialogCtx).pop();
+                            },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF10B981),
+                        foregroundColor: Colors.white,
+                      ),
+                      child: const Text('Confirm Approval'),
                     );
-                    Navigator.of(dialogCtx).pop();
                   },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF10B981),
-                    foregroundColor: Colors.white,
-                  ),
-                  child: const Text('Confirm Approval'),
                 ),
               ],
             );
@@ -1075,8 +1110,11 @@ class _ApplicationsViewState extends State<ApplicationsView> {
   /// Confirming this term's enrollment. An unpaid balance is said out loud here rather than
   /// blocking the button: Accounting's record can lag a payment made at the counter minutes ago,
   /// and the Registrar is the one who can see both. She decides; the system records it.
+  ///
+  /// An enrollment fee Accounting has not recorded needs a written reason before it can go ahead.
   void _openConfirmDialog(BuildContext context, EnrollmentApplicationModel app) {
     final name = app.form?.fullName ?? 'this student';
+    final reasonCtrl = TextEditingController();
     showDialog(
       context: context,
       builder: (dialogCtx) => BlocProvider.value(
@@ -1119,17 +1157,29 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                   ),
                 ),
               ],
+              if (app.needsFeeReason) ..._unpaidFeeReasonField(reasonCtrl),
             ],
           ),
           actions: [
             TextButton(onPressed: () => Navigator.of(dialogCtx).pop(), child: const Text('Cancel')),
-            ElevatedButton(
-              key: const ValueKey('confirm_enrollment_submit'),
-              onPressed: () {
-                context.read<ApplicationsBloc>().add(ConfirmEnrollmentEvent(app.applicationId));
-                Navigator.of(dialogCtx).pop();
+            ValueListenableBuilder<TextEditingValue>(
+              valueListenable: reasonCtrl,
+              builder: (_, value, _) {
+                final reason = value.text.trim();
+                return ElevatedButton(
+                  key: const ValueKey('confirm_enrollment_submit'),
+                  onPressed: app.needsFeeReason && reason.isEmpty
+                      ? null
+                      : () {
+                          context.read<ApplicationsBloc>().add(ConfirmEnrollmentEvent(
+                                app.applicationId,
+                                unpaidFeeReason: app.needsFeeReason ? reason : null,
+                              ));
+                          Navigator.of(dialogCtx).pop();
+                        },
+                  child: const Text('Confirm enrollment'),
+                );
               },
-              child: const Text('Confirm enrollment'),
             ),
           ],
         ),
@@ -1463,6 +1513,15 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                 fontWeight: FontWeight.w600,
                               ),
                             ),
+                          ),
+                        ],
+                        if (!detail.enrollmentFeePaid && detail.unpaidFeeReason != null) ...[
+                          const SizedBox(height: 12),
+                          Text(
+                            'Approved without the enrollment fee. Reason: ${detail.unpaidFeeReason}',
+                            key: const ValueKey('unpaid_fee_reason'),
+                            style: const TextStyle(
+                                fontSize: 13, color: Color(0xFF991B1B), fontWeight: FontWeight.w600),
                           ),
                         ],
                         if (detail.isReturning) ...[

@@ -29,10 +29,13 @@ public class EnrollmentApplicationResponseDto
 
     /// <summary>
     /// True when Accounting has ticked "Enrollment fee paid" for this student in this
-    /// application's term. Confirming the enrollment needs it. False for an applicant with no
-    /// account, whom Accounting cannot record anything against yet.
+    /// application's term, or for this application when there is no account yet. Approving and
+    /// confirming need it, or a written reason.
     /// </summary>
     public bool EnrollmentFeePaid { get; set; }
+
+    /// <summary>Why the enrollment went ahead without the fee, if it did.</summary>
+    public string? UnpaidFeeReason { get; set; }
 
     /// <summary>The office's "Date Confirmed": when the Registrar confirmed this term's
     /// enrollment, which is a different day from <see cref="CreatedAt"/>.</summary>

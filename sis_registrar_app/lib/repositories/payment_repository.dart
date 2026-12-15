@@ -79,6 +79,17 @@ class PaymentRepository {
     return TermEnrollees.fromJson(jsonDecode(res.body) as Map<String, dynamic>);
   }
 
+  /// Ticks or unticks the enrollment fee of a new applicant who has no account yet.
+  Future<void> saveApplicationFee(String applicationId, {required bool paid}) async {
+    final headers = await _auth.getAuthHeaders();
+    final res = await _client.put(
+      Uri.parse('$baseUrl/api/payment-status/application/$applicationId/fee'),
+      headers: {...headers, 'Content-Type': 'application/json'},
+      body: jsonEncode({'enrollmentFeePaid': paid}),
+    );
+    _throwIfFailed(res, 'Could not save');
+  }
+
   Future<PaymentStatus> save(
     String userId, {
     required String termId,

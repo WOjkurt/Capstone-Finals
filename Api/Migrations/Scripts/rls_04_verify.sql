@@ -49,6 +49,19 @@ INSERT INTO "Grades" ("GradeID","StudyLoadID","MidtermGrade","FinalGrade","Submi
 INSERT INTO "EnrollmentHolds" ("HoldID","UserID","Reason","Note","AddedByUserID","AddedAt")
 VALUES ('5a1f0000-0000-4000-8000-0000000000a1',:'s1',1,'rls test hold',:'reg',now());
 
+-- Two applications for rls_12: a new applicant with no account, and one whose login was just
+-- created after Accounting ticked their enrollment fee.
+INSERT INTO "EnrollmentResponses" ("ResponseID","Timestamp","EmailAddress","IsProcessed","Data") VALUES
+ ('5a1f0000-0000-4000-8000-0000000000b1',now(),'rls-test-b1@example.com',true,'{}'::jsonb),
+ ('5a1f0000-0000-4000-8000-0000000000b2',now(),'rls-test-b2@example.com',true,'{}'::jsonb);
+INSERT INTO "EnrollmentApplications" ("ApplicationID","ResponseID","ProgramID","TermID","Status","StudentUserID","IsReturning","CreatedAt")
+SELECT v.id::uuid, v.id::uuid, (SELECT "ProgramID" FROM "AcademicPrograms" LIMIT 1),
+       (SELECT "TermID" FROM "Classes" WHERE "ClassID" = :'cls'), v.status, v.student::uuid, false, now()
+FROM (VALUES ('5a1f0000-0000-4000-8000-0000000000b1', 1, NULL),
+             ('5a1f0000-0000-4000-8000-0000000000b2', 4, :'s1')) AS v(id, status, student);
+INSERT INTO "ApplicationFees" ("ApplicationID","RecordedByUserID","RecordedAt")
+VALUES ('5a1f0000-0000-4000-8000-0000000000b2',:'acc',now());
+
 CREATE OR REPLACE FUNCTION pg_temp.ctx(uid text, role text, fb text DEFAULT '', mail text DEFAULT '')
 RETURNS void LANGUAGE sql AS $$
   SELECT set_config('app.user_id', uid, false),
@@ -187,6 +200,42 @@ BEGIN
   -- behind them -- names, addresses, parents -- must stay closed.
   SELECT count(*) INTO n FROM "EnrollmentForms";
   PERFORM pg_temp.check('accounting cannot read enrollment forms', n, 0);
+
+  -- rls_12: Accounting ticks an applicant's enrollment fee before there is an account.
+  INSERT INTO "ApplicationFees" ("ApplicationID","RecordedByUserID","RecordedAt")
+  VALUES ('5a1f0000-0000-4000-8000-0000000000b1','5a1f0000-0000-4000-8000-000000000007',now());
+
+  PERFORM pg_temp.ctx('5a1f0000-0000-4000-8000-000000000001','5','rls-test-s1');
+  SELECT count(*) INTO n FROM "ApplicationFees";
+  PERFORM pg_temp.check('student cannot read application fees', n, 0);
+
+  -- The Registrar reads the tick and cannot change it.
+  PERFORM pg_temp.ctx('5a1f0000-0000-4000-8000-000000000004','2','rls-test-r');
+  SELECT count(*) INTO n FROM "ApplicationFees" WHERE "ApplicationID"::text LIKE '5a1f0000%';
+  PERFORM pg_temp.check('registrar reads application fees', n, 2);
+  DELETE FROM "ApplicationFees" WHERE "ApplicationID"::text LIKE '5a1f0000%';
+  GET DIAGNOSTICS n = ROW_COUNT;
+  PERFORM pg_temp.check('registrar cannot untick an application fee', n, 0);
+
+  -- Creating the login copies the tick to the student, and that is the only payment row a
+  -- Registrar may write: not for a student Accounting has not ticked, and not with more in it.
+  BEGIN
+    INSERT INTO "PaymentStatuses" ("PaymentStatusID","UserID","TermID","EnrollmentFeePaid","RecordedByUserID","RecordedAt")
+    SELECT gen_random_uuid(),'5a1f0000-0000-4000-8000-000000000002',"TermID",true,'5a1f0000-0000-4000-8000-000000000007',now()
+    FROM "Classes" WHERE "ClassID" = 'dddddddd-0000-0000-0000-00000000beef';
+    RAISE EXCEPTION 'RLS FAILED: registrar marked an unticked student paid';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  BEGIN
+    INSERT INTO "PaymentStatuses" ("PaymentStatusID","UserID","TermID","EnrollmentFeePaid","Plan","RecordedByUserID","RecordedAt")
+    SELECT gen_random_uuid(),'5a1f0000-0000-4000-8000-000000000001',"TermID",true,'FullSemester','5a1f0000-0000-4000-8000-000000000007',now()
+    FROM "Classes" WHERE "ClassID" = 'dddddddd-0000-0000-0000-00000000beef';
+    RAISE EXCEPTION 'RLS FAILED: registrar recorded a payment plan';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+  INSERT INTO "PaymentStatuses" ("PaymentStatusID","UserID","TermID","EnrollmentFeePaid","RecordedByUserID","RecordedAt")
+  SELECT gen_random_uuid(),'5a1f0000-0000-4000-8000-000000000001',"TermID",true,'5a1f0000-0000-4000-8000-000000000007',now()
+  FROM "Classes" WHERE "ClassID" = 'dddddddd-0000-0000-0000-00000000beef';
 
   RAISE NOTICE 'RLS verification passed.';
 END $$;

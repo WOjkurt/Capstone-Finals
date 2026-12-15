@@ -102,14 +102,16 @@ public class TermPaymentRowDto
 ///
 /// <para>
 /// Built from the enrollment applications, so it holds this term's enrollees only, not the whole
-/// student body. It carries no form data: the name comes from the student's account, which
-/// Accounting could already read. The forms themselves stay closed to role 7.
+/// student body. The name comes from the student's account, or for a new applicant with no account
+/// yet from the application. The forms themselves stay closed to role 7.
 /// </para>
 /// </summary>
 public class TermEnrolleeDto
 {
     public Guid ApplicationID { get; set; }
-    public Guid UserID { get; set; }
+
+    /// <summary>Null for a new applicant with no account yet; their fee is recorded on the application.</summary>
+    public Guid? UserID { get; set; }
     public string Firstname { get; set; } = string.Empty;
     public string Lastname { get; set; } = string.Empty;
     public string? StudentID { get; set; }
@@ -134,13 +136,6 @@ public class TermEnrolleeDto
 public class TermEnrolleesDto
 {
     public List<TermEnrolleeDto> Enrollees { get; set; } = [];
-
-    /// <summary>
-    /// New applicants for this term who have no student account yet (Pending or Approved, not
-    /// linked). Accounting cannot record a fee for them until the Registrar links the account,
-    /// so they are counted rather than listed, and the screen says so.
-    /// </summary>
-    public int WaitingForAccount { get; set; }
 }
 
 /// <summary>

@@ -57,6 +57,10 @@ class _AccountingViewState extends State<AccountingView> {
 
   List<UserSearchResultModel> _results = const [];
   UserSearchResultModel? _selected;
+
+  /// A new applicant with no account yet, when that is who was chosen. Only the enrollment fee can
+  /// be recorded for them; everything else on this screen belongs to a student account.
+  TermEnrollee? _applicant;
   List<EnrollmentHold> _studentHolds = const [];
   List<PaymentStatus> _studentPayments = const [];
   List<PaymentTerm> _terms = const [];
@@ -197,8 +201,18 @@ class _AccountingViewState extends State<AccountingView> {
 
   /// Opens an enrollee in the detail panel, on the term the list is showing.
   void _selectEnrollee(TermEnrollee e) {
+    final userId = e.userId;
+    if (userId == null) {
+      setState(() {
+        _selected = null;
+        _applicant = e;
+        _feePaid = e.enrollmentFeePaid;
+        _error = null;
+      });
+      return;
+    }
     _select(UserSearchResultModel(
-      userId: e.userId,
+      userId: userId,
       firstname: e.firstname,
       lastname: e.lastname,
       email: '',
@@ -245,6 +259,7 @@ class _AccountingViewState extends State<AccountingView> {
   Future<void> _select(UserSearchResultModel student) async {
     setState(() {
       _selected = student;
+      _applicant = null;
       _studentHolds = const [];
       _studentPayments = const [];
       _loadingHolds = true;
@@ -370,6 +385,19 @@ class _AccountingViewState extends State<AccountingView> {
             ? 'Saved. The hold is still in place — clear it separately when they are settled.'
             : 'Saved.',
       );
+    } on ApiException catch (e) {
+      _toast(e.message, isError: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _saveApplicantFee(TermEnrollee applicant) async {
+    setState(() => _saving = true);
+    try {
+      await _payments.saveApplicationFee(applicant.applicationId, paid: _feePaid);
+      _loadEnrollees();
+      _toast('Saved.');
     } on ApiException catch (e) {
       _toast(e.message, isError: true);
     } finally {
@@ -621,7 +649,6 @@ class _AccountingViewState extends State<AccountingView> {
     final programs = {for (final e in all) if (e.programCode != null) e.programCode!}.toList()..sort();
     final years = {for (final e in all) if (e.yearLevel != null) e.yearLevel!}.toList()..sort();
     final unpaid = visible.where((e) => !e.enrollmentFeePaid).length;
-    final waiting = _enrollees?.waitingForAccount ?? 0;
     const small = TextStyle(fontSize: 13, color: AppColors.textPrimary);
 
     // The filters and the list scroll as one. On a 768px laptop the filters alone take most of
@@ -646,7 +673,10 @@ class _AccountingViewState extends State<AccountingView> {
                           value: t.termId, child: Text(t.isActive ? '${t.label}  ·  current' : t.label)),
                   ],
                   onChanged: (v) {
-                    setState(() => _termId = v);
+                    setState(() {
+                      _termId = v;
+                      _applicant = null; // an application belongs to one term
+                    });
                     _fillFormFromRecord();
                     _loadEnrollees();
                   },
@@ -752,18 +782,6 @@ class _AccountingViewState extends State<AccountingView> {
                     style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
                   ),
                 ],
-                if (waiting > 0) ...[
-                  const SizedBox(height: 8),
-                  // The case that started this list: someone applied, and the office could not
-                  // find them. Say why, and whose step is next.
-                  Text(
-                    waiting == 1
-                        ? '1 more applicant has no student account yet. The Registrar must approve them and link their login before you can record their fee.'
-                        : '$waiting more applicants have no student account yet. The Registrar must approve them and link their logins before you can record their fees.',
-                    key: const ValueKey('enrollees_waiting_for_account'),
-                    style: const TextStyle(fontSize: 12, color: Color(0xFFB45309)),
-                  ),
-                ],
               ],
             ),
           ),
@@ -785,7 +803,7 @@ class _AccountingViewState extends State<AccountingView> {
             _loadingEnrollees && _enrollees == null
                 ? 'Loading...'
                 : none
-                    ? 'Nobody with a student account is enrolling for this term yet.'
+                    ? 'Nobody is enrolling for this term yet.'
                     : 'No enrollees match these filters.',
           ),
         ),
@@ -797,9 +815,10 @@ class _AccountingViewState extends State<AccountingView> {
         separatorBuilder: (ctx, i) => const Divider(height: 1, color: AppColors.borderSubtle),
         itemBuilder: (context, i) {
           final e = visible[i];
-          final selected = _selected?.userId == e.userId;
+          final selected =
+              e.userId == null ? _applicant?.applicationId == e.applicationId : _selected?.userId == e.userId;
           return ListTile(
-            key: ValueKey('enrollee_${e.userId}'),
+            key: ValueKey('enrollee_${e.userId ?? e.applicationId}'),
             selected: selected,
             selectedTileColor: AppColors.primaryLight,
             title: Text(
@@ -970,7 +989,51 @@ class _AccountingViewState extends State<AccountingView> {
     );
   }
 
+  /// A new applicant: who they are, and the one thing that can be recorded before they have an account.
+  Widget _applicantPanel(TermEnrollee applicant) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('${applicant.firstname} ${applicant.lastname}',
+              style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  color: AppColors.textPrimary,
+                  letterSpacing: -0.3)),
+          const SizedBox(height: 4),
+          Text([if (applicant.programCode != null) applicant.programCode!, 'New applicant'].join(' · '),
+              style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+          const SizedBox(height: 12),
+          CheckboxListTile(
+            key: const ValueKey('applicant_fee_paid'),
+            value: _feePaid,
+            onChanged: _canRecord ? (v) => setState(() => _feePaid = v ?? false) : null,
+            title: const Text('Enrollment fee paid'),
+            controlAffinity: ListTileControlAffinity.leading,
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+          ),
+          if (_canRecord) ...[
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              key: const ValueKey('save_applicant_fee'),
+              onPressed: _saving ? null : () => _saveApplicantFee(applicant),
+              icon: _saving
+                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.save_outlined),
+              label: const Text('Save'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _detailPanel() {
+    final applicant = _applicant;
+    if (applicant != null) return _applicantPanel(applicant);
     final student = _selected;
     if (student == null) {
       return _emptyState(

@@ -21,6 +21,7 @@ EnrollmentApplicationModel row({
   String? studentUserId = 's1',
   bool unpaid = false,
   bool feePaid = true,
+  String? unpaidFeeReason,
   DateTime? confirmedAt,
   String lastName = 'Cruz',
 }) =>
@@ -34,6 +35,7 @@ EnrollmentApplicationModel row({
       createdAt: DateTime(2026, 11, 20),
       hasUnpaidBalance: unpaid,
       enrollmentFeePaid: feePaid,
+      unpaidFeeReason: unpaidFeeReason,
       confirmedAt: confirmedAt,
       form: EnrollmentFormModel(
         firstName: 'Ana', middleName: 'Santos', lastName: lastName, suffix: '', dateOfBirth: '2006-03-14',
@@ -245,19 +247,16 @@ void main() {
 
   /// Kurt, 2026-12-11: everyone used to read "Paid" until Accounting put a hold on them. Paid is
   /// now Accounting's tick on the term's enrollment fee, so saying nothing is not saying paid.
-  testWidgets('Paid reads Accounting\'s enrollment fee tick, and an applicant with no account reads neither',
+  testWidgets('Paid reads Accounting\'s enrollment fee tick, for an applicant with no account too',
       (tester) async {
     await pump(tester, [
       row(id: 'a1', feePaid: true, lastName: 'Settled'),
       row(id: 'a2', feePaid: false, lastName: 'Owing'),
-      // A new applicant has no account, so there is nobody for Accounting to hold. Showing
-      // "Paid" here would be a claim nobody made.
-      row(id: 'a3', status: 1, studentUserId: null, lastName: 'Newcomer'),
+      row(id: 'a3', status: 1, studentUserId: null, feePaid: false, lastName: 'Newcomer'),
     ]);
 
     expect(find.text('Paid'), findsWidgets);
-    expect(find.text('Not paid'), findsOneWidget);
-    expect(find.text('—'), findsWidgets);
+    expect(find.text('Not paid'), findsNWidgets(2));
   });
 
   testWidgets('Date Confirmed shows only once it is confirmed', (tester) async {
@@ -300,16 +299,57 @@ void main() {
         isNotNull);
   });
 
-  testWidgets('Confirm waits until Accounting has ticked the enrollment fee', (tester) async {
+  testWidgets('without the enrollment fee, Confirm waits for a reason and sends it', (tester) async {
     await pump(tester, [row(id: 'a1', feePaid: false)]);
 
-    final confirm = find.byKey(const ValueKey('confirm_a1'));
-    expect(tester.widget<ElevatedButton>(confirm).onPressed, isNull);
-    expect(find.byTooltip('Waiting for Accounting to record the enrollment fee'), findsOneWidget);
-    await tester.tap(confirm, warnIfMissed: false);
+    expect(find.byTooltip('Accounting has not recorded the enrollment fee'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm_a1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('confirm_enrollment_dialog')), findsNothing);
-    expect(bloc.seen.whereType<ConfirmEnrollmentEvent>(), isEmpty);
+
+    final submit = find.byKey(const ValueKey('confirm_enrollment_submit'));
+    final reason = find.byKey(const ValueKey('unpaid_fee_reason_field'));
+    expect(tester.widget<ElevatedButton>(submit).onPressed, isNull);
+    await tester.enterText(reason, '   ');
+    await tester.pump();
+    expect(tester.widget<ElevatedButton>(submit).onPressed, isNull);
+
+    await tester.enterText(reason, ' Full scholar ');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    final sent = bloc.seen.whereType<ConfirmEnrollmentEvent>().single;
+    expect((sent.applicationId, sent.unpaidFeeReason), ('a1', 'Full scholar'));
+  });
+
+  testWidgets('Approve asks for the same reason, because approving opens the login', (tester) async {
+    await pump(tester, [row(id: 'a1', status: 1, studentUserId: null, feePaid: false)]);
+
+    await tester.tap(find.byKey(const ValueKey('approve_a1')));
+    await tester.pumpAndSettle();
+    final submit = find.byKey(const ValueKey('approve_submit'));
+    expect(tester.widget<ElevatedButton>(submit).onPressed, isNull);
+
+    await tester.enterText(find.byKey(const ValueKey('unpaid_fee_reason_field')), ' Full scholar ');
+    await tester.pump();
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    final sent = bloc.seen.whereType<ApproveApplicationEvent>().single;
+    expect((sent.applicationId, sent.unpaidFeeReason), ('a1', 'Full scholar'));
+  });
+
+  testWidgets('a paid applicant is approved, and a reason given once is not asked for again', (tester) async {
+    await pump(tester, [
+      row(id: 'a1', status: 1, studentUserId: null),
+      row(id: 'a2', feePaid: false, unpaidFeeReason: 'Full scholar', lastName: 'Scholar'),
+    ]);
+
+    for (final button in ['approve_a1', 'confirm_a2']) {
+      await tester.tap(find.byKey(ValueKey(button)));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('unpaid_fee_reason_field')), findsNothing, reason: button);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('a paid student gets no warning', (tester) async {
@@ -318,6 +358,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('confirm_a1')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('confirm_unpaid_warning')), findsNothing);
+    expect(find.byKey(const ValueKey('unpaid_fee_reason_field')), findsNothing);
   });
 
   testWidgets('Withdraw says it is one term, not the school, and passes the reason', (tester) async {

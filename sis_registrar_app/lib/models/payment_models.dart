@@ -167,11 +167,13 @@ class TermPaymentRow {
 
 /// One student enrolling for a term, on the Accounting Office's "New enrollees" list.
 ///
-/// The name comes from the student's account, never from the enrollment form: the form holds
-/// personal details the Accounting role is not given.
+/// The name comes from the student's account, or from the application for a new applicant with no
+/// account yet. The enrollment form stays closed: it holds personal details Accounting is not given.
 class TermEnrollee {
   final String applicationId;
-  final String userId;
+
+  /// Null for a new applicant with no account yet; their fee is recorded on the application.
+  final String? userId;
   final String firstname;
   final String lastname;
   final String? studentId;
@@ -188,7 +190,7 @@ class TermEnrollee {
 
   const TermEnrollee({
     required this.applicationId,
-    required this.userId,
+    this.userId,
     required this.firstname,
     required this.lastname,
     this.studentId,
@@ -202,7 +204,7 @@ class TermEnrollee {
 
   factory TermEnrollee.fromJson(Map<String, dynamic> j) => TermEnrollee(
         applicationId: j['applicationID'] as String? ?? '',
-        userId: j['userID'] as String? ?? j['userId'] as String? ?? '',
+        userId: j['userID'] as String?,
         firstname: j['firstname'] as String? ?? '',
         lastname: j['lastname'] as String? ?? '',
         studentId: j['studentID'] as String? ?? j['studentId'] as String?,
@@ -219,16 +221,11 @@ class TermEnrollee {
 class TermEnrollees {
   final List<TermEnrollee> enrollees;
 
-  /// New applicants with no student account yet. A fee cannot be recorded against them until
-  /// the Registrar approves them and links their login, so they are counted, not listed.
-  final int waitingForAccount;
-
-  const TermEnrollees({this.enrollees = const [], this.waitingForAccount = 0});
+  const TermEnrollees({this.enrollees = const []});
 
   factory TermEnrollees.fromJson(Map<String, dynamic> j) => TermEnrollees(
         enrollees: ((j['enrollees'] as List?) ?? const [])
             .map((e) => TermEnrollee.fromJson(e as Map<String, dynamic>))
             .toList(),
-        waitingForAccount: (j['waitingForAccount'] as num?)?.toInt() ?? 0,
       );
 }
