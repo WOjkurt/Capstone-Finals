@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_student_app/theme/app_theme.dart';
 import 'package:sis_student_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 void main() {
   test('AppColors matches Don Bosco Technical College - Cebu official seal', () {
@@ -25,7 +26,7 @@ void main() {
   });
 
   test('MainLayoutView nav items for Student role (5) contains 5 items', () {
-    final items = MainLayoutView.buildNavItems(role: 5, roleName: 'Student');
+    final items = MainLayoutView.buildNavItems(studentPermissions);
     expect(items.length, 5);
     expect(items.map((i) => i['title']).toList(), [
       'My Schedule',

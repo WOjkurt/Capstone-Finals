@@ -19,6 +19,7 @@ import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/views/clearance_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'package:sis_registrar_app/views/profile_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -28,6 +29,9 @@ class FakeAuthService implements AuthService {
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
+
+final _registrar = AuthenticatedState(
+  email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', permissions: registrarPermissions);
 
 final _requests = <String>[];
 
@@ -126,7 +130,7 @@ Future<ClearanceBloc> _pumpApp(WidgetTester tester, {double width = 1440}) async
   await tester.pumpWidget(
     MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(create: (_) => AuthBloc(getIt<AuthService>())),
+        BlocProvider<AuthBloc>(create: (_) => AuthBloc(_registrar, onSignOut: () {})),
         BlocProvider<DashboardBloc>(create: (_) => getIt<DashboardBloc>()),
         BlocProvider<ResponsesBloc>(create: (_) => getIt<ResponsesBloc>()),
         BlocProvider<ApplicationsBloc>(
@@ -141,12 +145,7 @@ Future<ClearanceBloc> _pumpApp(WidgetTester tester, {double width = 1440}) async
       ],
       child: MaterialApp(
         home: MainLayoutView(
-          auth: AuthenticatedState(
-            email: 'r@x.com',
-            role: 2,
-            roleName: 'Registrar',
-            userId: 'r1',
-          ),
+          auth: _registrar,
         ),
       ),
     ),
@@ -166,7 +165,7 @@ void main() {
     await http.runWithClient(() async {
       final clearance = await _pumpApp(tester);
 
-      final items = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar');
+      final items = MainLayoutView.buildNavItems(registrarPermissions);
       final titles = items.map((i) => i['title']).toList();
 
       // Grades is a heading now, not a page: the work the office does with grades used to be
@@ -457,10 +456,10 @@ void main() {
   });
 
   test('the menu shows the name, or the email when no name is on file', () {
-    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', fullName: 'Rita Reg').displayName,
+    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', permissions: {}, fullName: 'Rita Reg').displayName,
         'Rita Reg');
-    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1').displayName, 'r@x.com');
-    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', fullName: '  ').displayName,
+    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', permissions: {}).displayName, 'r@x.com');
+    expect(AuthenticatedState(email: 'r@x.com', role: 2, roleName: 'Registrar', userId: 'r1', permissions: {}, fullName: '  ').displayName,
         'r@x.com');
   });
 

@@ -16,6 +16,7 @@ import 'package:sis_teacher_app/injection.dart';
 import 'package:sis_teacher_app/services/auth_service.dart';
 
 import 'menu_test.dart' show FakeAuthService, buildTeacherApp;
+import 'role_permissions.dart';
 
 Future<void> _loadInter() async {
   final loader = FontLoader('Inter');
@@ -130,6 +131,7 @@ void main() {
             role: head ? 4 : 3,
             roleName: who,
             userId: 't1',
+            permissions: head ? programHeadPermissions : teacherPermissions,
             fullName: 'Maria Amor Esperanza Tolentino-Villareal',
           );
           await tester.pumpWidget(buildTeacherApp(auth));

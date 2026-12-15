@@ -11,8 +11,13 @@ import 'services/auth_service.dart';
 final getIt = GetIt.instance;
 
 void setupLocator() {
-  // Service
-  getIt.registerLazySingleton<AuthService>(() => AuthService());
+  // Service. The portal signs people in with this one, so it is normally here already.
+  if (!getIt.isRegistered<AuthService>()) {
+    getIt.registerLazySingleton<AuthService>(() => AuthService());
+  }
+
+  // Already done: somebody else signed in on this tab before.
+  if (getIt.isRegistered<StudentRepository>()) return;
 
   // Repositories
   getIt.registerLazySingleton<StudentRepository>(

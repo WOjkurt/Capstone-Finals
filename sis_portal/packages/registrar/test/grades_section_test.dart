@@ -14,6 +14,7 @@ import 'package:sis_registrar_app/repositories/student_record_repository.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/views/grades_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -200,7 +201,7 @@ void main() {
   tearDown(() async => getIt.reset());
 
   testWidgets('Grades is its own menu page', (tester) async {
-    final titles = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar')
+    final titles = MainLayoutView.buildNavItems(registrarPermissions)
         .map((i) => i['title'])
         .toList();
     expect(titles.contains('Grades'), isTrue);
@@ -210,7 +211,7 @@ void main() {
   });
 
   testWidgets('the Accounting Office never sees it', (tester) async {
-    final titles = MainLayoutView.buildNavItems(role: 7, roleName: 'Accounting')
+    final titles = MainLayoutView.buildNavItems(accountingPermissions)
         .map((i) => i['title'])
         .toList();
     expect(titles, ['Student accounts']);

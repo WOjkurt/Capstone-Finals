@@ -9,6 +9,7 @@ import 'package:sis_registrar_app/repositories/enrollment_repository.dart';
 import 'package:sis_registrar_app/repositories/staff_repository.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'package:sis_registrar_app/views/staff_management_view.dart';
+import 'role_permissions.dart';
 
 class FakeAcademicSetupRepository implements AcademicSetupRepository {
   @override
@@ -625,19 +626,13 @@ void main() {
 
   group('MainLayoutView role check for Staff Management', () {
     test('Staff Management is visible for Admin role', () {
-      final navItems = MainLayoutView.buildNavItems(
-        role: 1,
-        roleName: 'Admin',
-      );
+      final navItems = MainLayoutView.buildNavItems(adminPermissions);
 
       expect(navItems.any((i) => i['title'] == 'Staff Management'), true);
     });
 
     test('Staff Management is hidden for Registrar role', () {
-      final navItems = MainLayoutView.buildNavItems(
-        role: 2,
-        roleName: 'Registrar',
-      );
+      final navItems = MainLayoutView.buildNavItems(registrarPermissions);
 
       expect(navItems.any((i) => i['title'] == 'Staff Management'), false);
     });

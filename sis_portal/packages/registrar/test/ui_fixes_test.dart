@@ -632,6 +632,7 @@ void main() {
           email: 'registrar@dbtc-cebu.edu.ph',
           role: 2,
           roleName: 'Registrar',
+          permissions: {'dashboard'},
           userId: 'test-uid-123',
         ),
       );
@@ -657,7 +658,7 @@ void main() {
                     builder: (dialogContext) => AlertDialog(
                       title: const Text('Log out?'),
                       content: const Text(
-                        "You'll need to sign in again to access the Registrar portal.",
+                        "You'll need to sign in again to access the portal.",
                       ),
                       actions: [
                         TextButton(
@@ -701,7 +702,7 @@ void main() {
       // Dialog must appear with the correct title and body text
       expect(find.text('Log out?'), findsOneWidget);
       expect(
-        find.text("You'll need to sign in again to access the Registrar portal."),
+        find.text("You'll need to sign in again to access the portal."),
         findsOneWidget,
       );
       expect(find.text('Cancel'), findsOneWidget);

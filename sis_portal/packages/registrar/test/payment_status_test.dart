@@ -9,6 +9,7 @@ import 'package:sis_registrar_app/repositories/hold_repository.dart';
 import 'package:sis_registrar_app/repositories/payment_repository.dart';
 import 'package:sis_registrar_app/views/accounting_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 class FakeAccountingRepository implements AccountingRepository {
   /// Every query the screen actually sent, so a test can tell one debounced search from four.
@@ -313,13 +314,13 @@ void main() {
 
   group('who gets the screen', () {
     test('Accounting sees it and nothing else', () {
-      final items = MainLayoutView.buildNavItems(role: 7, roleName: 'Accounting');
+      final items = MainLayoutView.buildNavItems(accountingPermissions);
       expect(items, hasLength(1));
       expect(items.single['title'], 'Student accounts');
     });
 
     test('the Registrar can reach it too, so there is one record and not a copy', () {
-      final titles = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar')
+      final titles = MainLayoutView.buildNavItems(registrarPermissions)
           .map((i) => i['title'])
           .toList();
       expect(titles, contains('Student accounts'));

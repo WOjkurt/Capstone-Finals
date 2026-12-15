@@ -127,7 +127,7 @@ class _EnrollmentPeriodDialogState extends State<_EnrollmentPeriodDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Old students can enroll for this term in the Student Portal from the start date until the end of the last day.',
+              'Old students can enroll for this term in the portal from the start date until the end of the last day.',
               style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
             ),
             const SizedBox(height: 16),

@@ -15,39 +15,35 @@ class MainLayoutView extends StatefulWidget {
 
   /// Menu items in display order: only places to go. 'gapBefore' adds a little space to separate
   /// the Program Head pages from the teaching pages.
-  static List<Map<String, dynamic>> buildNavItems({
-    required int role,
-    required String roleName,
-  }) {
-    final isProgramHead = role == 4 || roleName.toLowerCase() == 'program head';
-    final items = [
-      {
-        'title': 'My Classes',
-        'icon': Icons.class_outlined,
-        'activeIcon': Icons.class_rounded,
-      },
-      {
-        'title': 'Grades',
-        'icon': Icons.grade_outlined,
-        'activeIcon': Icons.grade_rounded,
-      },
+  /// Only the pages in [permissions] are listed.
+  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions) {
+    return [
+      if (permissions.contains('my-classes'))
+        {
+          'title': 'My Classes',
+          'icon': Icons.class_outlined,
+          'activeIcon': Icons.class_rounded,
+        },
+      if (permissions.contains('grade-entry'))
+        {
+          'title': 'Grades',
+          'icon': Icons.grade_outlined,
+          'activeIcon': Icons.grade_rounded,
+        },
+      if (permissions.contains('program-overview'))
+        {
+          'gapBefore': true,
+          'title': 'Program Overview',
+          'icon': Icons.account_tree_outlined,
+          'activeIcon': Icons.account_tree_rounded,
+        },
+      if (permissions.contains('program-faculty'))
+        {
+          'title': 'Faculty',
+          'icon': Icons.people_outline_rounded,
+          'activeIcon': Icons.people_rounded,
+        },
     ];
-
-    if (isProgramHead) {
-      items.add({
-        'gapBefore': true,
-        'title': 'Program Overview',
-        'icon': Icons.account_tree_outlined,
-        'activeIcon': Icons.account_tree_rounded,
-      });
-      items.add({
-        'title': 'Faculty',
-        'icon': Icons.people_outline_rounded,
-        'activeIcon': Icons.people_rounded,
-      });
-    }
-
-    return items;
   }
 
   @override
@@ -62,10 +58,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       widget.auth.role == 4 ||
       widget.auth.roleName.toLowerCase() == 'program head';
 
-  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(
-    role: widget.auth.role,
-    roleName: widget.auth.roleName,
-  );
+  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(widget.auth.permissions);
 
   void _onSelectTab(int index) {
     setState(() {

@@ -14,6 +14,7 @@ import 'package:sis_teacher_app/injection.dart';
 import 'package:sis_teacher_app/services/auth_service.dart';
 import 'package:sis_teacher_app/theme/app_theme.dart';
 import 'package:sis_teacher_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -29,7 +30,7 @@ Future<http.Response> _api(http.Request req) async => http.Response(jsonEncode(<
 /// Builds the real app around [MainLayoutView] with fake data. Shared with test_screens/.
 Widget buildTeacherApp(AuthenticatedState auth) => MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(create: (_) => AuthBloc(getIt<AuthService>())),
+        BlocProvider<AuthBloc>(create: (_) => AuthBloc(auth, onSignOut: () {})),
         BlocProvider<ClassesBloc>(create: (_) => getIt<ClassesBloc>()),
         BlocProvider<GradesBloc>(create: (_) => getIt<GradesBloc>()),
         BlocProvider<ProgramOverviewBloc>(create: (_) => getIt<ProgramOverviewBloc>()),
@@ -39,14 +40,14 @@ Widget buildTeacherApp(AuthenticatedState auth) => MultiBlocProvider(
     );
 
 void main() {
-  final teacher = AuthenticatedState(email: 't@x.com', role: 3, roleName: 'Teacher', userId: 't1', fullName: 'Ben Teach');
-  final head = AuthenticatedState(email: 'h@x.com', role: 4, roleName: 'Program Head', userId: 'h1');
+  final teacher = AuthenticatedState(email: 't@x.com', role: 3, roleName: 'Teacher', userId: 't1', fullName: 'Ben Teach', permissions: teacherPermissions);
+  final head = AuthenticatedState(email: 'h@x.com', role: 4, roleName: 'Program Head', userId: 'h1', permissions: programHeadPermissions);
 
   test('teachers get 3 pages; Program Heads get 2 more, set apart by a gap', () {
-    final t = MainLayoutView.buildNavItems(role: 3, roleName: 'Teacher');
+    final t = MainLayoutView.buildNavItems(teacherPermissions);
     expect(t.map((i) => i['title']), ['My Classes', 'Grades']);
 
-    final h = MainLayoutView.buildNavItems(role: 4, roleName: 'Program Head');
+    final h = MainLayoutView.buildNavItems(programHeadPermissions);
     expect(h.map((i) => i['title']), ['My Classes', 'Grades', 'Program Overview', 'Faculty']);
     expect(h.firstWhere((i) => i['title'] == 'Program Overview')['gapBefore'], isTrue);
   });

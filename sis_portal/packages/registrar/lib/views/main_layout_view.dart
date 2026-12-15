@@ -20,51 +20,60 @@ import 'reports_view.dart';
 import 'setup_view.dart';
 import 'staff_management_view.dart';
 
+/// A page from another part of the portal, listed in this menu for whoever holds [permission].
+class ExtraPage {
+  final String permission;
+  final String title;
+  final IconData icon;
+  final IconData activeIcon;
+  final Widget page;
+
+  const ExtraPage({
+    required this.permission,
+    required this.title,
+    required this.icon,
+    required this.activeIcon,
+    required this.page,
+  });
+}
+
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
 
-  const MainLayoutView({super.key, required this.auth});
+  /// An Admin also gets the College Head's teacher pages.
+  final List<ExtraPage> extraPages;
+
+  const MainLayoutView({super.key, required this.auth, this.extraPages = const []});
 
   /// Menu items in display order: only places to go, nothing else. 'gapBefore' adds a little
   /// space to separate groups; 'badge' names the count shown next to the item.
-  static List<Map<String, dynamic>> buildNavItems({
-    required int role,
-    required String roleName,
-  }) {
-    final isAdmin = role == 1 || roleName.toLowerCase() == 'admin';
-
-    // The Accounting Office signs in here but shares none of the Registrar's work. It gets one
-    // page and nothing else -- not a Registrar menu with items greyed out, because a menu full
-    // of things you may not touch invites people to try. The API and the row-level security
-    // policies refuse the rest regardless; this just stops it being offered.
-    if (role == 7) {
-      return [
-        {
-          'title': 'Student accounts',
-          'icon': Icons.account_balance_wallet_outlined,
-          'activeIcon': Icons.account_balance_wallet_rounded,
-        },
-      ];
-    }
-
-    return [
+  ///
+  /// Only the pages in [permissions] are listed, so Accounting gets one page and nothing else --
+  /// not a Registrar menu with items greyed out, because a menu full of things you may not touch
+  /// invites people to try. The API and the row-level security policies refuse the rest regardless.
+  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions, {List<ExtraPage> extraPages = const []}) {
+    final all = <Map<String, dynamic>>[
       {
+        'permission': 'dashboard',
         'title': 'Dashboard',
         'icon': Icons.dashboard_outlined,
         'activeIcon': Icons.dashboard_rounded,
       },
       {
+        'permission': 'enrollment',
         'title': 'Enrollment',
         'icon': Icons.how_to_reg_outlined,
         'activeIcon': Icons.how_to_reg_rounded,
         'badge': 'enrollment',
       },
       {
+        'permission': 'students',
         'title': 'Students',
         'icon': Icons.people_outline_rounded,
         'activeIcon': Icons.people_rounded,
       },
       {
+        'permission': 'pending-loads',
         'title': 'Pending loads',
         'icon': Icons.pending_actions_outlined,
         'activeIcon': Icons.pending_actions_rounded,
@@ -75,21 +84,23 @@ class MainLayoutView extends StatefulWidget {
       // code with no screen at all, and certification was reachable only by finding a student
       // first. The group mirrors the headings the Registrar already knows from the old system.
       {
+        'permission': 'grades',
         'title': 'Grades',
         'icon': Icons.grading_outlined,
         'activeIcon': Icons.grading_rounded,
         'group': true,
       },
-      {'title': 'Grading System', 'icon': Icons.straighten_outlined, 'activeIcon': Icons.straighten, 'child': true},
-      {'title': 'Grade Sheets', 'icon': Icons.table_chart_outlined, 'activeIcon': Icons.table_chart, 'child': true},
-      {'title': 'Grade Sheets Final Report', 'icon': Icons.summarize_outlined, 'activeIcon': Icons.summarize, 'child': true},
-      {'title': 'Grade Releasing', 'icon': Icons.lock_open_outlined, 'activeIcon': Icons.lock_open_rounded, 'child': true},
-      {'title': 'Grade Certification', 'icon': Icons.workspace_premium_outlined, 'activeIcon': Icons.workspace_premium, 'child': true},
+      {'permission': 'grades', 'title': 'Grading System', 'icon': Icons.straighten_outlined, 'activeIcon': Icons.straighten, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Sheets', 'icon': Icons.table_chart_outlined, 'activeIcon': Icons.table_chart, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Sheets Final Report', 'icon': Icons.summarize_outlined, 'activeIcon': Icons.summarize, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Releasing', 'icon': Icons.lock_open_outlined, 'activeIcon': Icons.lock_open_rounded, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Certification', 'icon': Icons.workspace_premium_outlined, 'activeIcon': Icons.workspace_premium, 'child': true},
       // The old system's "Residency Status Monitoring": one student's record, read on screen.
-      {'title': 'Residency', 'icon': Icons.history_edu_outlined, 'activeIcon': Icons.history_edu, 'child': true},
-      {'title': 'Grade Sheets Verification', 'icon': Icons.fact_check_outlined, 'activeIcon': Icons.fact_check, 'child': true},
-      {'title': 'Grade Modification', 'icon': Icons.edit_note_outlined, 'activeIcon': Icons.edit_note, 'child': true},
+      {'permission': 'grades', 'title': 'Residency', 'icon': Icons.history_edu_outlined, 'activeIcon': Icons.history_edu, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Sheets Verification', 'icon': Icons.fact_check_outlined, 'activeIcon': Icons.fact_check, 'child': true},
+      {'permission': 'grades', 'title': 'Grade Modification', 'icon': Icons.edit_note_outlined, 'activeIcon': Icons.edit_note, 'child': true},
       {
+        'permission': 'reports',
         'title': 'Reports',
         'icon': Icons.bar_chart_outlined,
         'activeIcon': Icons.bar_chart_rounded,
@@ -99,22 +110,27 @@ class MainLayoutView extends StatefulWidget {
       // record, not a copy that drifts. The API lets the Registrar correct it too, which is the
       // existing rule for holds and is what makes the office workable when Accounting is out.
       {
+        'permission': 'accounts',
         'title': 'Student accounts',
         'icon': Icons.account_balance_wallet_outlined,
         'activeIcon': Icons.account_balance_wallet_rounded,
       },
       {
+        'permission': 'setup',
         'title': 'Setup',
         'icon': Icons.settings_outlined,
         'activeIcon': Icons.settings_rounded,
       },
-      if (isAdmin)
-        {
-          'title': 'Staff Management',
-          'icon': Icons.admin_panel_settings_outlined,
-          'activeIcon': Icons.admin_panel_settings_rounded,
-        },
+      for (final p in extraPages)
+        {'permission': p.permission, 'title': p.title, 'icon': p.icon, 'activeIcon': p.activeIcon},
+      {
+        'permission': 'staff',
+        'title': 'Staff Management',
+        'icon': Icons.admin_panel_settings_outlined,
+        'activeIcon': Icons.admin_panel_settings_rounded,
+      },
     ];
+    return all.where((i) => permissions.contains(i['permission'])).toList();
   }
 
   @override
@@ -174,8 +190,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   }
 
   List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(
-    role: widget.auth.role,
-    roleName: widget.auth.roleName,
+    widget.auth.permissions,
+    extraPages: widget.extraPages,
   );
 
   /// Where a Grades heading lands. Several share one screen on purpose -- checking a sheet,
@@ -291,6 +307,9 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Student accounts':
         return AccountingView(role: widget.auth.role);
     }
+    for (final p in widget.extraPages) {
+      if (p.title == title) return p.page;
+    }
     return const SizedBox.shrink();
   }
 
@@ -385,11 +404,11 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                 logo,
                 if (!compact) ...[
                   const SizedBox(width: 12),
-                  const Expanded(
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        const Text(
                           'DBTC-CEBU',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -399,9 +418,9 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                           ),
                         ),
                         Text(
-                          'Registrar',
+                          widget.auth.roleName,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
+                          style: const TextStyle(
                             fontSize: 13,
                             color: AppColors.sidebarTextMuted,
                           ),

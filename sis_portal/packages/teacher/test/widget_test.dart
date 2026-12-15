@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_teacher_app/theme/app_theme.dart';
 import 'package:sis_teacher_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 void main() {
   test('AppColors matches Don Bosco Technical College - Cebu official seal', () {
@@ -25,7 +26,7 @@ void main() {
   });
 
   test('MainLayoutView nav items for Teacher role (3) contains 2 items', () {
-    final items = MainLayoutView.buildNavItems(role: 3, roleName: 'Teacher');
+    final items = MainLayoutView.buildNavItems(teacherPermissions);
     expect(items.length, 2);
     // Grade Corrections is gone: the Registrar changes a recorded grade directly now.
     expect(items.map((i) => i['title']).toList(), [
@@ -35,7 +36,7 @@ void main() {
   });
 
   test('MainLayoutView nav items for Program Head role (4) contains 4 items including Program Overview and Faculty', () {
-    final items = MainLayoutView.buildNavItems(role: 4, roleName: 'Program Head');
+    final items = MainLayoutView.buildNavItems(programHeadPermissions);
     expect(items.length, 4);
     expect(items.map((i) => i['title']).toList(), [
       'My Classes',

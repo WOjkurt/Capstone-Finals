@@ -10,6 +10,7 @@ import 'package:sis_student_app/injection.dart';
 import 'package:sis_student_app/services/auth_service.dart';
 import 'package:sis_student_app/theme/app_theme.dart';
 import 'package:sis_student_app/views/main_layout_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -69,13 +70,13 @@ Widget buildStudentApp(AuthenticatedState auth) => MaterialApp(
       debugShowCheckedModeBanner: false,
       theme: AppTheme.lightTheme,
       home: BlocProvider<AuthBloc>(
-        create: (_) => AuthBloc(getIt<AuthService>()),
+        create: (_) => AuthBloc(auth, onSignOut: () {}),
         child: MainLayoutView(auth: auth),
       ),
     );
 
 AuthenticatedState studentAuth({String? fullName = 'Ana Dela Cruz'}) => AuthenticatedState(
-      email: 'ana.delacruz.2026@dbtc-cebu.edu.ph', role: 5, roleName: 'Student', userId: 'u1', fullName: fullName);
+      email: 'ana.delacruz.2026@dbtc-cebu.edu.ph', role: 5, roleName: 'Student', userId: 'u1', fullName: fullName, permissions: studentPermissions);
 
 void main() {
   Future<void> pumpAt(WidgetTester tester, double width, {double height = 800}) async {
@@ -128,7 +129,7 @@ void main() {
       await pumpAt(tester, 1440, height: 900);
       expect(find.byKey(const ValueKey('full_sidebar')), findsOneWidget);
       expect(find.text('Ana Dela Cruz'), findsOneWidget);
-      expect(find.text('Student Portal'), findsOneWidget);
+      expect(find.text('Student Portal'), findsNothing);
     }, () => MockClient(fakeApi));
   });
 

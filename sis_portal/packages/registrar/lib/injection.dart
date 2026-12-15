@@ -26,6 +26,9 @@ import 'services/auth_service.dart';
 final getIt = GetIt.instance;
 
 void setupLocator() {
+  // Already done: somebody else signed in on this tab before.
+  if (getIt.isRegistered<AuthService>()) return;
+
   // Service
   getIt.registerLazySingleton<AuthService>(() => AuthService());
 

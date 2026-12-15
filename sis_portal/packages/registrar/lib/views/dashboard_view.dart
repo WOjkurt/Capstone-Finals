@@ -196,7 +196,7 @@ class _DashboardViewState extends State<DashboardView> {
                               _buildStepRow(
                                 step: '3',
                                 title: 'Create logins',
-                                description: 'Give each approved applicant a student login for the student portal.',
+                                description: 'Give each approved applicant a student login for the portal.',
                               ),
                               const Divider(height: 24),
                               _buildStepRow(

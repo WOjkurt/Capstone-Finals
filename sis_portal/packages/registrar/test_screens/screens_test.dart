@@ -25,6 +25,7 @@ import 'package:sis_registrar_app/views/clearance_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 
 import 'fake_api.dart';
+import '../test/role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -69,9 +70,12 @@ Future<void> shot(WidgetTester tester, String name) async {
   });
 }
 
+final _rita = AuthenticatedState(
+  email: 'registrar@dbtc-cebu.edu.ph', role: 2, roleName: 'Registrar', userId: 'reg-1', fullName: 'Rita Reg', permissions: registrarPermissions);
+
 Widget app() => MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(create: (_) => AuthBloc(getIt<AuthService>())),
+        BlocProvider<AuthBloc>(create: (_) => AuthBloc(_rita, onSignOut: () {})),
         BlocProvider<DashboardBloc>(create: (_) => getIt<DashboardBloc>()),
         BlocProvider<ResponsesBloc>(create: (_) => getIt<ResponsesBloc>()),
         BlocProvider<ApplicationsBloc>(create: (_) => getIt<ApplicationsBloc>()),
@@ -86,7 +90,7 @@ Widget app() => MultiBlocProvider(
           debugShowCheckedModeBanner: false,
           theme: AppTheme.lightTheme,
           home: MainLayoutView(
-            auth: AuthenticatedState(email: 'registrar@dbtc-cebu.edu.ph', role: 2, roleName: 'Registrar', userId: 'reg-1', fullName: 'Rita Reg'),
+            auth: _rita,
           ),
         ),
       ),

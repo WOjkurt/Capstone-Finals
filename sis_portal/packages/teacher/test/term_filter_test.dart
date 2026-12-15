@@ -9,6 +9,7 @@ import 'package:sis_teacher_app/models/setup_models.dart';
 import 'package:sis_teacher_app/repositories/class_repository.dart';
 import 'package:sis_teacher_app/views/my_classes_view.dart';
 import 'package:sis_teacher_app/views/widgets/term_dropdown.dart';
+import 'role_permissions.dart';
 
 const _active = AcademicTermModel(
   termId: 'term-2',
@@ -67,6 +68,7 @@ AuthenticatedState _auth() => AuthenticatedState(
       role: 3,
       roleName: 'Teacher',
       userId: 't1',
+      permissions: teacherPermissions,
       fullName: 'Prof. Alan',
     );
 

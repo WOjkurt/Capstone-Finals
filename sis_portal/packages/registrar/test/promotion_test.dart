@@ -12,6 +12,7 @@ import 'package:sis_registrar_app/repositories/grading_repository.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'package:sis_registrar_app/views/promotion_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -97,7 +98,7 @@ void main() {
   });
 
   test('Promotion is opened from the Students page, not the menu', () {
-    final items = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar');
+    final items = MainLayoutView.buildNavItems(registrarPermissions);
     expect(items.map((i) => i['title']), isNot(contains('Promotion')));
   });
 

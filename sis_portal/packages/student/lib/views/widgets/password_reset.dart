@@ -1,6 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import '../../injection.dart';
+import 'package:get_it/get_it.dart';
 import '../../services/auth_service.dart';
 import '../../theme/app_theme.dart';
 
@@ -18,7 +18,7 @@ Future<void> sendPasswordResetLink(BuildContext context, String email) async {
     return;
   }
   try {
-    await getIt<AuthService>().sendPasswordReset(address);
+    await GetIt.instance<AuthService>().sendPasswordReset(address);
   } on FirebaseAuthException catch (e) {
     if (e.code == 'invalid-email') {
       show('That email address does not look right. Check it and try again.', error: true);

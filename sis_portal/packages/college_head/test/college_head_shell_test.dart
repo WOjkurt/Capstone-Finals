@@ -13,6 +13,7 @@ import 'package:sis_college_head_app/repositories/student_repository.dart';
 import 'package:sis_college_head_app/repositories/teacher_repository.dart';
 import 'package:sis_college_head_app/views/main_layout_view.dart';
 import 'test_helpers.dart';
+import 'role_permissions.dart';
 
 class TestAuthBloc extends Bloc<AuthEvent, AuthState> implements AuthBloc {
   final List<AuthEvent> recordedEvents = [];
@@ -24,19 +25,6 @@ class TestAuthBloc extends Bloc<AuthEvent, AuthState> implements AuthBloc {
 }
 
 void main() {
-  group('Role gate', () {
-    test('allows Admin (1) and College Head (6)', () {
-      expect(isAllowedRole(1), isTrue);
-      expect(isAllowedRole(6), isTrue);
-    });
-
-    test('rejects Registrar, Teacher, Program Head, Student and unknown roles', () {
-      for (final role in [0, 2, 3, 4, 5, 7]) {
-        expect(isAllowedRole(role), isFalse, reason: 'role $role');
-      }
-    });
-  });
-
   group('MainLayoutView', () {
     late TestAuthBloc authBloc;
     late StudentsBloc studentsBloc;
@@ -64,6 +52,7 @@ void main() {
           role: 6,
           roleName: 'College Head',
           userId: 'test-uid-6',
+          permissions: collegeHeadPermissions,
           fullName: 'Carla Head',
         ),
       );
@@ -102,7 +91,7 @@ void main() {
       await tester.pumpWidget(buildSubject());
       await tester.pumpAndSettle();
 
-      expect(MainLayoutView.buildNavItems().map((i) => i['title']),
+      expect(MainLayoutView.buildNavItems(collegeHeadPermissions).map((i) => i['title']),
           ['Students', 'Pending loads', 'Teaching staff', 'Assign teachers', 'Profile']);
       expect(find.text('Irregular students'), findsNothing);
       expect(find.text('Setup'), findsNothing);
@@ -128,7 +117,7 @@ void main() {
     });
 
     test('the menu name falls back to the email', () {
-      expect(AuthenticatedState(email: 'a@x.com', role: 6, roleName: 'College Head', userId: 'u').displayName, 'a@x.com');
+      expect(AuthenticatedState(email: 'a@x.com', role: 6, roleName: 'College Head', userId: 'u', permissions: {}).displayName, 'a@x.com');
     });
 
     testWidgets('Assign teachers opens the class list, with no line of help under the title',
@@ -158,7 +147,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('sign_out_button')));
       await tester.pumpAndSettle();
       expect(
-        find.text("You'll need to sign in again to access the College Head portal."),
+        find.text("You'll need to sign in again to access the portal."),
         findsOneWidget,
       );
 

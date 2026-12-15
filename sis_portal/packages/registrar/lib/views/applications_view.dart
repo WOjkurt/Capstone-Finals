@@ -843,7 +843,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Create the student portal login for ${app.form?.fullName ?? "this student"}.'),
+            Text('Create the portal login for ${app.form?.fullName ?? "this student"}.'),
             const SizedBox(height: 12),
             TextField(
               key: const ValueKey('create_login_email_field'),

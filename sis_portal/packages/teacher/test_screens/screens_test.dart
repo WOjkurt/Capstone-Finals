@@ -15,6 +15,7 @@ import 'package:sis_teacher_app/injection.dart';
 import 'package:sis_teacher_app/services/auth_service.dart';
 
 import '../test/menu_test.dart' show FakeAuthService, buildTeacherApp;
+import '../test/role_permissions.dart';
 
 Future<void> _loadFonts() async {
   final inter = FontLoader('Inter');
@@ -120,6 +121,7 @@ void main() {
         role: head ? 4 : 3,
         roleName: head ? 'Program Head' : 'Teacher',
         userId: 't1',
+        permissions: head ? programHeadPermissions : teacherPermissions,
         fullName: 'Ben Teach',
       );
       await tester.pumpWidget(RepaintBoundary(key: _boundary, child: buildTeacherApp(auth)));

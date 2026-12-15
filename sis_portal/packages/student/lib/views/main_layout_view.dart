@@ -29,30 +29,28 @@ class MainLayoutView extends StatefulWidget {
 
   const MainLayoutView({super.key, required this.auth});
 
-  static List<Map<String, dynamic>> buildNavItems({
-    required int role,
-    required String roleName,
-  }) {
+  /// Only the pages in [permissions] are listed. Profile is everyone's.
+  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions) {
     return [
-      {
+      if (permissions.contains('own-schedule')) {
         'title': 'My Schedule',
         'label': 'Schedule', // short label for BottomNavigationBar
         'icon': Icons.calendar_today_outlined,
         'activeIcon': Icons.calendar_today_rounded,
       },
-      {
+      if (permissions.contains('own-grades')) {
         'title': 'My Grades',
         'label': 'Grades',
         'icon': Icons.grade_outlined,
         'activeIcon': Icons.grade_rounded,
       },
-      {
+      if (permissions.contains('own-clearance')) {
         'title': 'Clearance Status',
         'label': 'Clearance',
         'icon': Icons.verified_user_outlined,
         'activeIcon': Icons.verified_user_rounded,
       },
-      {
+      if (permissions.contains('own-enrollment')) {
         'title': 'Enrollment',
         'label': 'Enroll',
         'icon': Icons.how_to_reg_outlined,
@@ -74,10 +72,7 @@ class MainLayoutView extends StatefulWidget {
 class _MainLayoutViewState extends State<MainLayoutView> {
   int _selectedIndex = 0;
 
-  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(
-        role: widget.auth.role,
-        roleName: widget.auth.roleName,
-      );
+  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(widget.auth.permissions);
 
   void _onSelectTab(int index) {
     setState(() {
@@ -85,29 +80,42 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     });
   }
 
+  /// Looked up by menu title rather than by position, so the nav list and the
+  /// pages behind it cannot drift apart.
+  Widget _pageFor(String title) {
+    switch (title) {
+      case 'My Schedule':
+        return BlocProvider<ScheduleBloc>(
+          create: (_) => getIt<ScheduleBloc>(),
+          child: ScheduleView(userId: widget.auth.userId),
+        );
+      case 'My Grades':
+        return BlocProvider<GradesBloc>(
+          create: (_) => getIt<GradesBloc>(),
+          child: GradesView(userId: widget.auth.userId),
+        );
+      case 'Clearance Status':
+        return BlocProvider<ClearanceBloc>(
+          create: (_) => getIt<ClearanceBloc>(),
+          child: ClearanceStatusView(userId: widget.auth.userId),
+        );
+      case 'Enrollment':
+        return const EnrollmentView();
+      case 'Profile':
+        return BlocProvider<ProfileBloc>(
+          create: (_) => getIt<ProfileBloc>(),
+          child: ProfileView(email: widget.auth.email),
+        );
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
   /// The shared content area — same for both layouts.
   Widget _buildContentStack(int currentIndex) {
     return IndexedStack(
       index: currentIndex,
-      children: [
-        BlocProvider<ScheduleBloc>(
-          create: (_) => getIt<ScheduleBloc>(),
-          child: ScheduleView(userId: widget.auth.userId),
-        ),
-        BlocProvider<GradesBloc>(
-          create: (_) => getIt<GradesBloc>(),
-          child: GradesView(userId: widget.auth.userId),
-        ),
-        BlocProvider<ClearanceBloc>(
-          create: (_) => getIt<ClearanceBloc>(),
-          child: ClearanceStatusView(userId: widget.auth.userId),
-        ),
-        const EnrollmentView(),
-        BlocProvider<ProfileBloc>(
-          create: (_) => getIt<ProfileBloc>(),
-          child: ProfileView(email: widget.auth.email),
-        ),
-      ],
+      children: [for (final item in _navItems) _pageFor(item['title'] as String)],
     );
   }
 
@@ -218,7 +226,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                           ),
                         ),
                         Text(
-                          'Student Portal',
+                          'Student',
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 13,

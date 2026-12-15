@@ -17,6 +17,7 @@ import 'package:sis_registrar_app/utils/file_download.dart';
 import 'package:sis_registrar_app/utils/study_load_pdf.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'package:sis_registrar_app/views/reports_view.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -168,7 +169,7 @@ void main() {
   });
 
   test('Reports is in the Registrar menu', () {
-    expect(MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar').map((i) => i['title']), contains('Reports'));
+    expect(MainLayoutView.buildNavItems(registrarPermissions).map((i) => i['title']), contains('Reports'));
   });
 
   group('ReportsView', () {

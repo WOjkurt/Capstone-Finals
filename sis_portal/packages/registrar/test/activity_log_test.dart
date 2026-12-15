@@ -10,6 +10,7 @@ import 'package:sis_registrar_app/repositories/activity_log_repository.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'package:sis_registrar_app/views/widgets/activity_log_browser.dart';
+import 'role_permissions.dart';
 
 class FakeAuthService implements AuthService {
   @override
@@ -66,7 +67,7 @@ void main() {
   });
 
   test('Activity log is a tab of Reports, not its own menu item', () {
-    final titles = MainLayoutView.buildNavItems(role: 2, roleName: 'Registrar').map((i) => i['title']);
+    final titles = MainLayoutView.buildNavItems(registrarPermissions).map((i) => i['title']);
     expect(titles, contains('Reports'));
     expect(titles, isNot(contains('Activity log')));
   });

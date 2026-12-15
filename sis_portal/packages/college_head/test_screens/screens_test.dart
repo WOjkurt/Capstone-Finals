@@ -24,6 +24,7 @@ import 'package:sis_college_head_app/views/main_layout_view.dart';
 
 import '../test/college_head_shell_test.dart' show TestAuthBloc;
 import '../test/test_helpers.dart';
+import '../test/role_permissions.dart';
 
 Future<void> _loadFonts() async {
   final inter = FontLoader('Inter');
@@ -102,7 +103,7 @@ void main() {
     tester.view.devicePixelRatio = 1.0;
     final client = MockClient(_api);
     final auth = AuthenticatedState(
-      email: 'carla@dbtc-cebu.edu.ph', role: 6, roleName: 'College Head', userId: 'c1', fullName: 'Carla Head');
+      email: 'carla@dbtc-cebu.edu.ph', role: 6, roleName: 'College Head', userId: 'c1', fullName: 'Carla Head', permissions: collegeHeadPermissions);
     final students = StudentsBloc(StudentRepository(MockAuthService(), client), AcademicSetupRepository(MockAuthService(), client));
     final faculty = FacultyBloc(TeacherRepository(MockAuthService(), client), ClassRepository(MockAuthService(), client),
         AcademicSetupRepository(MockAuthService(), client));

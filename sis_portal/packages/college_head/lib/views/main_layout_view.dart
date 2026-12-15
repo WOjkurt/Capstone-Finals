@@ -9,18 +9,40 @@ import 'profile_view.dart';
 import 'students_view.dart';
 import 'teaching_staff_view.dart';
 
+/// Says when a teacher was assigned, whichever faculty page it was done on.
+class FacultyMessages extends StatelessWidget {
+  final Widget child;
+
+  const FacultyMessages({super.key, required this.child});
+
+  @override
+  Widget build(BuildContext context) => BlocListener<FacultyBloc, FacultyState>(
+        listenWhen: (prev, curr) =>
+            curr.successMessage != null && curr.successMessage != prev.successMessage,
+        listener: (context, state) => ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(state.successMessage!), backgroundColor: AppColors.success),
+        ),
+        child: child,
+      );
+}
+
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
 
   const MainLayoutView({super.key, required this.auth});
 
-  /// Menu items in display order: only places to go.
-  static List<Map<String, dynamic>> buildNavItems() {
+  /// Menu items in display order: only places to go, and only the ones in [permissions].
+  /// Profile is everyone's.
+  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions) {
     return [
-      {'title': 'Students', 'icon': Icons.school_outlined, 'activeIcon': Icons.school_rounded},
-      {'title': 'Pending loads', 'icon': Icons.pending_actions_outlined, 'activeIcon': Icons.pending_actions_rounded},
-      {'title': 'Teaching staff', 'icon': Icons.groups_outlined, 'activeIcon': Icons.groups_rounded},
-      {'title': 'Assign teachers', 'icon': Icons.assignment_ind_outlined, 'activeIcon': Icons.assignment_ind_rounded},
+      if (permissions.contains('students'))
+        {'title': 'Students', 'icon': Icons.school_outlined, 'activeIcon': Icons.school_rounded},
+      if (permissions.contains('pending-loads'))
+        {'title': 'Pending loads', 'icon': Icons.pending_actions_outlined, 'activeIcon': Icons.pending_actions_rounded},
+      if (permissions.contains('teaching-staff'))
+        {'title': 'Teaching staff', 'icon': Icons.groups_outlined, 'activeIcon': Icons.groups_rounded},
+      if (permissions.contains('assign-teachers'))
+        {'title': 'Assign teachers', 'icon': Icons.assignment_ind_outlined, 'activeIcon': Icons.assignment_ind_rounded},
       {'title': 'Profile', 'icon': Icons.person_outline_rounded, 'activeIcon': Icons.person_rounded, 'gapBefore': true},
     ];
   }
@@ -32,7 +54,7 @@ class MainLayoutView extends StatefulWidget {
 class _MainLayoutViewState extends State<MainLayoutView> {
   int _selectedIndex = 0;
 
-  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems();
+  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(widget.auth.permissions);
 
   void _onSelectTab(int index) {
     setState(() {
@@ -75,12 +97,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
           Expanded(
             // Said here, once: both faculty tabs are alive at the same time, and each saying
             // "Teacher assigned" would show it twice.
-            child: BlocListener<FacultyBloc, FacultyState>(
-              listenWhen: (prev, curr) =>
-                  curr.successMessage != null && curr.successMessage != prev.successMessage,
-              listener: (context, state) => ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(state.successMessage!), backgroundColor: AppColors.success),
-              ),
+            child: FacultyMessages(
               child: IndexedStack(
                 index: currentIndex,
                 children: [
