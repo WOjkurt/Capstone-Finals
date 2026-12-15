@@ -376,7 +376,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('${load.subjectCode} rejected and marked Dropped.'),
+            content: Text('${load.subjectCode} rejected.'),
             backgroundColor: AppColors.success,
             behavior: SnackBarBehavior.floating,
           ),

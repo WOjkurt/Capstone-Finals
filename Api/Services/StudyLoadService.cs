@@ -1374,9 +1374,21 @@ public class StudyLoadService : IStudyLoadService
             .FirstOrDefaultAsync();
     }
 
+    /// <summary>
+    /// Adding a rejected subject back creates a new load and keeps the rejected one, so the same
+    /// subject would be listed twice. A rejection is listed only while it is the latest word on
+    /// its subject; the row itself stays in the database and the activity log.
+    /// </summary>
+    private static List<StudyLoad> WithoutSupersededRejections(List<StudyLoad> loads) =>
+        loads.Where(sl => sl.LoadStatus != StudyLoadStatus.Rejected ||
+                          !loads.Any(other => other.StudyLoadID != sl.StudyLoadID &&
+                                              other.Class?.SubjectID == sl.Class?.SubjectID &&
+                                              (other.LoadStatus != StudyLoadStatus.Rejected || other.CreatedAt > sl.CreatedAt)))
+            .ToList();
+
     public async Task<List<StudyLoadResponseDto>> GetByStudentAsync(Guid userId, Guid termId, bool isStudentCaller = false, int? callerRole = null)
     {
-        var loads = await _studyLoadRepository.GetByUserAndTermAsync(userId, termId);
+        var loads = WithoutSupersededRejections(await _studyLoadRepository.GetByUserAndTermAsync(userId, termId));
         var result = new List<StudyLoadResponseDto>();
 
         var ud = await _context.UserDetails.AsNoTracking().FirstOrDefaultAsync(u => u.UserID == userId);

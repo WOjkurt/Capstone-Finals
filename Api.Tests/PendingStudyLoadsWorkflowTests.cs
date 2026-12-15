@@ -696,6 +696,45 @@ public class PendingStudyLoadsWorkflowTests : IDisposable
     }
 
     [Fact]
+    public async Task RejectedLoad_AddedBack_IsListedOnce()
+    {
+        var reg = await CreateStaffUserAsync("reg_rej_once@dbtc-cebu.edu.ph", RoleUtils.Registrar);
+        var (student, _) = await CreateStudentAsync("std_rej_once@dbtc-cebu.edu.ph");
+        var (_, readded) = await CreateSubjectAndClassAsync("REJONCE1", "Rejected Then Added Back");
+        var (_, rejectedOnly) = await CreateSubjectAndClassAsync("REJONCE2", "Rejected And Left Out");
+
+        // REJONCE1 was rejected twice, so more than one old row has to stay out of the list.
+        StudyLoad Rejected(Guid classId, int minutesAgo) => new()
+        {
+            StudyLoadID = Guid.NewGuid(),
+            UserID = student.UserID,
+            ClassID = classId,
+            LoadStatus = StudyLoadStatus.Rejected,
+            CreatedAt = DateTime.UtcNow.AddMinutes(-minutesAgo)
+        };
+        var latest = Rejected(readded.ClassID, 5);
+        _context.StudyLoads.AddRange(Rejected(readded.ClassID, 10), latest, Rejected(rejectedOnly.ClassID, 5));
+        await _context.SaveChangesAsync();
+
+        // Not added back yet: one rejection per subject, the latest.
+        var before = await _studyLoadService.GetByStudentAsync(student.UserID, _term.TermID);
+        Assert.Equal(2, before.Count);
+        Assert.Contains(before, l => l.StudyLoadId == latest.StudyLoadID);
+
+        var added = await _studyLoadService.EnrollSingleAsync(
+            new EnrollSingleRequestDto { UserId = student.UserID, ClassId = readded.ClassID, AsPending = true },
+            reg.UserID, RoleUtils.Registrar);
+        Assert.True(added.Success);
+
+        var after = await _studyLoadService.GetByStudentAsync(student.UserID, _term.TermID);
+        Assert.Equal(added.StudyLoadId, Assert.Single(after, l => l.ClassId == readded.ClassID).StudyLoadId);
+        Assert.Single(after, l => l.ClassId == rejectedOnly.ClassID);
+
+        // Only the list changes: every rejected row is still on record.
+        Assert.Equal(3, await _context.StudyLoads.CountAsync(l => l.LoadStatus == StudyLoadStatus.Rejected));
+    }
+
+    [Fact]
     public async Task PatchStatus_OnlyPendingCanMoveToRejected_NonPendingToRejectedFails()
     {
         var reg = await CreateStaffUserAsync("reg_rej_patch@dbtc-cebu.edu.ph", RoleUtils.Registrar);
