@@ -139,7 +139,7 @@ void main() {
           expect(find.textContaining('Introduction to Human Computer'), findsWidgets, reason: 'My Classes shows the classes');
           check('My Classes');
 
-          for (final p in ['Grades', if (head) 'Program Overview', if (head) 'Faculty']) {
+          for (final p in ['Grades', if (head) 'Program Overview', if (head) 'Faculty', 'Profile']) {
             await tester.tap(find.byKey(ValueKey('nav_$p')));
             await tester.pumpAndSettle();
             if (p == 'Grades') expect(find.text(_students.first), findsWidgets, reason: 'the grade sheet shows the students');

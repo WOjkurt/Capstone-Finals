@@ -150,8 +150,8 @@ void main() {
   const expected = <int, List<String>>{
     1: [..._registrarMenu, 'Staff Management', 'Profile'],
     2: [..._registrarMenu, 'Profile'],
-    3: ['My Classes', 'Grades'],
-    4: ['My Classes', 'Grades', 'Program Overview', 'Faculty'],
+    3: ['My Classes', 'Grades', 'Profile'],
+    4: ['My Classes', 'Grades', 'Program Overview', 'Faculty', 'Profile'],
     5: ['My Schedule', 'My Grades', 'Clearance Status', 'Enrollment', 'Profile'],
     6: ['Students', 'Pending loads', 'Teaching staff', 'Assign teachers', 'Profile'],
     7: ['Student accounts', 'Profile'],
@@ -177,15 +177,15 @@ void main() {
         await signIn(tester, role);
         expect(menu(tester), expected[role]);
 
+        await tester.tap(find.byKey(const ValueKey('nav_Profile')));
+        await tester.pumpAndSettle();
         if (role == 5) {
-          await tester.tap(find.byKey(const ValueKey('nav_Profile')));
-          await tester.pumpAndSettle();
           await tester.scrollUntilVisible(find.byKey(const ValueKey('sign_out_button')), 200,
               scrollable: find.byType(Scrollable).last);
         }
         await tester.tap(find.byKey(const ValueKey('sign_out_button')));
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Log out').last);
+        await tester.tap(find.text(role == 5 ? 'Log out' : 'Sign out').last);
         await tester.pumpAndSettle();
 
         expect(find.text('Sign In to Portal'), findsOneWidget);

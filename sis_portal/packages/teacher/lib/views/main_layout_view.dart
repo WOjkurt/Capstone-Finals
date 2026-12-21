@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import '../blocs/auth_bloc.dart';
 import '../theme/app_theme.dart';
 import 'faculty_view.dart';
 import 'grades_view.dart';
 import 'my_classes_view.dart';
+import 'profile_view.dart';
 import 'program_overview_view.dart';
-import 'widgets/password_reset.dart';
 
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
@@ -15,7 +14,7 @@ class MainLayoutView extends StatefulWidget {
 
   /// Menu items in display order: only places to go. 'gapBefore' adds a little space to separate
   /// the Program Head pages from the teaching pages.
-  /// Only the pages in [permissions] are listed.
+  /// Only the pages in [permissions] are listed. Profile is everyone's.
   static List<Map<String, dynamic>> buildNavItems(Set<String> permissions) {
     return [
       if (permissions.contains('my-classes'))
@@ -43,6 +42,12 @@ class MainLayoutView extends StatefulWidget {
           'icon': Icons.people_outline_rounded,
           'activeIcon': Icons.people_rounded,
         },
+      {
+        'gapBefore': true,
+        'title': 'Profile',
+        'icon': Icons.person_outline_rounded,
+        'activeIcon': Icons.person_rounded,
+      },
     ];
   }
 
@@ -73,41 +78,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     });
   }
 
-  Future<void> _confirmLogout(BuildContext context) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      barrierDismissible: true,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Log out?'),
-        content: const Text(
-          "You'll need to sign in again to access the portal.",
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: TextButton.styleFrom(
-              foregroundColor: Colors.white,
-              backgroundColor: const Color(0xFF991B1B),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(6),
-              ),
-            ),
-            child: const Text('Log out'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed == true && context.mounted) {
-      context.read<AuthBloc>().add(LogoutRequested());
-    }
-  }
-
   static const double _compactBelow = 1280;
 
   /// Looked up by menu title rather than by position, so the nav list and the
@@ -128,6 +98,8 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         return const ProgramOverviewView();
       case 'Faculty':
         return const FacultyView();
+      case 'Profile':
+        return ProfileView(auth: widget.auth);
       default:
         return const SizedBox.shrink();
     }
@@ -177,20 +149,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     final initial = widget.auth.displayName.isNotEmpty
         ? widget.auth.displayName[0].toUpperCase()
         : 'T';
-    final signOut = IconButton(
-      key: const ValueKey('sign_out_button'),
-      tooltip: 'Sign out',
-      icon: const Icon(Icons.logout_rounded, size: 20),
-      color: AppColors.sidebarTextMuted,
-      onPressed: () => _confirmLogout(context),
-    );
-    final changePassword = IconButton(
-      key: const ValueKey('change_password_button'),
-      tooltip: 'Change password',
-      icon: const Icon(Icons.lock_reset_rounded, size: 20),
-      color: AppColors.sidebarTextMuted,
-      onPressed: () => confirmChangePassword(context, widget.auth.email),
-    );
     final avatar = CircleAvatar(
       radius: 17,
       backgroundColor: AppColors.sidebarBorder,
@@ -274,9 +232,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                             '${widget.auth.displayName} (${widget.auth.roleName})',
                         child: avatar,
                       ),
-                      const SizedBox(height: 6),
-                      changePassword,
-                      signOut,
                     ],
                   )
                 : Row(
@@ -307,8 +262,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
                           ],
                         ),
                       ),
-                      changePassword,
-                      signOut,
                     ],
                   ),
           ),
