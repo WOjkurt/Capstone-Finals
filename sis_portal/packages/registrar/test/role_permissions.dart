@@ -2,5 +2,5 @@
 const registrarPermissions = {
   'dashboard', 'enrollment', 'students', 'pending-loads', 'grades', 'reports', 'accounts', 'setup',
 };
-const adminPermissions = {...registrarPermissions, 'staff', 'teaching-staff', 'assign-teachers'};
+const adminPermissions = {...registrarPermissions, 'staff'};
 const accountingPermissions = {'accounts'};

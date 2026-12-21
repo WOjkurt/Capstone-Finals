@@ -53,7 +53,7 @@ public static class RolePermissions
 
     private static readonly Dictionary<int, string[]> ByRole = new()
     {
-        [RoleUtils.Admin] = [.. Registrar, Permissions.Staff, Permissions.TeachingStaff, Permissions.AssignTeachers],
+        [RoleUtils.Admin] = [.. Registrar, Permissions.Staff],
         [RoleUtils.Registrar] = Registrar,
         [RoleUtils.Accounting] = [Permissions.Accounts],
         [RoleUtils.CollegeHead] =

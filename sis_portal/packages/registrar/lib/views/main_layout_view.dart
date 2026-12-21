@@ -20,30 +20,10 @@ import 'reports_view.dart';
 import 'setup_view.dart';
 import 'staff_management_view.dart';
 
-/// A page from another part of the portal, listed in this menu for whoever holds [permission].
-class ExtraPage {
-  final String permission;
-  final String title;
-  final IconData icon;
-  final IconData activeIcon;
-  final Widget page;
-
-  const ExtraPage({
-    required this.permission,
-    required this.title,
-    required this.icon,
-    required this.activeIcon,
-    required this.page,
-  });
-}
-
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
 
-  /// An Admin also gets the College Head's teacher pages.
-  final List<ExtraPage> extraPages;
-
-  const MainLayoutView({super.key, required this.auth, this.extraPages = const []});
+  const MainLayoutView({super.key, required this.auth});
 
   /// Menu items in display order: only places to go, nothing else. 'gapBefore' adds a little
   /// space to separate groups; 'badge' names the count shown next to the item.
@@ -51,7 +31,7 @@ class MainLayoutView extends StatefulWidget {
   /// Only the pages in [permissions] are listed, so Accounting gets one page and nothing else --
   /// not a Registrar menu with items greyed out, because a menu full of things you may not touch
   /// invites people to try. The API and the row-level security policies refuse the rest regardless.
-  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions, {List<ExtraPage> extraPages = const []}) {
+  static List<Map<String, dynamic>> buildNavItems(Set<String> permissions) {
     final all = <Map<String, dynamic>>[
       {
         'permission': 'dashboard',
@@ -121,8 +101,6 @@ class MainLayoutView extends StatefulWidget {
         'icon': Icons.settings_outlined,
         'activeIcon': Icons.settings_rounded,
       },
-      for (final p in extraPages)
-        {'permission': p.permission, 'title': p.title, 'icon': p.icon, 'activeIcon': p.activeIcon},
       {
         'permission': 'staff',
         'title': 'Staff Management',
@@ -189,10 +167,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     super.dispose();
   }
 
-  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(
-    widget.auth.permissions,
-    extraPages: widget.extraPages,
-  );
+  List<Map<String, dynamic>> get _navItems => MainLayoutView.buildNavItems(widget.auth.permissions);
 
   /// Where a Grades heading lands. Several share one screen on purpose -- checking a sheet,
   /// fixing a mark and releasing a term are one piece of work -- so what differs between them is
@@ -306,9 +281,6 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         return const StaffManagementView();
       case 'Student accounts':
         return AccountingView(role: widget.auth.role);
-    }
-    for (final p in widget.extraPages) {
-      if (p.title == title) return p.page;
     }
     return const SizedBox.shrink();
   }

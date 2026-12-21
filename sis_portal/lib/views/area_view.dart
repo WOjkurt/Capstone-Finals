@@ -18,7 +18,7 @@ class AreaView extends StatelessWidget {
 
   const AreaView({super.key, required this.auth, required this.onSignOut});
 
-  static const _admin = 1, _teacher = 3, _programHead = 4, _student = 5, _collegeHead = 6;
+  static const _teacher = 3, _programHead = 4, _student = 5, _collegeHead = 6;
 
   /// Loads every part at once. Widget tests run on a fake clock, where a download that started in
   /// one test never finishes in the next.
@@ -35,11 +35,6 @@ class AreaView extends StatelessWidget {
         _student => _Loaded(load: student.loadLibrary, builder: _studentArea),
         _teacher || _programHead => _Loaded(load: teacher.loadLibrary, builder: _teacherArea),
         _collegeHead => _Loaded(load: college_head.loadLibrary, builder: _collegeHeadArea),
-        // An Admin works from the Registrar's menu, with the College Head's teacher pages added.
-        _admin => _Loaded(
-            load: () => Future.wait([registrar.loadLibrary(), college_head.loadLibrary()]),
-            builder: _adminArea,
-          ),
         _ => _Loaded(load: registrar.loadLibrary, builder: _registrarArea),
       };
 
@@ -82,34 +77,6 @@ class AreaView extends StatelessWidget {
         fullName: auth.fullName,
         permissions: auth.permissions,
         onSignOut: onSignOut,
-      );
-
-  Widget _adminArea() => college_head.TeacherPagesScope(
-        child: registrar.RegistrarPortal(
-          email: auth.email,
-          role: auth.role,
-          roleName: auth.roleName,
-          userId: auth.userId,
-          fullName: auth.fullName,
-          permissions: auth.permissions,
-          onSignOut: onSignOut,
-          extraPages: [
-            registrar.ExtraPage(
-              permission: 'teaching-staff',
-              title: 'Teaching staff',
-              icon: Icons.groups_outlined,
-              activeIcon: Icons.groups_rounded,
-              page: college_head.TeachingStaffPage(),
-            ),
-            registrar.ExtraPage(
-              permission: 'assign-teachers',
-              title: 'Assign teachers',
-              icon: Icons.assignment_ind_outlined,
-              activeIcon: Icons.assignment_ind_rounded,
-              page: college_head.AssignTeachersPage(),
-            ),
-          ],
-        ),
       );
 }
 

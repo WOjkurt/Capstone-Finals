@@ -7,7 +7,7 @@ permissions their role holds (`Api/Auth/Permissions.cs`), and the menu shows onl
 |---|---|
 | `lib/` | Sign in, sign up, verify email, and choosing the area for a role |
 | `packages/registrar` | Registrar, Admin and Accounting pages |
-| `packages/college_head` | College Head pages; Teaching staff and Assign teachers also show for an Admin |
+| `packages/college_head` | College Head pages |
 | `packages/teacher` | Teacher and Program Head pages |
 | `packages/student` | Student pages, and the public enrollment form |
 | `redirect/` | The page for the old addresses (app3, app4, app5) |

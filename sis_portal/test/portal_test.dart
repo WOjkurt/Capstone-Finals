@@ -64,7 +64,7 @@ const _registrar = [
   'dashboard', 'enrollment', 'students', 'pending-loads', 'grades', 'reports', 'accounts', 'setup',
 ];
 const _roles = <int, (String, List<String>)>{
-  1: ('Admin', [..._registrar, 'staff', 'teaching-staff', 'assign-teachers']),
+  1: ('Admin', [..._registrar, 'staff']),
   2: ('Registrar', _registrar),
   3: ('Teacher', ['my-classes', 'grade-entry']),
   4: ('Program Head', ['my-classes', 'grade-entry', 'program-overview', 'program-faculty']),
@@ -148,7 +148,7 @@ void main() {
           200)));
 
   const expected = <int, List<String>>{
-    1: [..._registrarMenu, 'Teaching staff', 'Assign teachers', 'Staff Management', 'Profile'],
+    1: [..._registrarMenu, 'Staff Management', 'Profile'],
     2: [..._registrarMenu, 'Profile'],
     3: ['My Classes', 'Grades'],
     4: ['My Classes', 'Grades', 'Program Overview', 'Faculty'],
@@ -168,18 +168,6 @@ void main() {
       });
     });
   }
-
-  testWidgets('an Admin opens the College Head\'s teacher pages without another site', (tester) async {
-    await offline(() async {
-      await open(tester);
-      await signIn(tester, 1);
-      await tester.tap(find.byKey(const ValueKey('nav_Assign teachers')));
-      await tester.pumpAndSettle();
-
-      expect(find.byKey(const ValueKey('class_search_field')), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  });
 
   testWidgets('signing out returns to the sign-in page, and the next person gets their own menu', (tester) async {
     await offline(() async {

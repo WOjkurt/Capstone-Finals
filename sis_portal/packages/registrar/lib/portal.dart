@@ -12,8 +12,6 @@ import 'injection.dart';
 import 'theme/app_theme.dart';
 import 'views/main_layout_view.dart';
 
-export 'views/main_layout_view.dart' show ExtraPage;
-
 /// The Registrar's office and the Accounting Office, for somebody the portal has already signed in. This is the only way into this package;
 /// the sign-in page is the portal's.
 class RegistrarPortal extends StatefulWidget {
@@ -23,9 +21,6 @@ class RegistrarPortal extends StatefulWidget {
   final String userId;
   final String? fullName;
   final Set<String> permissions;
-
-  /// Pages from another part of the portal, for an Admin.
-  final List<ExtraPage> extraPages;
 
   /// Called when the person signs out. The portal does the signing out.
   final VoidCallback onSignOut;
@@ -39,7 +34,6 @@ class RegistrarPortal extends StatefulWidget {
     required this.permissions,
     required this.onSignOut,
     this.fullName,
-    this.extraPages = const [],
   });
 
   @override
@@ -80,7 +74,7 @@ class _RegistrarPortalState extends State<RegistrarPortal> {
         title: 'DBTC-Cebu Portal',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.lightTheme,
-        home: MainLayoutView(auth: auth, extraPages: widget.extraPages),
+        home: MainLayoutView(auth: auth),
       ),
     );
   }

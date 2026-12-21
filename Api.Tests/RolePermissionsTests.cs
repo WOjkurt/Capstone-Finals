@@ -20,7 +20,7 @@ public class RolePermissionsTests
     private static readonly int[] Roles = Enumerable.Range(RoleUtils.Admin, RoleUtils.Accounting).ToArray();
 
     [Theory]
-    [InlineData(RoleUtils.Admin, "accounts,assign-teachers,dashboard,enrollment,grades,pending-loads,reports,setup,staff,students,teaching-staff")]
+    [InlineData(RoleUtils.Admin, "accounts,dashboard,enrollment,grades,pending-loads,reports,setup,staff,students")]
     [InlineData(RoleUtils.Registrar, "accounts,dashboard,enrollment,grades,pending-loads,reports,setup,students")]
     [InlineData(RoleUtils.Teacher, "grade-entry,my-classes")]
     [InlineData(RoleUtils.ProgramHead, "grade-entry,my-classes,program-faculty,program-overview")]
@@ -47,8 +47,8 @@ public class RolePermissionsTests
     [InlineData(Permissions.Accounts, typeof(EnrollmentHoldsController), nameof(EnrollmentHoldsController.Add))]
     [InlineData(Permissions.Setup, typeof(AcademicTermsController), nameof(AcademicTermsController.Create))]
     [InlineData(Permissions.Staff, typeof(AdminStaffController), nameof(AdminStaffController.GetAllStaff))]
-    // The Program Head assigns teachers too, from their own Faculty page.
-    [InlineData(Permissions.AssignTeachers, typeof(ClassesController), nameof(ClassesController.AssignTeacher), RoleUtils.ProgramHead)]
+    // The Program Head assigns teachers too, from their own Faculty page. An Admin is let in but has no page for it.
+    [InlineData(Permissions.AssignTeachers, typeof(ClassesController), nameof(ClassesController.AssignTeacher), RoleUtils.Admin, RoleUtils.ProgramHead)]
     [InlineData(Permissions.ProgramFaculty, typeof(ClassesController), nameof(ClassesController.AssignTeacher), RoleUtils.Admin, RoleUtils.CollegeHead)]
     [InlineData(Permissions.ProgramOverview, typeof(ClassesController), nameof(ClassesController.CreateSchedule), RoleUtils.Admin, RoleUtils.CollegeHead)]
     [InlineData(Permissions.GradeEntry, typeof(GradesController), nameof(GradesController.SubmitGradeBatch))]
