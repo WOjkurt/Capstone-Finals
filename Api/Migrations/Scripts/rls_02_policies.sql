@@ -251,6 +251,12 @@ DROP POLICY IF EXISTS "EnrollmentApplications_accounting_read" ON "EnrollmentApp
 CREATE POLICY "EnrollmentApplications_accounting_read" ON "EnrollmentApplications" FOR SELECT
   USING (app.is_accounting() AND "Status" IN (1, 2, 4, 5));
 
+-- A new applicant's first sign-in looks for their approved application before any user is
+-- known: only the verified email is set. That one row, and only until it has an account. See rls_13.
+DROP POLICY IF EXISTS "EnrollmentApplications_first_signin" ON "EnrollmentApplications";
+CREATE POLICY "EnrollmentApplications_first_signin" ON "EnrollmentApplications" FOR SELECT
+  USING (app.email() <> '' AND "Status" = 2 AND "StudentUserID" IS NULL AND LOWER("SchoolEmail") = app.email());
+
 DROP POLICY IF EXISTS "EnrollmentApplications_write" ON "EnrollmentApplications";
 CREATE POLICY "EnrollmentApplications_write" ON "EnrollmentApplications" FOR ALL
   USING (app.is_staff()) WITH CHECK (app.is_staff());
@@ -274,11 +280,18 @@ CREATE POLICY "DocumentRequests_write" ON "DocumentRequests" FOR ALL
 -- heads, and whether a student has paid is none of a teacher's business. Writable by the
 -- Accounting Office ALONE -- not the Registrar, not an Admin -- because the office that collects
 -- the money is the office that says what was settled. The Registrar and the College Head may
--- look and change nothing. See rls_08.
+-- look and change nothing. See rls_08. A student also reads their own rows, for their payment
+-- statement (rls_09); this file had the older policy without that, which would have emptied
+-- every statement had it been run again.
 ALTER TABLE "PaymentStatuses" ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "PaymentStatuses_read" ON "PaymentStatuses";
 CREATE POLICY "PaymentStatuses_read" ON "PaymentStatuses" FOR SELECT
-  USING (app.is_registrar() OR app.is_accounting() OR app.role() = 6);
+  USING (
+    app.is_registrar()
+    OR app.is_accounting()
+    OR app.role() = 6
+    OR (app.is_student() AND app.owns("UserID"))
+  );
 DROP POLICY IF EXISTS "PaymentStatuses_write" ON "PaymentStatuses";
 CREATE POLICY "PaymentStatuses_write" ON "PaymentStatuses" FOR ALL
   USING (app.is_accounting())

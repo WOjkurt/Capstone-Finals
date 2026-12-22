@@ -317,16 +317,33 @@ public class ReenrollmentSaveFailureTests : IDisposable
     public async Task AUniqueViolation_IsStillReportedAsAlreadySent()
     {
         var dto = await ReadyToSend();
-        _context.FailWith = Postgres("23505", "duplicate key value violates unique constraint \"idx_one_application_per_term\"");
+        _context.FailWith = Postgres("23505", "duplicate key value violates unique constraint \"UQ_EnrollmentApplications_Student_Term\"",
+            "UQ_EnrollmentApplications_Student_Term");
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SubmitAsync(_student, dto, Open));
 
         Assert.Contains("already sent", ex.Message);
     }
 
-    private static DbUpdateException Postgres(string sqlState, string message) =>
+    /// <summary>
+    /// Another unique index is not "already sent". The school email index used to be, and a second
+    /// re-enrollment was told it had been sent when it had not (A3, 21 Dec).
+    /// </summary>
+    [Fact]
+    public async Task AnotherUniqueViolation_IsNotCalledAlreadySent()
+    {
+        var dto = await ReadyToSend();
+        _context.FailWith = Postgres("23505", "duplicate key value violates unique constraint \"UQ_EnrollmentApplications_SchoolEmail\"",
+            "UQ_EnrollmentApplications_SchoolEmail");
+
+        var ex = await Assert.ThrowsAsync<DbUpdateException>(() => _service.SubmitAsync(_student, dto, Open));
+
+        Assert.DoesNotContain("already sent", ex.Message);
+    }
+
+    private static DbUpdateException Postgres(string sqlState, string message, string? constraint = null) =>
         new("An error occurred while saving the entity changes.",
-            new Npgsql.PostgresException(message, "ERROR", "ERROR", sqlState));
+            new Npgsql.PostgresException(message, "ERROR", "ERROR", sqlState, constraintName: constraint));
 
     /// <summary>An InMemory context whose save can be made to fail the way Postgres would.</summary>
     private sealed class ThrowingDbContext : TestAppDbContext

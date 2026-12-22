@@ -505,4 +505,111 @@ public class EnrollmentConfirmationTests : IDisposable
         var listed = await _service.GetApplicationsAsync(EnrollmentApplicationStatus.Confirmed);
         Assert.Equal(id, Assert.Single(listed).ApplicationID);
     }
+
+    // ── Batch 2 of the 21 Dec bug list ────────────────────────────────────────
+
+    private async Task<Api.Domain.IdentityAccess.User> UserAsync(string email, int role = 5)
+    {
+        var user = new Api.Domain.IdentityAccess.User { UserID = Guid.NewGuid(), Email = email, FirebaseUID = "fb-" + email, Role = role, IsActive = true };
+        _context.Users.Add(user);
+        await _context.SaveChangesAsync();
+        return user;
+    }
+
+    private async Task<Guid> ApprovedWithEmailAsync(string email)
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Approved);
+        var row = await _context.EnrollmentApplications.SingleAsync(a => a.ApplicationID == id);
+        row.SchoolEmail = email;
+        await _context.SaveChangesAsync();
+        return id;
+    }
+
+    [Fact]
+    public async Task D2_CreateLogin_RefusesAStaffAccount_AnotherAddress_AndAnAccountAlreadyTaken()
+    {
+        var id = await ApprovedWithEmailAsync("ana.cruz@dbtc-cebu.edu.ph");
+        await UserAsync("ana.cruz@dbtc-cebu.edu.ph");
+        var staff = await UserAsync("clerk@dbtc-cebu.edu.ph", role: 2);
+
+        var other = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LinkAccountAsync(id, staff.Email, _registrar));
+        Assert.Contains("ana.cruz@dbtc-cebu.edu.ph", other.Message);
+
+        // With no school email on the application, the account itself is checked.
+        var bare = await ApplicationAsync(EnrollmentApplicationStatus.Approved);
+        var notStudent = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LinkAccountAsync(bare, staff.Email, _registrar));
+        Assert.Contains("staff", notStudent.Message);
+
+        await _service.LinkAccountAsync(id, "Ana.Cruz@dbtc-cebu.edu.ph ", _registrar);
+        var taken = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.LinkAccountAsync(bare, "ana.cruz@dbtc-cebu.edu.ph", _registrar));
+        Assert.Contains("already", taken.Message);
+        Assert.Null((await RowAsync(bare)).StudentUserID);
+    }
+
+    [Fact]
+    public async Task N3_CreateLogin_KeepsATransfereeATransferee()
+    {
+        var id = await ApprovedWithEmailAsync("bea@dbtc-cebu.edu.ph");
+        (await _context.EnrollmentForms.SingleAsync(f => f.ApplicationID == id)).StudentType = 3;
+        await _context.SaveChangesAsync();
+        var user = await UserAsync("bea@dbtc-cebu.edu.ph");
+
+        await _service.LinkAccountAsync(id, user.Email, _registrar);
+
+        Assert.Equal(3, (await _context.UserDetails.SingleAsync(d => d.UserID == user.UserID)).StudentType);
+    }
+
+    [Fact]
+    public async Task A10_Withdrawing_WithdrawsTheTermsSubjects_AndRecordsThem()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active);   // one Enrolled subject
+        var student = (await RowAsync(id)).StudentUserID!.Value;
+        await AddLoadAsync(student, StudyLoadStatus.Pending, _term);
+        var otherTerm = Guid.NewGuid();
+        _context.AcademicTerms.Add(new AcademicTerm { TermID = otherTerm, SchoolYear = "2025-2026", Semester = 1 });
+        await AddLoadAsync(student, StudyLoadStatus.Enrolled, otherTerm);
+
+        await _service.WithdrawEnrollmentAsync(id, "Moved to Manila", _registrar);
+
+        var loads = await _context.StudyLoads.AsNoTracking().Include(l => l.Class).Where(l => l.UserID == student).ToListAsync();
+        Assert.Equal(new[] { StudyLoadStatus.Withdrawn, StudyLoadStatus.Rejected }.Order(),
+            loads.Where(l => l.Class!.TermID == _term).Select(l => l.LoadStatus).Order());
+        Assert.Equal(StudyLoadStatus.Enrolled, loads.Single(l => l.Class!.TermID == otherTerm).LoadStatus);   // other terms untouched
+        var change = Assert.Single(_context.StudyLoadChanges.AsNoTracking());
+        Assert.Equal((StudyLoadChangeKinds.Withdrawn, "Enrollment withdrawn: Moved to Manila"), (change.Kind, change.Reason));
+    }
+
+    [Fact]
+    public async Task A3_AReEnrollmentWithNoSchoolEmailOfItsOwn_ShowsTheAccountsEmail()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active);
+        var row = await _context.EnrollmentApplications.SingleAsync(a => a.ApplicationID == id);
+        row.IsReturning = true;
+        _context.Users.Add(new Api.Domain.IdentityAccess.User
+        {
+            UserID = row.StudentUserID!.Value, Email = "ana.cruz@dbtc-cebu.edu.ph", FirebaseUID = "fb", Role = 5, IsActive = true
+        });
+        await _context.SaveChangesAsync();
+
+        Assert.Equal("ana.cruz@dbtc-cebu.edu.ph", (await _service.GetApplicationByIdAsync(id))!.SchoolEmail);
+        Assert.Equal("ana.cruz@dbtc-cebu.edu.ph", (await _service.GetApplicationsAsync()).Single().SchoolEmail);
+    }
+
+    [Fact]
+    public async Task ASchoolEmailOnARejectedApplication_CanBeGivenToTheNewOne()
+    {
+        var first = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+        await _service.UpdateSchoolEmailAsync(first, "ana.cruz@dbtc-cebu.edu.ph", _registrar);
+        await _service.RejectApplicationAsync(first, _registrar, "Incomplete requirements");
+        var second = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+
+        await _service.UpdateSchoolEmailAsync(second, "ana.cruz@dbtc-cebu.edu.ph", _registrar);
+
+        Assert.Equal("ana.cruz@dbtc-cebu.edu.ph", (await RowAsync(second)).SchoolEmail);
+        Assert.Null((await RowAsync(first)).SchoolEmail);
+
+        // A live application still holds its address.
+        var third = await ApplicationAsync(EnrollmentApplicationStatus.Pending);
+        await Assert.ThrowsAsync<DuplicateSchoolEmailException>(() => _service.UpdateSchoolEmailAsync(third, "ana.cruz@dbtc-cebu.edu.ph", _registrar));
+    }
 }

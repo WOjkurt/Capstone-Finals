@@ -12,6 +12,7 @@ using Api.Auth;
 using Api.Domain.Audit;
 using Api.Services.Mail;
 using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace Api.Services;
 
@@ -352,17 +353,25 @@ public class EnrollmentService : IEnrollmentService
 
     public async Task<Guid> CreateApplicationAsync(CreateEnrollmentApplicationDto dto, Guid createdByUserId)
     {
+        // Two staff processing one form at the same moment both saw it unprocessed and both made
+        // an application. The form's row is now locked until this one is saved, and read afresh.
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+        if (_context.Database.IsNpgsql())
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"EnrollmentResponses\" WHERE \"ResponseID\" = {dto.ResponseID} FOR UPDATE");
+        }
         var response = await _responseRepository.GetByIdAsync(dto.ResponseID);
         if (response == null)
         {
             throw new KeyNotFoundException($"EnrollmentResponse with ID '{dto.ResponseID}' was not found.");
         }
+        if (_context.Database.IsNpgsql()) await _context.Entry(response).ReloadAsync();
         if (response.IsProcessed)
         {
-            throw new InvalidOperationException($"EnrollmentResponse with ID '{dto.ResponseID}' has already been processed.");
+            throw new InvalidOperationException("This form has already been processed, maybe by someone else just now. Refresh the list.");
         }
 
-        await using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
             var application = new EnrollmentApplication
@@ -405,13 +414,37 @@ public class EnrollmentService : IEnrollmentService
     }
 
     /// <summary>
+    /// Two staff acting on one application at the same moment take turns. The row is locked until
+    /// the action is saved, and the second reads it afresh, so it sees that the first has already
+    /// approved, rejected or withdrawn it instead of overwriting that (the last save used to win,
+    /// so an applicant could be emailed "accepted" and end up rejected). On the in-memory test
+    /// database there is no lock and no transaction.
+    /// </summary>
+    private static string Truncate(string text, int max) => text.Length <= max ? text : text[..max];
+
+    private async Task<(EnrollmentApplication? Application, IDbContextTransaction? Turn)> LockApplicationAsync(Guid applicationId)
+    {
+        IDbContextTransaction? turn = null;
+        if (_context.Database.IsNpgsql() && _context.Database.CurrentTransaction == null)
+        {
+            turn = await _context.Database.BeginTransactionAsync();
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT 1 FROM \"EnrollmentApplications\" WHERE \"ApplicationID\" = {applicationId} FOR UPDATE");
+        }
+        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        if (application != null && turn != null) await _context.Entry(application).ReloadAsync();
+        return (application, turn);
+    }
+
+    /// <summary>
     /// Approves the enrollment. This is what opens the login for a new applicant, so it needs the
     /// enrollment fee, or a written reason, first (Kurt, 2026-12-15).
     /// </summary>
     public async Task ApproveApplicationAsync(
         Guid applicationId, Guid reviewedByUserId, int? yearLevelOverride = null, string? unpaidFeeReason = null)
     {
-        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        var (application, turn) = await LockApplicationAsync(applicationId);
+        await using var _ = turn;
         if (application == null)
         {
             throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -451,11 +484,13 @@ public class EnrollmentService : IEnrollmentService
             }
             application.Status = EnrollmentApplicationStatus.Active;
             await _applicationRepository.UpdateAsync(application);
+            if (turn != null) await turn.CommitAsync();
             return;
         }
 
         application.Status = EnrollmentApplicationStatus.Approved; // 2 = Approved
         await _applicationRepository.UpdateAsync(application);
+        if (turn != null) await turn.CommitAsync();
 
         // A returning student never reaches here: they already have an account and a school
         // email, and the branch above sent them straight to Active.
@@ -467,7 +502,8 @@ public class EnrollmentService : IEnrollmentService
 
     public async Task RejectApplicationAsync(Guid applicationId, Guid reviewedByUserId, string? reason)
     {
-        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        var (application, turn) = await LockApplicationAsync(applicationId);
+        await using var _ = turn;
         if (application == null)
         {
             throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -494,11 +530,13 @@ public class EnrollmentService : IEnrollmentService
         application.RejectedAt = DateTime.UtcNow;
         application.RejectionReason = trimmed;
         await _applicationRepository.UpdateAsync(application);
+        if (turn != null) await turn.CommitAsync();
     }
 
     public async Task<EnrollmentApplicationResponseDto> LinkAccountAsync(Guid applicationId, string email, Guid reviewedByUserId)
     {
-        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        var (application, turn) = await LockApplicationAsync(applicationId);
+        await using var _ = turn;
         if (application == null)
         {
             throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -509,10 +547,28 @@ public class EnrollmentService : IEnrollmentService
             throw new InvalidOperationException($"Application cannot be linked because its current status is not Approved (Status: {application.Status}).");
         }
 
-        var user = await _userRepository.GetByEmailAsync(email);
+        // The login is the school email issued on this application, and nothing else: any account
+        // with no profile used to do, a staff member's or another applicant's included.
+        var wanted = email.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(application.SchoolEmail) &&
+            !string.Equals(application.SchoolEmail.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"This application's school email is {application.SchoolEmail}. Create the login with that address.");
+        }
+
+        var user = await _userRepository.GetByEmailAsync(wanted);
         if (user == null)
         {
             throw new InvalidOperationException("No account found for this email. The student must log in at least once before linking.");
+        }
+        if (user.Role != RoleUtils.Student)
+        {
+            throw new InvalidOperationException("That email belongs to a staff account, not a student.");
+        }
+        if (await _context.EnrollmentApplications.AnyAsync(a => a.StudentUserID == user.UserID && a.ApplicationID != applicationId))
+        {
+            throw new InvalidOperationException("That account already belongs to another application.");
         }
 
         var existingUserDetails = await _userDetailsRepository.GetByUserIdAsync(user.UserID);
@@ -548,7 +604,7 @@ public class EnrollmentService : IEnrollmentService
         Guid? curriculumId = await new CurriculumService(_context)
             .ForBatchAsync(application.ProgramID, CurriculumService.BatchYear(termYear, form.YearLevel));
 
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        var transaction = turn ?? await _context.Database.BeginTransactionAsync();
         try
         {
             var userDetails = new UserDetails
@@ -560,7 +616,8 @@ public class EnrollmentService : IEnrollmentService
                 LRN = studentLrn,
                 ProgramID = application.ProgramID,
                 CurriculumID = curriculumId,
-                StudentType = 1,   // New
+                // New, or a transferee as the form says: the Transferees report lists them from day one.
+                StudentType = form.StudentType == 3 ? 3 : 1,
                 StudentStatus = 1, // Enrolled
                 YearLevel = form.YearLevel, // Read from form (may have been overridden by registrar at approval time)
                 IsRegular = true
@@ -761,7 +818,8 @@ public class EnrollmentService : IEnrollmentService
     public async Task<EnrollmentApplicationResponseDto> ConfirmEnrollmentAsync(
         Guid applicationId, Guid confirmedByUserId, string? unpaidFeeReason = null)
     {
-        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        var (application, turn) = await LockApplicationAsync(applicationId);
+        await using var _ = turn;
         if (application == null)
         {
             throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -796,6 +854,7 @@ public class EnrollmentService : IEnrollmentService
         application.ConfirmedAt = DateTime.UtcNow;
         application.ConfirmedByUserID = confirmedByUserId;
         await _applicationRepository.UpdateAsync(application);
+        if (turn != null) await turn.CommitAsync();
 
         // Telling the student never undoes the confirmation: a mail failure is recorded in the
         // activity log, where the Registrar can see it and use Re-send.
@@ -917,7 +976,8 @@ public class EnrollmentService : IEnrollmentService
     public async Task<EnrollmentApplicationResponseDto> WithdrawEnrollmentAsync(
         Guid applicationId, string? reason, Guid withdrawnByUserId)
     {
-        var application = await _applicationRepository.GetByIdAsync(applicationId);
+        var (application, turn) = await LockApplicationAsync(applicationId);
+        await using var _ = turn;
         if (application == null)
         {
             throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -940,6 +1000,42 @@ public class EnrollmentService : IEnrollmentService
         var trimmed = reason?.Trim();
         application.WithdrawnReason = string.IsNullOrEmpty(trimmed) ? null : trimmed;
         await _applicationRepository.UpdateAsync(application);
+
+        // The term's subjects go with the enrollment. Left Enrolled, the student stayed on the class
+        // lists and grade sheets, and could not enroll again that term ("you already have a study
+        // load"). Enrolled ones become Withdrawn, recorded for the Adding/Dropping form; pending
+        // ones, never finalized, are rejected.
+        if (application.StudentUserID is { } studentId)
+        {
+            var loads = await _context.StudyLoads
+                .Where(sl => sl.UserID == studentId && sl.Class != null && sl.Class.TermID == application.TermID &&
+                             (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending))
+                .ToListAsync();
+            foreach (var load in loads)
+            {
+                if (load.LoadStatus == StudyLoadStatus.Enrolled)
+                {
+                    _context.StudyLoadChanges.Add(new StudyLoadChange
+                    {
+                        ChangeID = Guid.NewGuid(),
+                        StudyLoadID = load.StudyLoadID,
+                        UserID = studentId,
+                        TermID = application.TermID,
+                        Kind = StudyLoadChangeKinds.Withdrawn,
+                        Reason = Truncate(application.WithdrawnReason is { } why ? $"Enrollment withdrawn: {why}" : "Enrollment withdrawn", 500),
+                        ChangedByUserID = withdrawnByUserId,
+                        ChangedAt = DateTime.UtcNow
+                    });
+                    load.LoadStatus = StudyLoadStatus.Withdrawn;
+                }
+                else
+                {
+                    load.LoadStatus = StudyLoadStatus.Rejected;
+                }
+            }
+            await _context.SaveChangesAsync();
+        }
+        if (turn != null) await turn.CommitAsync();
 
         return await GetApplicationByIdAsync(applicationId)
                ?? throw new KeyNotFoundException($"EnrollmentApplication with ID '{applicationId}' was not found.");
@@ -1014,12 +1110,26 @@ public class EnrollmentService : IEnrollmentService
                 throw new ArgumentException(errorMessage ?? "Invalid school email.");
             }
 
-            bool duplicateExists = await _context.EnrollmentApplications
-                .AnyAsync(ea => ea.ApplicationID != applicationId && ea.SchoolEmail == normalizedEmail);
+            var holders = await _context.EnrollmentApplications
+                .Where(ea => ea.ApplicationID != applicationId && ea.SchoolEmail == normalizedEmail)
+                .ToListAsync();
 
-            if (duplicateExists)
+            // A rejected or withdrawn application that never got an account does not keep the
+            // address: the same person applying again gets it on the new application. The old row
+            // is the record of what happened and keeps everything else; the activity log keeps the
+            // move. Anybody else holding it is still a duplicate.
+            if (holders.Any(h => h.StudentUserID != null ||
+                                 (h.Status != EnrollmentApplicationStatus.Rejected && h.Status != EnrollmentApplicationStatus.Withdrawn)))
             {
                 throw new DuplicateSchoolEmailException(normalizedEmail);
+            }
+            foreach (var old in holders)
+            {
+                old.SchoolEmail = null;
+            }
+            if (holders.Count > 0)
+            {
+                await _context.SaveChangesAsync();
             }
 
             application.SchoolEmail = normalizedEmail;
@@ -1110,7 +1220,11 @@ public class EnrollmentService : IEnrollmentService
             StudentUserID = application.StudentUserID,
             CreatedAt = application.CreatedAt,
             CreatedByUserID = application.CreatedByUserID,
-            SchoolEmail = application.SchoolEmail,
+            // A re-enrollment stores no school email of its own (the student's earlier application
+            // already holds it, and the address is unique), so it shows the account's.
+            SchoolEmail = application.SchoolEmail ?? (application.StudentUserID is { } owner
+                ? await _context.Users.AsNoTracking().Where(u => u.UserID == owner).Select(u => u.Email).FirstOrDefaultAsync()
+                : null),
             UnpaidFeeReason = application.UnpaidFeeReason,
             IsReturning = application.IsReturning,
             ConfirmedAt = application.ConfirmedAt,

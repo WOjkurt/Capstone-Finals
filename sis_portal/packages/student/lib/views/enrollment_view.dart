@@ -307,6 +307,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         key: const ValueKey('enrollment_open_banner'),
         title: 'Enrollment for ${s.termLabel} is open',
         lines: [
+          ?_lastOutcome(s),
           [
             if (s.closesOn != null) 'You can enroll until ${_day.format(s.closesOn!)}.',
             'Your information${s.filledFromTerm != null ? ' from ${s.filledFromTerm}' : ''} is already filled in. '
@@ -321,8 +322,21 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         ),
       );
 
+  /// The last enrollment sent for this term was not accepted, or was withdrawn: say so, and why.
+  String? _lastOutcome(ReenrollmentStatus s) {
+    final on = s.lastOutcomeAt != null ? ' on ${_day.format(s.lastOutcomeAt!.toLocal())}' : '';
+    final why = (s.lastOutcomeReason ?? '').trim().isEmpty ? '.' : ': ${s.lastOutcomeReason!.trim()}.';
+    return switch (s.lastOutcome) {
+      'Rejected' => 'The enrollment you sent was not accepted$on$why Correct it and send it again.',
+      'Withdrawn' => 'Your enrollment was withdrawn$on$why You can enroll again.',
+      _ => null,
+    };
+  }
+
   Widget _submitted(ReenrollmentStatus s) {
-    final approved = s.applicationStatus == 'Active' || s.applicationStatus == 'Approved';
+    // Confirmed is the end: enrolled, and the classes are under Schedule.
+    final enrolled = s.applicationStatus == 'Confirmed';
+    final approved = enrolled || s.applicationStatus == 'Active' || s.applicationStatus == 'Approved';
     return Container(
       key: const ValueKey('enrollment_submitted'),
       padding: const EdgeInsets.all(18),
@@ -337,13 +351,19 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           Text('Enrollment for ${s.termLabel}',
               style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          EnrollmentStatusChip(approved ? 'Approved by the Registrar' : 'Waiting for the Registrar', good: approved),
+          EnrollmentStatusChip(
+              enrolled
+                  ? 'Enrolled'
+                  : approved
+                      ? 'Approved by the Registrar'
+                      : 'Waiting for the Registrar',
+              good: approved),
           const SizedBox(height: 12),
           EnrollmentProgressStep('Sent${s.submittedAt != null ? ' on ${_day.format(s.submittedAt!.toLocal())}' : ''}',
               done: true),
           EnrollmentProgressStep('The Registrar checks your information', done: approved, now: !approved),
-          EnrollmentProgressStep('The College Head prepares your study load', done: false, now: approved),
-          const EnrollmentProgressStep('Enrolled: your new classes appear under Schedule', done: false),
+          EnrollmentProgressStep('The College Head prepares your study load', done: enrolled, now: approved && !enrolled),
+          EnrollmentProgressStep('Enrolled: your new classes appear under Schedule', done: enrolled),
         ],
       ),
     );

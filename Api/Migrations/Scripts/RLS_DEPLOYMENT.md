@@ -89,11 +89,11 @@ NOTICE:  RLS verification passed.
 Anything else — any line starting `RLS FAILED` — means **stop**. Do not continue to step 4.
 The message names the assertion that failed.
 
-## Step 3b — The eight scripts that are not in the migration
+## Step 3b — The nine scripts that are not in the migration
 
-`rls_02_policies.sql` is the whole policy set, but eight groups of policies were added after the
+`rls_02_policies.sql` is the whole policy set, but nine groups of policies were added after the
 first switch-on and are also kept as small scripts, so a live database can be brought forward
-without re-running everything. **All eight are idempotent, and all eight are needed.**
+without re-running everything. **All nine are idempotent, and all nine are needed.**
 
 Run them in this order. `rls_09` replaces a policy `rls_08` creates, so `rls_08` must not be run
 after it — in this order that cannot happen.
@@ -107,6 +107,7 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_09_s
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_10_heads_class_writes.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_11_accounting_enrollees.sql
 psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_12_application_fees.sql
+psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_13_applicant_first_signin.sql
 ```
 
 - **rls_05** lets a stranger with no account submit the public application form (role -2).
@@ -133,6 +134,11 @@ psql -U dbtc_app -d dbtc_sis -f C:\dbtc\capstone\Api\Migrations\Scripts\rls_12_a
   is created, and nothing else. Run it straight after `add_application_fees.sql`. Without it the
   table is open to every signed-in session, and creating a login for a paid applicant is refused
   by Postgres.
+- **rls_13** lets a brand-new applicant sign in for the first time. Their first sign-in looks for
+  their approved application while only the verified email is known, and without this policy it
+  finds nothing: every new applicant got "account not registered" (broken since 22 Nov; imported
+  students were not affected). It opens only the approved application with that school email and
+  no account yet. `rls_04_verify.sql` checks it.
 - **rls_07** switches row-level security **on** for `DocumentRequests` and limits it to the
   Registrar and Admin. Run it after the `AddDocumentRequests` migration has created the table.
   Its failure is the opposite of the other two: nothing is refused and nothing looks wrong,

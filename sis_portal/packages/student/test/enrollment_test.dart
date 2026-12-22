@@ -118,6 +118,31 @@ void main() {
     expect(find.textContaining('Sent on Nov 20, 2026'), findsOneWidget);
   });
 
+  testWidgets('E5: a confirmed enrollment reads Enrolled, not Waiting for the Registrar', (tester) async {
+    await pump(tester, [
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Confirmed'}
+    ]);
+    expect(find.text('Enrolled'), findsOneWidget);
+    expect(find.text('Waiting for the Registrar'), findsNothing);
+  });
+
+  testWidgets('R8: after a rejection the open banner says it was not accepted, and why', (tester) async {
+    await pump(tester, [
+      {...readyStatus(), 'lastOutcome': 'Rejected', 'lastOutcomeReason': 'Wrong year level', 'lastOutcomeAt': '2026-11-21T02:00:00Z'}
+    ]);
+    expect(find.byKey(const ValueKey('enrollment_open_banner')), findsOneWidget);
+    expect(find.text('The enrollment you sent was not accepted on Nov 21, 2026: Wrong year level. Correct it and send it again.'),
+        findsOneWidget);
+  });
+
+  testWidgets('A10: after a withdrawal the student is told, and can enroll again', (tester) async {
+    await pump(tester, [
+      {...readyStatus(), 'lastOutcome': 'Withdrawn', 'lastOutcomeReason': 'Family emergency'}
+    ]);
+    expect(find.text('Your enrollment was withdrawn: Family emergency. You can enroll again.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('start_enrollment_button')), findsOneWidget);
+  });
+
   Finder stepTitle(String text) =>
       find.byWidgetPredicate((w) => w is Text && w.key == const ValueKey('step_title') && w.data == text);
 

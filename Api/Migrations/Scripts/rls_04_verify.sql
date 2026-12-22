@@ -53,7 +53,8 @@ VALUES ('5a1f0000-0000-4000-8000-0000000000a1',:'s1',1,'rls test hold',:'reg',no
 -- created after Accounting ticked their enrollment fee.
 INSERT INTO "EnrollmentResponses" ("ResponseID","Timestamp","EmailAddress","IsProcessed","Data") VALUES
  ('5a1f0000-0000-4000-8000-0000000000b1',now(),'rls-test-b1@example.com',true,'{}'::jsonb),
- ('5a1f0000-0000-4000-8000-0000000000b2',now(),'rls-test-b2@example.com',true,'{}'::jsonb);
+ ('5a1f0000-0000-4000-8000-0000000000b2',now(),'rls-test-b2@example.com',true,'{}'::jsonb),
+ ('5a1f0000-0000-4000-8000-0000000000b3',now(),'rls-test-b3@example.com',true,'{}'::jsonb);
 INSERT INTO "EnrollmentApplications" ("ApplicationID","ResponseID","ProgramID","TermID","Status","StudentUserID","IsReturning","CreatedAt")
 SELECT v.id::uuid, v.id::uuid, (SELECT "ProgramID" FROM "AcademicPrograms" LIMIT 1),
        (SELECT "TermID" FROM "Classes" WHERE "ClassID" = :'cls'), v.status, v.student::uuid, false, now()
@@ -61,6 +62,11 @@ FROM (VALUES ('5a1f0000-0000-4000-8000-0000000000b1', 1, NULL),
              ('5a1f0000-0000-4000-8000-0000000000b2', 4, :'s1')) AS v(id, status, student);
 INSERT INTO "ApplicationFees" ("ApplicationID","RecordedByUserID","RecordedAt")
 VALUES ('5a1f0000-0000-4000-8000-0000000000b2',:'acc',now());
+
+-- For rls_13: an approved new applicant who has not signed in yet.
+INSERT INTO "EnrollmentApplications" ("ApplicationID","ResponseID","ProgramID","TermID","Status","StudentUserID","IsReturning","CreatedAt","SchoolEmail")
+SELECT '5a1f0000-0000-4000-8000-0000000000b3', '5a1f0000-0000-4000-8000-0000000000b3', (SELECT "ProgramID" FROM "AcademicPrograms" LIMIT 1),
+       (SELECT "TermID" FROM "Classes" WHERE "ClassID" = :'cls'), 2, NULL, false, now(), 'rls-test-b3@dbtc-cebu.edu.ph';
 
 CREATE OR REPLACE FUNCTION pg_temp.ctx(uid text, role text, fb text DEFAULT '', mail text DEFAULT '')
 RETURNS void LANGUAGE sql AS $$
@@ -138,6 +144,17 @@ BEGIN
   PERFORM pg_temp.ctx('','0','rls-test-new','rls-test-s2@dbtc-cebu.edu.ph');
   SELECT count(*) INTO n FROM "Users" WHERE "Email" = 'rls-test-s2@dbtc-cebu.edu.ph';
   PERFORM pg_temp.check('pending account claimable by verified email', n, 1);
+
+  -- A new applicant's first sign-in (rls_13): only the verified email is known, and it must find
+  -- their approved application -- that one, and no other.
+  PERFORM pg_temp.ctx('','0','rls-test-b3-uid','rls-test-b3@dbtc-cebu.edu.ph');
+  SELECT count(*) INTO n FROM "EnrollmentApplications" WHERE "ApplicationID" = '5a1f0000-0000-4000-8000-0000000000b3';
+  PERFORM pg_temp.check('first sign-in finds its approved application', n, 1);
+  SELECT count(*) INTO n FROM "EnrollmentApplications";
+  PERFORM pg_temp.check('first sign-in sees no other application', n, 1);
+  PERFORM pg_temp.ctx('','0','rls-test-other','rls-test-other@dbtc-cebu.edu.ph');
+  SELECT count(*) INTO n FROM "EnrollmentApplications";
+  PERFORM pg_temp.check('another email sees no application', n, 0);
 
   -- A token for one account must not reach another.
   PERFORM pg_temp.ctx('','0','rls-test-s1');

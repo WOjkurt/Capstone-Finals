@@ -188,10 +188,11 @@ public class ReenrollmentTests : IDisposable
         Assert.Equal(_second.TermID, app.TermID);
         Assert.Equal(1, app.ProgramID);
         Assert.Equal("Mobile Number, Barangay, Father", app.ChangedFields);
-        // The student signed in with this address, so the Registrar must never be asked to type
-        // it back in. A null here is what put "Add email" on the row of somebody whose account
-        // the row is already attached to.
-        Assert.Equal("ana@dbtc-cebu.edu.ph", app.SchoolEmail);
+        // No school email of its own: the address is unique and the student's first application
+        // holds it, so storing it again refused every second re-enrollment (A3, 21 Dec). The
+        // Enrollment list shows the account's email for this row instead, so the Registrar is
+        // still never asked to type it back in (EnrollmentBatch2Tests).
+        Assert.Null(app.SchoolEmail);
         Assert.True((await _context.EnrollmentResponses.SingleAsync(r => r.ResponseID == app.ResponseID)).IsProcessed);
         var form = await _context.EnrollmentForms.SingleAsync(f => f.ApplicationID == id);
         Assert.Equal(("09189999999", "Inayawan", 2, 2), (form.MobileNumber, form.Barangay, form.YearLevel, form.StudentType));
@@ -246,6 +247,41 @@ public class ReenrollmentTests : IDisposable
         await _context.SaveChangesAsync();
 
         Assert.Equal(ReenrollmentStates.Ready, (await _service.GetStatusAsync(_ana, Open)).State);
+    }
+
+    /// <summary>R8: the student is told it was not accepted, and why, not just "Enrollment is open".</summary>
+    [Fact]
+    public async Task AfterRejection_TheStudentIsToldWhy()
+    {
+        var (id, _, _) = await _service.SubmitAsync(_ana, await ReadyToSend(_ana), Open);
+        var row = await _context.EnrollmentApplications.SingleAsync(a => a.ApplicationID == id);
+        row.Status = EnrollmentApplicationStatus.Rejected;
+        row.RejectionReason = "Wrong year level";
+        row.RejectedAt = new DateTime(2026, 11, 21, 2, 0, 0, DateTimeKind.Utc);
+        await _context.SaveChangesAsync();
+
+        var status = await _service.GetStatusAsync(_ana, Open);
+
+        Assert.Equal(ReenrollmentStates.Ready, status.State);
+        Assert.Equal(("Rejected", "Wrong year level", row.RejectedAt), (status.LastOutcome, status.LastOutcomeReason, status.LastOutcomeAt));
+    }
+
+    /// <summary>A10: a withdrawn enrollment does not stop the student enrolling again that term.</summary>
+    [Fact]
+    public async Task AfterWithdrawal_TheStudentCanEnrollAgain_AndIsToldItWasWithdrawn()
+    {
+        var (id, _, _) = await _service.SubmitAsync(_ana, await ReadyToSend(_ana), Open);
+        var row = await _context.EnrollmentApplications.SingleAsync(a => a.ApplicationID == id);
+        row.Status = EnrollmentApplicationStatus.Withdrawn;
+        row.WithdrawnReason = "Family emergency";
+        await _context.SaveChangesAsync();
+
+        var status = await _service.GetStatusAsync(_ana, Open);
+
+        Assert.Equal(ReenrollmentStates.Ready, status.State);
+        Assert.Equal(("Withdrawn", "Family emergency"), (status.LastOutcome, status.LastOutcomeReason));
+        await _service.SubmitAsync(_ana, await ReadyToSend(_ana), Open);
+        Assert.Equal(ReenrollmentStates.Submitted, (await _service.GetStatusAsync(_ana, Open)).State);
     }
 
     [Fact]

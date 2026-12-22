@@ -14,6 +14,14 @@ public class ReenrollmentStatusDto
 
     public Guid? TermId { get; set; }
     public string? TermLabel { get; set; }
+
+    /// <summary>
+    /// What happened to the student's last application for this term, when it was rejected or
+    /// withdrawn and nothing newer is waiting: "Rejected" or "Withdrawn", the Registrar's reason, and when.
+    /// </summary>
+    public string? LastOutcome { get; set; }
+    public string? LastOutcomeReason { get; set; }
+    public DateTime? LastOutcomeAt { get; set; }
     public DateOnly? OpensOn { get; set; }
     public DateOnly? ClosesOn { get; set; }
 

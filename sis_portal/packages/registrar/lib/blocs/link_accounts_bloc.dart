@@ -95,33 +95,33 @@ class LinkAccountsBloc extends Bloc<LinkAccountsEvent, LinkAccountsState> {
     }
   }
 
+  /// Works from any state. It used to wait for the approved list to be loaded, and nothing has
+  /// loaded that list since the Enrollment page took over (2 Dec), so Create login closed its
+  /// window and did nothing. The page reloads its own list after a success.
   Future<void> _onLinkAccountSubmitted(
       LinkAccountSubmitted event, Emitter<LinkAccountsState> emit) async {
-    if (state is! LinkAccountsLoaded) return;
-    final current = state as LinkAccountsLoaded;
+    final current = state is LinkAccountsLoaded
+        ? state as LinkAccountsLoaded
+        : LinkAccountsLoaded(applications: const []);
 
     emit(current.copyWith(linkingApplicationId: event.applicationId));
     try {
       final result =
           await _enrollmentRepo.linkAccount(event.applicationId, event.email);
       final studentId = result['studentID'] ?? '';
-
-      // Reload approved applications list
-      final updatedList = await _enrollmentRepo.getApprovedApplications();
       emit(LinkAccountsActionSuccess(
-        message:
-            'Account linked successfully! Assigned Student ID: $studentId',
-        applications: updatedList,
-        programs: current.programs,
-      ));
-    } catch (e, st) {
-      final errorMsg = getFriendlyErrorMessage(e, st);
-      emit(current.copyWith(clearLinking: true));
-      emit(LinkAccountsError(
-        errorMsg,
+        message: 'Login created. Assigned Student ID: $studentId',
         applications: current.applications,
         programs: current.programs,
       ));
+    } catch (e, st) {
+      emit(LinkAccountsError(
+        getFriendlyErrorMessage(e, st),
+        applications: current.applications,
+        programs: current.programs,
+      ));
+      // Back to a loaded state, so the next Create login works without a Refresh.
+      emit(current.copyWith(clearLinking: true));
     }
   }
 }

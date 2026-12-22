@@ -180,12 +180,21 @@ public partial class ReenrollmentService : IReenrollmentService
             return Done(term, details: details);
         }
 
-        // Already sent for this term (a rejected one can be sent again).
-        var sent = await _context.EnrollmentApplications.AsNoTracking()
-            .Where(a => a.StudentUserID == studentId && a.TermID == term.TermID &&
-                        a.Status != EnrollmentApplicationStatus.Rejected)
+        // Already sent for this term. A rejected one can be sent again, and so can a withdrawn one:
+        // a student who withdrew and changed their mind enrolls again in the same term.
+        var thisTerm = await _context.EnrollmentApplications.AsNoTracking()
+            .Where(a => a.StudentUserID == studentId && a.TermID == term.TermID)
             .OrderByDescending(a => a.CreatedAt)
-            .FirstOrDefaultAsync();
+            .ToListAsync();
+        var sent = thisTerm.FirstOrDefault(a =>
+            a.Status != EnrollmentApplicationStatus.Rejected && a.Status != EnrollmentApplicationStatus.Withdrawn);
+        // ...and the student is told what happened to the last one, not just "Enrollment is open".
+        if (sent == null && thisTerm.FirstOrDefault() is { } last)
+        {
+            status.LastOutcome = EnrollmentApplicationStatus.GetName(last.Status);
+            status.LastOutcomeReason = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectionReason : last.WithdrawnReason;
+            status.LastOutcomeAt = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectedAt : last.WithdrawnAt;
+        }
         if (sent != null)
         {
             status.State = ReenrollmentStates.Submitted;
@@ -381,11 +390,11 @@ public partial class ReenrollmentService : IReenrollmentService
                 CreatedByUserID = studentId,
                 CreatedAt = DateTime.UtcNow,
                 IsReturning = true,
-                // The student signed in with their school email, so the application already
-                // knows it. Leaving it null made the Enrollment list offer "Add email" for
-                // somebody whose account the row is already attached to -- and the Registrar
-                // would have been typing back an address the system had all along.
-                SchoolEmail = email,
+                // No school email here: the address is unique across applications and the
+                // student's first application already holds it, so a second re-enrollment was
+                // refused as "you already sent your enrollment". The Enrollment list shows the
+                // account's email for a row like this, so it does not offer "Add email" either.
+                SchoolEmail = null,
                 ChangedFields = changed.Count == 0 ? null : Truncate(string.Join(", ", changed), 2000),
             };
             _context.EnrollmentApplications.Add(application);
@@ -427,7 +436,7 @@ public partial class ReenrollmentService : IReenrollmentService
     /// the Submitted state check, so treating "no inner exception" as a duplicate is wrong.
     /// </summary>
     private static bool IsDuplicateSubmission(DbUpdateException ex) =>
-        ex.InnerException is Npgsql.PostgresException { SqlState: "23505" };
+        ex.InnerException is Npgsql.PostgresException { SqlState: "23505", ConstraintName: "UQ_EnrollmentApplications_Student_Term" };
 
     private static int? AgeOn(DateOnly birth, DateOnly today) => Ages.On(birth, today);
 

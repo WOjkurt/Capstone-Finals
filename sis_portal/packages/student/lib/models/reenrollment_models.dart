@@ -29,6 +29,12 @@ class ReenrollmentStatus {
   final DateTime? submittedAt;
   final String? applicationStatus;
 
+  /// What happened to the last enrollment sent for this term, when nothing newer is waiting:
+  /// "Rejected" or "Withdrawn", the Registrar's reason, and when.
+  final String? lastOutcome;
+  final String? lastOutcomeReason;
+  final DateTime? lastOutcomeAt;
+
   const ReenrollmentStatus({
     required this.state,
     this.reasons = const [],
@@ -47,6 +53,9 @@ class ReenrollmentStatus {
     this.isFirstForm = false,
     this.submittedAt,
     this.applicationStatus,
+    this.lastOutcome,
+    this.lastOutcomeReason,
+    this.lastOutcomeAt,
   });
 
   factory ReenrollmentStatus.fromJson(Map<String, dynamic> j) => ReenrollmentStatus(
@@ -67,6 +76,9 @@ class ReenrollmentStatus {
         isFirstForm: j['isFirstForm'] as bool? ?? false,
         submittedAt: DateTime.tryParse(j['submittedAt'] as String? ?? ''),
         applicationStatus: j['applicationStatus'] as String?,
+        lastOutcome: j['lastOutcome'] as String?,
+        lastOutcomeReason: j['lastOutcomeReason'] as String?,
+        lastOutcomeAt: DateTime.tryParse(j['lastOutcomeAt'] as String? ?? ''),
       );
 
   /// The API names locked fields like "FirstName" or "LRN"; the form's keys are "firstName" and "lrn"
