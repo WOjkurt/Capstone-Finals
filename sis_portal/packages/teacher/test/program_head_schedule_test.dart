@@ -228,4 +228,11 @@ void main() {
     expect(find.textContaining('somebody else has to verify it'), findsOneWidget);
     expect(find.text('Verify grade sheet'), findsOneWidget);
   });
+
+  test('parseDays reads "MWF", "TTH" and Sunday the way the server does', () {
+    expect(ClassScheduleDialog.parseDays('MWF'), {'M', 'W', 'F'});
+    expect(ClassScheduleDialog.parseDays('TTH'), {'T', 'TH'});
+    expect(ClassScheduleDialog.parseDays('T/SU'), {'T', 'SU'});
+    expect(ClassScheduleDialog.days, contains('SU'));
+  });
 }

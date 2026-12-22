@@ -19,6 +19,7 @@ import 'reason_dialog.dart';
 import '../../utils/formatters.dart';
 import '../../utils/student_record_pdf.dart';
 import 'record_table.dart';
+import 'window_message.dart';
 
 class StudentStudyLoadDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -136,9 +137,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await getIt<DocumentRepository>().recordPrinted(widget.student.userId, documentKind: DocumentKinds.enrollmentSheet);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
-        );
+        showWindowMessage(context, 'Could not print: $e', error: true);
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);
@@ -213,26 +212,14 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
           _updatingStudyLoadId = null;
         });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${load.subjectCode} updated to $statusName successfully.'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, '${load.subjectCode} updated to $statusName successfully.', success: true);
       }
     } catch (e) {
       if (mounted) {
         setState(() {
           _updatingStudyLoadId = null;
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to update status: $e'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, 'Failed to update status: $e', error: true);
       }
     }
   }
@@ -257,24 +244,11 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
 
       if (mounted) {
         final count = (result['finalizedLoads'] as List?)?.length ?? pending.length;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Successfully finalized $count study load(s).'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, 'Successfully finalized $count study load(s).', success: true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to finalize: $e'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        showWindowMessage(context, 'Failed to finalize: $e', error: true);
       }
     } finally {
       if (mounted) {
@@ -301,24 +275,11 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await _fetchStudyLoads();
 
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${load.subjectCode} finalized and enrolled.'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, '${load.subjectCode} finalized and enrolled.', success: true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to finalize ${load.subjectCode}: $e'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        showWindowMessage(context, 'Failed to finalize ${load.subjectCode}: $e', error: true);
       }
     } finally {
       if (mounted) {
@@ -374,23 +335,11 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
             }
           }
         });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${load.subjectCode} rejected.'),
-            backgroundColor: AppColors.success,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, '${load.subjectCode} rejected.', success: true);
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Failed to reject: $e'),
-            backgroundColor: AppColors.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
+        showWindowMessage(context, 'Failed to reject: $e', error: true);
       }
     } finally {
       if (mounted) {
@@ -901,9 +850,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await _fetchChanges();
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not dismiss: $e'), backgroundColor: AppColors.error),
-        );
+        showWindowMessage(context, 'Could not dismiss: $e', error: true);
       }
     }
   }
@@ -968,9 +915,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await printPdf(bytes, 'Adding_Dropping_$safeName.pdf');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
-        );
+        showWindowMessage(context, 'Could not print: $e', error: true);
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);

@@ -10,6 +10,7 @@ import 'widgets/status_badge.dart';
 import '../utils/formatters.dart';
 import '../utils/phone_zip.dart';
 import 'widgets/table_style.dart';
+import 'widgets/window_message.dart';
 
 class ResponsesView extends StatefulWidget {
   /// False inside the Enrollment page, whose tabs already name this page.
@@ -815,23 +816,11 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please check the required fields before submitting.'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showWindowMessage(context, 'Please check the required fields before submitting.', error: true);
       return;
     }
     if (_selectedProgramId == null || _selectedTermId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select Program and Term in Enrollment Details.'),
-          backgroundColor: AppColors.error,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
+      showWindowMessage(context, 'Please select Program and Term in Enrollment Details.', error: true);
       return;
     }
 

@@ -317,7 +317,8 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: CompactTableButtons(child: DataTable(
+                // Scrolls sideways when the window is narrow, so ACTION stays reachable (H1).
+                child: FittedTable(minWidth: 960, builder: (context) => DataTable(
                   horizontalMargin: TableStyle.horizontalMargin,
                   columnSpacing: TableStyle.columnSpacing,
                   headingRowColor: WidgetStateProperty.all(const Color(0xFFF8FAFC)),
@@ -368,12 +369,17 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Text(
-                                item.fullName,
-                                style: const TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.textPrimary,
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 220),
+                                child: Text(
+                                  item.fullName,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.textPrimary,
+                                  ),
                                 ),
                               ),
                             ],
@@ -402,14 +408,22 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
                                   color: AppColors.textPrimary,
                                 ),
                               ),
+                              // A long program name is cut, not allowed to widen the table for everybody.
                               if (item.programName != null && item.programName!.isNotEmpty)
-                                Text(
-                                  item.programName!,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: AppColors.textSecondary,
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(maxWidth: 200),
+                                  child: Tooltip(
+                                    message: item.programName!,
+                                    child: Text(
+                                      item.programName!,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                  overflow: TextOverflow.ellipsis,
                                 ),
                             ],
                           ),

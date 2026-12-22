@@ -52,9 +52,10 @@ public class EnrollmentConfirmationTests : IDisposable
 
     /// <summary>
     /// An application in <paramref name="status"/>. An Active one belongs to a student, and by
-    /// default Accounting has ticked their enrollment fee for the term, as Confirm requires.
+    /// default Accounting has ticked their enrollment fee for the term and their study load is
+    /// finalized, as Confirm requires.
     /// </summary>
-    private async Task<Guid> ApplicationAsync(int status, bool feePaid = true)
+    private async Task<Guid> ApplicationAsync(int status, bool feePaid = true, bool subjects = true)
     {
         if (!await _context.AcademicTerms.AnyAsync(t => t.TermID == _term))
         {
@@ -102,7 +103,16 @@ public class EnrollmentConfirmationTests : IDisposable
             AcademicYear = "2026-2027", YearLevel = 3,
         });
         await _context.SaveChangesAsync();
+        if (status == EnrollmentApplicationStatus.Active && subjects) await AddLoadAsync(student, StudyLoadStatus.Enrolled, _term);
         return applicationId;
+    }
+
+    private async Task AddLoadAsync(Guid student, int status, Guid term)
+    {
+        var subject = new Subject { SubjectID = Guid.NewGuid(), SubjectCode = "IT 301", SubjectTitle = "IT 301", LecUnits = 3, ProgramID = Program };
+        var cls = new Class { ClassID = Guid.NewGuid(), SubjectID = subject.SubjectID, TermID = term, ClassName = "BSIT 3A" };
+        _context.AddRange(subject, cls, new StudyLoad { StudyLoadID = Guid.NewGuid(), UserID = student, ClassID = cls.ClassID, LoadStatus = status });
+        await _context.SaveChangesAsync();
     }
 
     private Task<EnrollmentApplication> RowAsync(Guid id) =>
@@ -188,6 +198,37 @@ public class EnrollmentConfirmationTests : IDisposable
         Assert.Equal(EnrollmentApplicationStatus.Confirmed, dto.Status);
     }
 
+    // ── Subjects (defense, 2026-12-12) ──────────────────────────────────────
+
+    [Fact]
+    public async Task ConfirmingIsRefused_UntilASubjectIsFinalizedForThisTerm()
+    {
+        var id = await ApplicationAsync(EnrollmentApplicationStatus.Active, subjects: false);
+        var student = (await RowAsync(id)).StudentUserID!.Value;
+
+        async Task RefusedAsync()
+        {
+            var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.ConfirmEnrollmentAsync(id, _registrar));
+            Assert.Contains("no finalized subjects", ex.Message);
+            Assert.Equal(EnrollmentApplicationStatus.Active, (await RowAsync(id)).Status);
+            Assert.Empty(_mailer.Messages);
+        }
+
+        await RefusedAsync();
+
+        // None of these is an enrolled subject this term.
+        var otherTerm = new AcademicTerm { TermID = Guid.NewGuid(), SchoolYear = "2025-2026", Semester = 1 };
+        _context.AcademicTerms.Add(otherTerm);
+        await AddLoadAsync(student, StudyLoadStatus.Pending, _term);
+        await AddLoadAsync(student, StudyLoadStatus.Dropped, _term);
+        await AddLoadAsync(student, StudyLoadStatus.Enrolled, otherTerm.TermID);
+        await AddLoadAsync(Guid.NewGuid(), StudyLoadStatus.Enrolled, _term);
+        await RefusedAsync();
+
+        await AddLoadAsync(student, StudyLoadStatus.Enrolled, _term);
+        Assert.Equal(EnrollmentApplicationStatus.Confirmed, (await _service.ConfirmEnrollmentAsync(id, _registrar)).Status);
+    }
+
     // ── Accounting's enrollment fee (Kurt, 2026-12-11) ──────────────────────
 
     [Fact]
@@ -259,6 +300,7 @@ public class EnrollmentConfirmationTests : IDisposable
         var status = Assert.Single(_context.PaymentStatuses.AsNoTracking());
         Assert.Equal((user.UserID, _term, true, clerk),
             (status.UserID, status.TermID, status.EnrollmentFeePaid, status.RecordedByUserID));
+        await AddLoadAsync(user.UserID, StudyLoadStatus.Enrolled, _term);
         Assert.Equal(EnrollmentApplicationStatus.Confirmed, (await _service.ConfirmEnrollmentAsync(id, _registrar)).Status);
     }
 
@@ -273,6 +315,7 @@ public class EnrollmentConfirmationTests : IDisposable
         row.Status = EnrollmentApplicationStatus.Active;
         row.StudentUserID = Guid.NewGuid();
         await _context.SaveChangesAsync();
+        await AddLoadAsync(row.StudentUserID.Value, StudyLoadStatus.Enrolled, _term);
 
         var dto = await _service.ConfirmEnrollmentAsync(id, _registrar);
         Assert.Equal((EnrollmentApplicationStatus.Confirmed, false, "Full scholar"),

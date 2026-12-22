@@ -606,7 +606,9 @@ public class StudyLoadServicePrerequisiteTests : IDisposable
         Assert.False(result.Success);
         Assert.Null(result.StudyLoadId);
         Assert.Single(result.Warnings);
-        Assert.Contains("SAME_SUBJECT_THIS_TERM", result.Warnings[0]);
+        Assert.Equal(EnrollmentRuleCodes.SameSubjectThisTerm, Assert.Single(result.Findings).Code);
+        // The office reads the message; the code is for the screen, not for her.
+        Assert.DoesNotContain("SAME_SUBJECT_THIS_TERM", result.Warnings[0]);
 
         var count = await _context.StudyLoads.CountAsync(sl => sl.UserID == student.UserID && sl.ClassID == sectionB.ClassID);
         Assert.Equal(0, count);
@@ -716,7 +718,7 @@ public class StudyLoadServicePrerequisiteTests : IDisposable
 
         Assert.Single(findings);
         Assert.Equal(EnrollmentRuleCodes.AlreadyPassed, findings[0].Code);
-        Assert.Contains("ALREADY_PASSED", findings[0].Message);
+        Assert.DoesNotContain("ALREADY_PASSED", findings[0].Message);
     }
 
     [Fact]
@@ -735,7 +737,8 @@ public class StudyLoadServicePrerequisiteTests : IDisposable
 
         Assert.Single(findings);
         Assert.Equal(EnrollmentRuleCodes.SameSubjectThisTerm, findings[0].Code);
-        Assert.Contains("SAME_SUBJECT_THIS_TERM", findings[0].Message);
+        Assert.DoesNotContain("SAME_SUBJECT_THIS_TERM", findings[0].Message);
+        Assert.False(findings[0].CanForce);
     }
 
     [Fact]
@@ -815,7 +818,7 @@ public class StudyLoadServicePrerequisiteTests : IDisposable
     }
 
     [Fact]
-    public async Task EnrollSingleAsync_RequisiteTypeCorequisite_DoesNotBlockEnrollment()
+    public async Task EnrollSingleAsync_MissingCorequisite_IsRefused_AndCanBeForced()
     {
         var student = await CreateStudentAsync();
         var term = await CreateTermAsync("2025-2026", 1);
@@ -836,9 +839,18 @@ public class StudyLoadServicePrerequisiteTests : IDisposable
 
         var result = await _studyLoadService.EnrollSingleAsync(dto, _registrarId);
 
-        Assert.True(result.Success);
-        Assert.NotNull(result.StudyLoadId);
-        Assert.Empty(result.Warnings);
+        // Not a prerequisite, but the server now checks it (Q7): refused, and it says which.
+        Assert.False(result.Success);
+        var finding = Assert.Single(result.Findings);
+        Assert.Equal(EnrollmentRuleCodes.CorequisiteMissing, finding.Code);
+        Assert.Contains("PHYS101L", finding.Message);
+        Assert.True(finding.CanForce);
+
+        dto.Force = true;
+        dto.ForceReason = "Lab taken next term with the College Head's approval";
+        var forced = await _studyLoadService.EnrollSingleAsync(dto, _registrarId);
+        Assert.True(forced.Success);
+        Assert.NotNull(forced.StudyLoadId);
     }
 
     [Fact]

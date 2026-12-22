@@ -118,6 +118,32 @@ class ApplicationsActionSuccess extends ApplicationsLoaded {
   });
 }
 
+/// An Approve, Reject, Confirm or Withdraw the server refused. The list stays loaded, so the
+/// next action works; an [ApplicationsError] here used to leave every button doing nothing
+/// until Refresh, because each action starts only from a loaded list.
+class ApplicationsActionFailure extends ApplicationsLoaded {
+  final String message;
+  ApplicationsActionFailure({
+    required this.message,
+    required super.applications,
+    super.statusFilter,
+    super.filters,
+    super.selectedDetail,
+    super.programs,
+    super.terms,
+  });
+
+  factory ApplicationsActionFailure.from(ApplicationsLoaded s, String message) => ApplicationsActionFailure(
+        message: message,
+        applications: s.applications,
+        statusFilter: s.statusFilter,
+        filters: s.filters,
+        selectedDetail: s.selectedDetail,
+        programs: s.programs,
+        terms: s.terms,
+      );
+}
+
 class ApplicationsError extends ApplicationsState {
   final String message;
   final List<EnrollmentApplicationModel>? applications;
@@ -173,15 +199,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         terms: current.terms,
       ));
     } catch (e, st) {
-      emit(current.copyWith(isActionInProgress: false));
-      emit(ApplicationsError(
-        getFriendlyErrorMessage(e, st),
-        applications: current.applications,
-        statusFilter: current.statusFilter,
-        filters: current.filters,
-        programs: current.programs,
-        terms: current.terms,
-      ));
+      emit(ApplicationsActionFailure.from(current, getFriendlyErrorMessage(e, st)));
     }
   }
 
@@ -278,15 +296,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         terms: current.terms,
       ));
     } catch (e, st) {
-      emit(current.copyWith(isActionInProgress: false));
-      emit(ApplicationsError(
-        getFriendlyErrorMessage(e, st),
-        applications: current.applications,
-        statusFilter: current.statusFilter,
-        filters: current.filters,
-        programs: current.programs,
-        terms: current.terms,
-      ));
+      emit(ApplicationsActionFailure.from(current, getFriendlyErrorMessage(e, st)));
     }
   }
 
@@ -309,15 +319,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         terms: current.terms,
       ));
     } catch (e, st) {
-      emit(current.copyWith(isActionInProgress: false));
-      emit(ApplicationsError(
-        getFriendlyErrorMessage(e, st),
-        applications: current.applications,
-        statusFilter: current.statusFilter,
-        filters: current.filters,
-        programs: current.programs,
-        terms: current.terms,
-      ));
+      emit(ApplicationsActionFailure.from(current, getFriendlyErrorMessage(e, st)));
     }
   }
 }

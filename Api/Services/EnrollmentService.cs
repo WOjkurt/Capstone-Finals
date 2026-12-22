@@ -782,6 +782,14 @@ public class EnrollmentService : IEnrollmentService
                     : "Only an active student's enrollment can be confirmed. Approve the application and create the login first.");
         }
 
+        // Confirming is what the Enrollment Sheet is printed from, and it lists the subjects.
+        if (!await _context.StudyLoads.AnyAsync(sl => sl.UserID == application.StudentUserID &&
+                sl.LoadStatus == StudyLoadStatus.Enrolled && sl.Class != null && sl.Class.TermID == application.TermID))
+        {
+            throw new InvalidOperationException(
+                "This student has no finalized subjects for this term. Finalize their study load first, then confirm.");
+        }
+
         await RequireFeeOrReasonAsync(application, unpaidFeeReason);
 
         application.Status = EnrollmentApplicationStatus.Confirmed;

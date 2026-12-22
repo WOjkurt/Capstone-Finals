@@ -390,6 +390,9 @@ class ProposedBlockItemModel {
   final List<String> prerequisiteMessages;
   final bool alreadyPassed;
   final bool alreadyEnrolledThisTerm;
+
+  /// With [alreadyEnrolledThisTerm]: on the load only as Pending, not finalized yet.
+  final bool pendingThisTerm;
   final String category; // 'regular' | 'retake' | 'back_subject'
   final int subjectYearLevel;
   final double units;
@@ -410,6 +413,7 @@ class ProposedBlockItemModel {
     this.prerequisiteMessages = const [],
     this.alreadyPassed = false,
     this.alreadyEnrolledThisTerm = false,
+    this.pendingThisTerm = false,
     required this.category,
     required this.subjectYearLevel,
     required this.units,
@@ -446,6 +450,7 @@ class ProposedBlockItemModel {
           const [],
       alreadyPassed: json['alreadyPassed'] as bool? ?? false,
       alreadyEnrolledThisTerm: json['alreadyEnrolledThisTerm'] as bool? ?? false,
+      pendingThisTerm: json['pendingThisTerm'] as bool? ?? false,
       category: json['category']?.toString() ?? 'regular',
       subjectYearLevel: (json['subjectYearLevel'] as num?)?.toInt() ?? 1,
       units: (json['units'] as num?)?.toDouble() ?? 0.0,
@@ -460,17 +465,40 @@ class ProposedBlockItemModel {
   }
 }
 
+/// One reason the server refused a subject. [code] says what kind, so the builder knows what
+/// it is asking the person to approve when they force it.
+class EnrollmentFindingModel {
+  final String code;
+  final String message;
+  final bool canForce;
+
+  const EnrollmentFindingModel({required this.code, required this.message, this.canForce = true});
+
+  factory EnrollmentFindingModel.fromJson(Map<String, dynamic> json) => EnrollmentFindingModel(
+        code: json['code']?.toString() ?? '',
+        message: json['message']?.toString() ?? '',
+        canForce: json['canForce'] as bool? ?? true,
+      );
+
+  static List<EnrollmentFindingModel> listFrom(dynamic json) => (json as List<dynamic>?)
+          ?.map((e) => EnrollmentFindingModel.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [];
+}
+
 class EnrollBatchResponseModel {
   final String classId;
   final bool enrolled;
   final String? studyLoadId;
   final List<String> reasons;
+  final List<EnrollmentFindingModel> findings;
 
   const EnrollBatchResponseModel({
     required this.classId,
     required this.enrolled,
     this.studyLoadId,
     this.reasons = const [],
+    this.findings = const [],
   });
 
   factory EnrollBatchResponseModel.fromJson(Map<String, dynamic> json) {
@@ -482,6 +510,7 @@ class EnrollBatchResponseModel {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      findings: EnrollmentFindingModel.listFrom(json['findings']),
     );
   }
 }
@@ -490,11 +519,13 @@ class EnrollSingleResponseModel {
   final bool success;
   final String? studyLoadId;
   final List<String> warnings;
+  final List<EnrollmentFindingModel> findings;
 
   const EnrollSingleResponseModel({
     required this.success,
     this.studyLoadId,
     this.warnings = const [],
+    this.findings = const [],
   });
 
   factory EnrollSingleResponseModel.fromJson(Map<String, dynamic> json) {
@@ -505,6 +536,7 @@ class EnrollSingleResponseModel {
               ?.map((e) => e.toString())
               .toList() ??
           const [],
+      findings: EnrollmentFindingModel.listFrom(json['findings']),
     );
   }
 }

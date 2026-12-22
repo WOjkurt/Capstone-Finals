@@ -8,6 +8,7 @@ import '../../utils/error_handler.dart';
 import '../../utils/study_load_pdf.dart';
 import 'status_badge.dart';
 import 'study_load_builder_dialog.dart';
+import 'window_message.dart';
 
 /// View-only study load for one student and term. The College Head can
 /// build a new load from here, which is always saved as Pending; only the
@@ -113,10 +114,7 @@ class _StudentLoadDialogState extends State<StudentLoadDialog> {
       await _fetchLoads();
     } catch (e, st) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(getFriendlyErrorMessage(e, st)),
-          backgroundColor: AppColors.error,
-        ));
+        showWindowMessage(context, getFriendlyErrorMessage(e, st), error: true);
       }
     } finally {
       if (mounted) setState(() => _advising = null);
@@ -202,10 +200,7 @@ class _StudentLoadDialogState extends State<StudentLoadDialog> {
       await printPdf(bytes, 'Enrollment_Sheet_$safeName.pdf');
     } catch (e, st) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not print: ${getFriendlyErrorMessage(e, st)}'),
-          backgroundColor: AppColors.error,
-        ));
+        showWindowMessage(context, 'Could not print: ${getFriendlyErrorMessage(e, st)}', error: true);
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);

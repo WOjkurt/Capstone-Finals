@@ -14,6 +14,7 @@ import 'record_table.dart';
 import 'residency_record.dart';
 import '../../utils/numbers.dart';
 import 'table_style.dart';
+import 'window_message.dart';
 
 /// Read-only grade history of one student, grouped by term (newest first).
 /// Failed subjects that were never passed later are listed at the top as retake candidates.
@@ -584,10 +585,7 @@ class _EditGradeDialogState extends State<_EditGradeDialog> {
   Future<void> _save() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_value(_midterm) == null && _value(_finalGrade) == null) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Give a midterm grade, a final grade, or both.'),
-        backgroundColor: AppColors.error,
-      ));
+      showWindowMessage(context, 'Give a midterm grade, a final grade, or both.', error: true);
       return;
     }
 
@@ -603,10 +601,7 @@ class _EditGradeDialogState extends State<_EditGradeDialog> {
     } catch (e, st) {
       if (!mounted) return;
       setState(() => _saving = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(getFriendlyErrorMessage(e, st)),
-        backgroundColor: AppColors.error,
-      ));
+      showWindowMessage(context, getFriendlyErrorMessage(e, st), error: true);
     }
   }
 

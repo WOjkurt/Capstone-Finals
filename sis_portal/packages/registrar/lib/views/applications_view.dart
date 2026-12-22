@@ -22,6 +22,7 @@ import '../utils/enrollment_pdf.dart';
 import '../utils/file_download.dart';
 import '../utils/formatters.dart';
 import 'widgets/table_style.dart';
+import 'widgets/window_message.dart';
 
 class ApplicationsView extends StatefulWidget {
   /// What the header calls this page. The Enrollment page names itself; standing alone it is
@@ -108,10 +109,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 behavior: SnackBarBehavior.floating,
               ),
             );
-          } else if (state is ApplicationsError) {
+          } else if (state is ApplicationsError || state is ApplicationsActionFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state.message),
+                content: Text(state is ApplicationsActionFailure ? state.message : (state as ApplicationsError).message),
                 backgroundColor: AppColors.error,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -863,12 +864,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
             onPressed: () {
               final email = emailCtrl.text.trim();
               if (email.isEmpty) {
-                ScaffoldMessenger.of(dialogCtx).showSnackBar(
-                  const SnackBar(
-                    content: Text('Enter the school email to create the login.'),
-                    backgroundColor: Colors.orange,
-                  ),
-                );
+                showWindowMessage(dialogCtx, 'Enter the school email to create the login.', error: true);
                 return;
               }
               widget.onCreateLogin?.call(app.applicationId, email);

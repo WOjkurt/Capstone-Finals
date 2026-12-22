@@ -269,6 +269,7 @@ class ClassRepository {
     bool force = false,
     String? forceReason,
     bool asPending = false,
+    List<String>? acknowledgedCodes,
     String? changeReason,
   }) async {
     final headers = await _auth.getAuthHeaders();
@@ -280,6 +281,7 @@ class ClassRepository {
       'force': force,
       'forceReason': forceReason,
       'asPending': asPending,
+      if (acknowledgedCodes != null) 'acknowledgedCodes': acknowledgedCodes,
       if (changeReason != null) 'changeReason': changeReason,
     });
     final res = await _client.post(uri, headers: headers, body: body);

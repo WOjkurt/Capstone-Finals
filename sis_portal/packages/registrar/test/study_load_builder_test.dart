@@ -1103,6 +1103,65 @@ void main() {
       expect(find.text('Coreq: IT211'), findsOneWidget);
     });
 
+    testWidgets('a subject refused for a schedule conflict can be forced with a reason', (tester) async {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+
+      Map<String, dynamic>? forced;
+      _setupGetIt(MockClient((req) async {
+        final Object body = switch (req.url.path) {
+          '/api/studyloads/proposed-block' => [_regularItem()],
+          '/api/AcademicTerms' => [
+              {'termID': 'term-1', 'schoolYear': '2026-2027', 'semester': 1, 'isActive': true}
+            ],
+          '/api/studyloads/enroll-batch' => [
+              {
+                'classId': 'cls-1',
+                'enrolled': false,
+                'studyLoadId': null,
+                'reasons': ['Schedule conflict with IT 101 (M/W/F 8:00 AM-9:00 AM)'],
+                'findings': [
+                  {'code': 'SCHEDULE_CONFLICT', 'message': 'Schedule conflict with IT 101 (M/W/F 8:00 AM-9:00 AM)', 'canForce': true}
+                ],
+              }
+            ],
+          '/api/studyloads/enroll-single' => {'success': true, 'studyLoadId': 'sl-1', 'warnings': []},
+          _ => <Object>[],
+        };
+        if (req.url.path == '/api/studyloads/enroll-single') forced = jsonDecode(req.body) as Map<String, dynamic>;
+        return http.Response(jsonEncode(body), 200);
+      }));
+
+      await tester.pumpWidget(_wrapDialog(
+        child: StudyLoadBuilderDialog(
+          student: _student,
+          initialTermId: 'term-1',
+          initialTermLabel: '2026-2027 — 1st Sem',
+          isCollegeHead: false,
+        ),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Force'), findsNothing);
+
+      await tester.tap(find.byKey(const ValueKey('enroll_now_button')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Schedule conflict with IT 101'), findsOneWidget);
+      Navigator.of(tester.element(find.text('Batch Results'))).pop();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Force'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Schedule conflict with IT 101'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('force_reason_field')), 'Only section offered');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm_force_button')));
+      await tester.pumpAndSettle();
+      expect((forced!['classId'], forced!['force'], forced!['forceReason']), ('cls-1', true, 'Only section offered'));
+      // It approves what the window showed, and nothing else.
+      expect(forced!['acknowledgedCodes'], ['SCHEDULE_CONFLICT']);
+    });
+
     testWidgets('per-row Force dialog respects pending vs immediate choice and College Head defaults to pending', (tester) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;
@@ -1447,4 +1506,222 @@ void main() {
       expect(body!.containsKey('overloadReason'), isFalse);
     });
   });
+
+  // ──────────────────────────────────────────────────────────────
+  // Batch 1 of the 21 Dec bug list
+  // ──────────────────────────────────────────────────────────────
+  group('Builder safeguards (21 Dec)', () {
+    void bigScreen(WidgetTester tester) {
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() => tester.view.resetPhysicalSize());
+    }
+
+    Widget builder() => _wrapDialog(
+          child: const StudyLoadBuilderDialog(
+            student: _student,
+            initialTermId: 'term-1',
+            initialTermLabel: '2026-2027 — 1st Sem',
+            isCollegeHead: false,
+          ),
+        );
+
+    testWidgets('B1: a refused Force says so, keeps what the server found, and the next Force approves it', (tester) async {
+      bigScreen(tester);
+      final bodies = <Map<String, dynamic>>[];
+      var calls = 0;
+      _setupGetIt(MockClient((req) async {
+        if (req.url.path == '/api/studyloads/enroll-single') {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+          calls++;
+          return http.Response(
+              jsonEncode(calls == 1
+                  ? {
+                      'success': false,
+                      'warnings': [
+                        'Prerequisite not met: IT 101 (never taken)',
+                        'Schedule conflict with GE 1 (M 9:00 AM-10:00 AM)',
+                        'Not forced yet: the server found more than the window showed. Check them all, then force again.'
+                      ],
+                      'findings': [
+                        {'code': 'PREREQUISITE_NOT_TAKEN', 'message': 'Prerequisite not met: IT 101 (never taken)', 'canForce': true},
+                        {'code': 'SCHEDULE_CONFLICT', 'message': 'Schedule conflict with GE 1 (M 9:00 AM-10:00 AM)', 'canForce': true},
+                      ],
+                    }
+                  : {'success': true, 'studyLoadId': 'sl-1', 'warnings': <String>[], 'findings': <Object>[]}),
+              200);
+        }
+        if (req.url.path == '/api/studyloads/proposed-block') {
+          return http.Response(
+              jsonEncode([
+                _regularItem(prerequisiteStatus: 'unmet', prerequisiteMessages: ['Prerequisite not met: IT 101 (never taken)'])
+              ]),
+              200);
+        }
+        return http.Response('[]', 200);
+      }));
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+
+      Future<void> force() async {
+        await tester.tap(find.text('Force'));
+        await tester.pumpAndSettle();
+        await tester.enterText(find.byKey(const ValueKey('force_reason_field')), 'Approved by the College Head');
+        await tester.tap(find.byKey(const ValueKey('confirm_force_button')));
+        await tester.pumpAndSettle();
+      }
+
+      await force();
+      expect(find.byKey(const ValueKey('force_refused_dialog')), findsOneWidget);
+      expect(find.textContaining('Force enrolled'), findsNothing);
+      expect(bodies.single['acknowledgedCodes'], containsAll(['PREREQUISITE_NOT_TAKEN']));
+      expect(bodies.single['acknowledgedCodes'], isNot(contains('SCHEDULE_CONFLICT')));
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Force'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('force_finding_SCHEDULE_CONFLICT')), findsOneWidget);
+      // The row's own prerequisite is not listed twice.
+      expect(find.byKey(const ValueKey('force_finding_PREREQUISITE_NOT_TAKEN')), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('force_reason_field')), 'Approved by the College Head');
+      await tester.tap(find.byKey(const ValueKey('confirm_force_button')));
+      await tester.pumpAndSettle();
+
+      expect(bodies.last['acknowledgedCodes'], containsAll(['PREREQUISITE_NOT_TAKEN', 'SCHEDULE_CONFLICT']));
+      expect(find.textContaining('Force enrolled in IT211'), findsOneWidget);
+    });
+
+    testWidgets('B6: when a newly chosen term fails to load, nothing can be saved', (tester) async {
+      bigScreen(tester);
+      _setupGetIt(MockClient((req) async {
+        if (req.url.path == '/api/studyloads/proposed-block') {
+          return req.url.queryParameters['termId'] == 'term-2'
+              ? http.Response('{"message":"boom"}', 500)
+              : http.Response(jsonEncode([_regularItem()]), 200);
+        }
+        return http.Response('[]', 200);
+      }));
+      getIt.unregister<AcademicSetupRepository>();
+      getIt.registerSingleton<AcademicSetupRepository>(_TwoTermRepo());
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+      FilledButton save() => tester.widget<FilledButton>(find.byKey(const ValueKey('enroll_now_button')));
+      expect(save().onPressed, isNotNull); // IT211 is ticked by default
+
+      await tester.tap(find.byType(DropdownButton<String>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(_TwoTermRepo.second.label).last);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Retry'), findsOneWidget);
+      expect(save().onPressed, isNull);
+      expect(tester.widget<FilledButton>(find.byKey(const ValueKey('save_as_pending_button'))).onPressed, isNull);
+    });
+
+    testWidgets('K5: a subject still pending reads "Pending this term"', (tester) async {
+      bigScreen(tester);
+      _setupGetIt(MockClient((req) async => req.url.path == '/api/studyloads/proposed-block'
+          ? http.Response(
+              jsonEncode([
+                {..._regularItem(alreadyEnrolledThisTerm: true), 'pendingThisTerm': true},
+                _regularItem(subjectId: 'subj-2', subjectCode: 'IT212', classId: 'cls-2', alreadyEnrolledThisTerm: true),
+              ]),
+              200)
+          : http.Response('[]', 200)));
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pending this term'), findsOneWidget);
+      expect(find.text('Enrolled this term'), findsOneWidget);
+    });
+
+    testWidgets('Q6: a corequisite already passed is not offered as a pair to tick', (tester) async {
+      bigScreen(tester);
+      _setupGetIt(MockClient((req) async => req.url.path == '/api/studyloads/proposed-block'
+          ? http.Response(
+              jsonEncode([
+                _regularItem(category: 'retake', corequisites: [
+                  {'subjectId': 'subj-lab', 'subjectCode': 'IT211L', 'includedInProposal': true}
+                ]),
+                _regularItem(subjectId: 'subj-lab', subjectCode: 'IT211L', classId: 'cls-lab', alreadyPassed: true),
+              ]),
+              200)
+          : http.Response('[]', 200)));
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('checkbox_IT211')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yes, select pair'), findsNothing);
+      expect(tester.widget<Checkbox>(find.byKey(const ValueKey('checkbox_IT211'))).value, isTrue);
+      expect(tester.widget<Checkbox>(find.byKey(const ValueKey('checkbox_IT211L'))).value, isFalse);
+    });
+
+    testWidgets('G1: a message while the builder is open is shown above it, not behind it', (tester) async {
+      bigScreen(tester);
+      _setupGetIt(MockClient((req) async => req.url.path == '/api/studyloads/proposed-block'
+          ? http.Response(jsonEncode([_regularItem()]), 200)
+          : http.Response('[]', 200)));
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('checkbox_IT211')));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('save_as_pending_button')));
+      await tester.pump();
+
+      expect(find.byType(SnackBar), findsNothing);
+      final message = find.byKey(const ValueKey('window_message'));
+      expect(message, findsOneWidget);
+      expect(find.descendant(of: message, matching: find.text('Please select at least one subject.')), findsOneWidget);
+      // It is the topmost thing where it is drawn: a tap there reaches the message, not the window.
+      expect(tester.hitTestOnBinding(tester.getCenter(message)).path.any((e) => e.target == tester.renderObject(message)), isTrue);
+    });
+
+    testWidgets('K1: forcing one subject keeps the ticks of the others', (tester) async {
+      bigScreen(tester);
+      _setupGetIt(MockClient((req) async {
+        switch (req.url.path) {
+          case '/api/studyloads/proposed-block':
+            return http.Response(
+                jsonEncode([
+                  _regularItem(),
+                  _regularItem(
+                      subjectId: 'subj-2',
+                      subjectCode: 'IT311',
+                      classId: 'cls-2',
+                      prerequisiteStatus: 'unmet',
+                      prerequisiteMessages: ['Prerequisite not met: IT 211 (never taken)']),
+                ]),
+                200);
+          case '/api/studyloads/enroll-single':
+            return http.Response(jsonEncode({'success': true, 'studyLoadId': 'sl-2', 'warnings': <String>[]}), 200);
+        }
+        return http.Response('[]', 200);
+      }));
+      await tester.pumpWidget(builder());
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('checkbox_IT211'))); // untick the default
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Force'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('force_reason_field')), 'Approved');
+      await tester.tap(find.byKey(const ValueKey('confirm_force_button')));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Checkbox>(find.byKey(const ValueKey('checkbox_IT211'))).value, isFalse);
+    });
+  });
+}
+
+class _TwoTermRepo implements AcademicSetupRepository {
+  static final first = AcademicTermModel.fromJson({'termID': 'term-1', 'schoolYear': '2026-2027', 'semester': 1, 'isActive': true});
+  static final second = AcademicTermModel.fromJson({'termID': 'term-2', 'schoolYear': '2026-2027', 'semester': 2, 'isActive': false});
+  @override
+  Future<List<AcademicTermModel>> getTerms() async => [first, second];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

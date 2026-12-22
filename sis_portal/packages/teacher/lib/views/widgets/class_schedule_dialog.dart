@@ -20,7 +20,27 @@ class ClassScheduleDialog extends StatefulWidget {
     );
   }
 
-  static const days = ['M', 'T', 'W', 'TH', 'F', 'S'];
+  static const days = ['M', 'T', 'W', 'TH', 'F', 'S', 'SU'];
+
+  /// The days in a saved schedule, the way the server reads them (`Api/Common/ClassDays.cs`):
+  /// "M/W/F" as this window saves it, and also "MWF" or "TTH" run together. Anything else is
+  /// returned as written, so the caller can tell it was not understood.
+  static Set<String> parseDays(String daysOfWeek) {
+    const codes = ['TH', 'SU', 'M', 'T', 'W', 'F', 'S']; // longest first: "TTH" is T and TH
+    final result = <String>{};
+    for (final part in daysOfWeek.toUpperCase().split(RegExp(r'[/,\s]+')).where((p) => p.isNotEmpty)) {
+      final found = <String>[];
+      var rest = part;
+      while (rest.isNotEmpty) {
+        final code = codes.where(rest.startsWith).firstOrNull;
+        if (code == null) break;
+        found.add(code);
+        rest = rest.substring(code.length);
+      }
+      rest.isEmpty ? result.addAll(found) : result.add(part);
+    }
+    return result;
+  }
 
   /// 7:00 AM to 9:00 PM in 30-minute steps, as 24-hour "HH:mm".
   static final List<String> timeOptions = [
@@ -86,16 +106,17 @@ class _ClassScheduleDialogState extends State<ClassScheduleDialog> {
   void _edit(ClassScheduleModel s) {
     setState(() {
       _editingScheduleId = s.scheduleId;
+      final saved = ClassScheduleDialog.parseDays(s.daysOfWeek);
       _days
         ..clear()
-        ..addAll(s.daysOfWeek
-            .split(RegExp(r'[/,\s]+'))
-            .map((d) => d.trim().toUpperCase())
-            .where(ClassScheduleDialog.days.contains));
+        ..addAll(saved.where(ClassScheduleDialog.days.contains));
       _start = _hhmm(s.startTime);
       _end = _hhmm(s.endTime);
       _roomCtrl.text = s.room;
-      _error = null;
+      // Saving would quietly drop a day this window cannot show, so say so.
+      _error = saved.every(ClassScheduleDialog.days.contains)
+          ? null
+          : 'The saved days "${s.daysOfWeek}" are not all days this window knows. Tick the days again before saving.';
     });
   }
 

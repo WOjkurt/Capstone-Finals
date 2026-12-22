@@ -47,7 +47,7 @@ public sealed class PostgresFactAttribute : FactAttribute
 /// terms it creates sit in years 3000+ so they cannot collide with anything real.
 /// </para>
 /// </summary>
-public class SchoolYearPostgresTests
+public partial class SchoolYearPostgresTests
 {
     private readonly ServiceProvider _root;
     private readonly string _tag = Guid.NewGuid().ToString("N")[..8];

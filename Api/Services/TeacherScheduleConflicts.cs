@@ -1,3 +1,4 @@
+using Api.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace Api.Services;
@@ -17,7 +18,7 @@ internal static class TeacherScheduleConflicts
         Guid? excludeScheduleId = null)
     {
         var newSlots = slots
-            .Select(s => (Days: ParseDays(s.DaysOfWeek), s.StartTime, s.EndTime))
+            .Select(s => (Days: ClassDays.Parse(s.DaysOfWeek), s.StartTime, s.EndTime))
             .Where(s => s.Days.Count > 0)
             .ToList();
         if (newSlots.Count == 0)
@@ -43,7 +44,7 @@ internal static class TeacherScheduleConflicts
 
         foreach (var existing in teacherSchedules)
         {
-            var existingDays = ParseDays(existing.DaysOfWeek);
+            var existingDays = ClassDays.Parse(existing.DaysOfWeek);
             foreach (var slot in newSlots)
             {
                 bool daysOverlap = slot.Days.Overlaps(existingDays);
@@ -67,13 +68,5 @@ internal static class TeacherScheduleConflicts
                     $"{existing.DaysOfWeek} {existing.StartTime:HH:mm}-{existing.EndTime:HH:mm} this term.");
             }
         }
-    }
-
-    private static HashSet<string> ParseDays(string daysOfWeek)
-    {
-        return daysOfWeek
-            .Split(new[] { '/', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(d => d.ToUpperInvariant())
-            .ToHashSet();
     }
 }

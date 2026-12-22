@@ -19,6 +19,7 @@ import 'widgets/stat_card.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/student_grade_history_dialog.dart';
 import 'widgets/term_dropdown.dart';
+import 'widgets/window_message.dart';
 import '../models/setup_models.dart';
 
 enum _OverviewViewMode { byFaculty, byClass }
@@ -1747,7 +1748,6 @@ class _ProgramClassDetailDialogState extends State<_ProgramClassDetailDialog> {
 
   Future<void> _setVerified(bool verify) async {
     setState(() => _verifying = true);
-    final messenger = ScaffoldMessenger.of(context);
     try {
       await getIt<GradeSheetRepository>().setVerified(widget.classItem.classId, verify);
       if (!mounted) return;
@@ -1755,12 +1755,12 @@ class _ProgramClassDetailDialogState extends State<_ProgramClassDetailDialog> {
         _verifiedOverride = verify;
         _verifying = false;
       });
-      messenger.showSnackBar(SnackBar(
-        backgroundColor: AppColors.success,
-        content: Text(verify
-            ? 'Grade sheet verified. It still has to be released by the Registrar before students see it.'
-            : 'Verification removed from this grade sheet.'),
-      ));
+      showWindowMessage(
+          context,
+          verify
+              ? 'Grade sheet verified. It still has to be released by the Registrar before students see it.'
+              : 'Verification removed from this grade sheet.',
+          success: true);
     } catch (e, st) {
       if (!mounted) return;
       setState(() => _verifying = false);
@@ -1768,10 +1768,7 @@ class _ProgramClassDetailDialogState extends State<_ProgramClassDetailDialog> {
       // which says more than the generic "Access denied".
       final refusedWithReason =
           e is ApiException && e.statusCode == 403 && e.message.trim().isNotEmpty;
-      messenger.showSnackBar(SnackBar(
-        backgroundColor: AppColors.error,
-        content: Text(refusedWithReason ? e.message : getFriendlyErrorMessage(e, st)),
-      ));
+      showWindowMessage(context, refusedWithReason ? e.message : getFriendlyErrorMessage(e, st), error: true);
     }
   }
 

@@ -13,6 +13,7 @@ import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import '../utils/formatters.dart';
 import 'widgets/table_style.dart';
+import 'widgets/window_message.dart';
 
 class StaffManagementView extends StatefulWidget {
   const StaffManagementView({super.key});
@@ -881,46 +882,15 @@ class _StaffManagementViewState extends State<StaffManagementView> {
       backgroundColor: const Color(0xFFF8FAFC),
       body: BlocConsumer<StaffBloc, StaffState>(
         listener: (context, state) {
+          // Shown above everything: the Add Staff window is often still open when these arrive.
           if (state.warningMessage != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(Icons.warning_amber_rounded, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(state.warningMessage!)),
-                  ],
-                ),
-                backgroundColor: const Color(0xFFD97706),
-                behavior: SnackBarBehavior.floating,
-                duration: const Duration(seconds: 6),
-              ),
-            );
+            showWindowMessage(context, state.warningMessage!, error: true);
             context.read<StaffBloc>().add(ClearStaffMessagesEvent());
           } else if (state.successMessage != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(state.successMessage!),
-                backgroundColor: AppColors.success,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
+            showWindowMessage(context, state.successMessage!, success: true);
             context.read<StaffBloc>().add(ClearStaffMessagesEvent());
           } else if (state.errorMessage != null) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Row(
-                  children: [
-                    const Icon(Icons.error_outline, color: Colors.white),
-                    const SizedBox(width: 8),
-                    Expanded(child: Text(state.errorMessage!)),
-                  ],
-                ),
-                backgroundColor: AppColors.error,
-                behavior: SnackBarBehavior.floating,
-                duration: const Duration(seconds: 4),
-              ),
-            );
+            showWindowMessage(context, state.errorMessage!, error: true);
             context.read<StaffBloc>().add(ClearStaffMessagesEvent());
           }
         },

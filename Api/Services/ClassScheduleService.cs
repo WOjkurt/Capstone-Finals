@@ -1,3 +1,4 @@
+using Api.Common;
 using Api.Domain.Enrollment;
 using Api.DTOs.Class;
 using Api.Repositories;
@@ -33,6 +34,7 @@ public class ClassScheduleService : IClassScheduleService
         EnsureEndAfterStart(dto.StartTime, dto.EndTime);
         await CheckOwnOverlapAsync(dto.ClassID, dto.DaysOfWeek, dto.StartTime, dto.EndTime, excludeScheduleId: null);
         await CheckRoomConflictAsync(dto.ClassID, parentClass.TermID, dto.Room, dto.DaysOfWeek, dto.StartTime, dto.EndTime, excludeScheduleId: null);
+        await CheckStudentClashesAsync(dto.ClassID, parentClass.TermID, dto.DaysOfWeek, dto.StartTime, dto.EndTime);
         if (parentClass.UserID.HasValue)
         {
             await TeacherScheduleConflicts.EnsureNoConflictAsync(_context, parentClass.UserID.Value, parentClass.TermID, dto.ClassID,
@@ -78,6 +80,7 @@ public class ClassScheduleService : IClassScheduleService
         EnsureEndAfterStart(dto.StartTime, dto.EndTime);
         await CheckOwnOverlapAsync(dto.ClassID, dto.DaysOfWeek, dto.StartTime, dto.EndTime, excludeScheduleId: scheduleId);
         await CheckRoomConflictAsync(dto.ClassID, parentClass.TermID, dto.Room, dto.DaysOfWeek, dto.StartTime, dto.EndTime, excludeScheduleId: scheduleId);
+        await CheckStudentClashesAsync(dto.ClassID, parentClass.TermID, dto.DaysOfWeek, dto.StartTime, dto.EndTime);
         if (parentClass.UserID.HasValue)
         {
             await TeacherScheduleConflicts.EnsureNoConflictAsync(_context, parentClass.UserID.Value, parentClass.TermID, dto.ClassID,
@@ -114,11 +117,70 @@ public class ClassScheduleService : IClassScheduleService
         }
     }
 
+    /// <summary>
+    /// The students already in the class (enrolled or pending) must still be free at the new time.
+    /// Their loads were checked for clashes when the subjects were added; moving the class afterwards
+    /// was not checked. Forced loads count too: a clash forced in once is not approval for a new one.
+    /// </summary>
+    private async Task CheckStudentClashesAsync(Guid classId, Guid termId, string daysOfWeek, TimeOnly startTime, TimeOnly endTime)
+    {
+        var newDays = ClassDays.Parse(daysOfWeek);
+        if (newDays.Count == 0)
+        {
+            return;
+        }
+
+        var students = await _context.StudyLoads
+            .AsNoTracking()
+            .Where(sl => sl.ClassID == classId &&
+                         (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending))
+            .Select(sl => sl.UserID)
+            .Distinct()
+            .ToListAsync();
+        if (students.Count == 0)
+        {
+            return;
+        }
+
+        var theirOtherMeetings = await (
+                from sl in _context.StudyLoads.AsNoTracking()
+                where students.Contains(sl.UserID) && sl.ClassID != classId && sl.Class != null && sl.Class.TermID == termId &&
+                      (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending)
+                from cs in _context.ClassSchedules.AsNoTracking()
+                where cs.ClassID == sl.ClassID
+                select new { sl.UserID, sl.Class!.Subject!.SubjectCode, cs.DaysOfWeek, cs.StartTime, cs.EndTime })
+            .ToListAsync();
+
+        var clashes = theirOtherMeetings
+            .Where(m => startTime < m.EndTime && endTime > m.StartTime && newDays.Overlaps(ClassDays.Parse(m.DaysOfWeek)))
+            .GroupBy(m => m.UserID)
+            .ToList();
+        if (clashes.Count == 0)
+        {
+            return;
+        }
+
+        var ids = clashes.Select(g => g.Key).ToList();
+        var names = await _context.UserDetails.AsNoTracking()
+            .Where(u => ids.Contains(u.UserID))
+            .ToDictionaryAsync(u => u.UserID, u => $"{u.Firstname} {u.Lastname}".Trim());
+        var listed = clashes.Take(3).Select(g =>
+        {
+            var m = g.First();
+            var name = names.TryGetValue(g.Key, out var n) && n.Length > 0 ? n : "A student";
+            return $"{name} ({m.SubjectCode} {ClassDays.Describe(m.DaysOfWeek, m.StartTime, m.EndTime)})";
+        });
+        var more = clashes.Count > 3 ? $", and {clashes.Count - 3} more" : "";
+        throw new InvalidOperationException(
+            $"{clashes.Count} student{(clashes.Count == 1 ? " in this class has" : "s in this class have")} another class at that time: " +
+            $"{string.Join("; ", listed)}{more}. Pick another time, or move those students first.");
+    }
+
     /// <summary>A class cannot have two meeting times that overlap, whatever the room.</summary>
     private async Task CheckOwnOverlapAsync(
         Guid classId, string daysOfWeek, TimeOnly startTime, TimeOnly endTime, Guid? excludeScheduleId)
     {
-        var newDays = ParseDays(daysOfWeek);
+        var newDays = ClassDays.Parse(daysOfWeek);
         if (newDays.Count == 0)
         {
             return;
@@ -132,7 +194,7 @@ public class ClassScheduleService : IClassScheduleService
 
         foreach (var existing in await query.ToListAsync())
         {
-            bool daysOverlap = newDays.Overlaps(ParseDays(existing.DaysOfWeek));
+            bool daysOverlap = newDays.Overlaps(ClassDays.Parse(existing.DaysOfWeek));
             bool timeOverlap = startTime < existing.EndTime && endTime > existing.StartTime;
             if (daysOverlap && timeOverlap)
             {
@@ -147,7 +209,7 @@ public class ClassScheduleService : IClassScheduleService
         Guid classId, Guid termId, string room, string daysOfWeek,
         TimeOnly startTime, TimeOnly endTime, Guid? excludeScheduleId)
     {
-        var newDays = ParseDays(daysOfWeek);
+        var newDays = ClassDays.Parse(daysOfWeek);
         if (newDays.Count == 0)
         {
             return;
@@ -177,7 +239,7 @@ public class ClassScheduleService : IClassScheduleService
 
         foreach (var existing in sameRoomSchedules)
         {
-            var existingDays = ParseDays(existing.DaysOfWeek);
+            var existingDays = ClassDays.Parse(existing.DaysOfWeek);
             bool daysOverlap = newDays.Intersect(existingDays).Any();
 
             if (!daysOverlap)
@@ -195,14 +257,6 @@ public class ClassScheduleService : IClassScheduleService
                     $"for another class this term.");
             }
         }
-    }
-
-    private static HashSet<string> ParseDays(string daysOfWeek)
-    {
-        return daysOfWeek
-            .Split(new[] { '/', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(d => d.ToUpperInvariant())
-            .ToHashSet();
     }
 
     private static ClassScheduleDto MapToDto(ClassSchedule schedule)

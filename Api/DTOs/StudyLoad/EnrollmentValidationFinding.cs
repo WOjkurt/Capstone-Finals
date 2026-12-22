@@ -19,4 +19,7 @@ public static class EnrollmentRuleCodes
     public const string SameSubjectThisTerm = "SAME_SUBJECT_THIS_TERM";
     public const string StandingYearRequired = "STANDING_YEAR_REQUIRED";
     public const string YearLevelNotSet = "YEAR_LEVEL_NOT_SET";
+    public const string ScheduleConflict = "SCHEDULE_CONFLICT";
+    public const string CorequisiteMissing = "COREQUISITE_MISSING";
+    public const string UnitLimit = "UNIT_LIMIT";
 }

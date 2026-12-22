@@ -28,14 +28,34 @@ class RecordColors {
   static const failed = Color(0xFFFEE2E2);
 }
 
-/// A bordered table laid out like the printed records. It scrolls sideways on a narrow window.
-class RecordTable extends StatelessWidget {
+/// A bordered table laid out like the printed records. It scrolls sideways on a narrow window,
+/// with the scrollbar always showing then: on a laptop the last column (often Action) was out of
+/// sight with nothing to say the table went on.
+class RecordTable extends StatefulWidget {
   final List<RecordColumn> columns;
   final List<RecordRow> rows;
   final List<String>? totals;
   final double minWidth;
 
   const RecordTable({super.key, required this.columns, required this.rows, this.totals, this.minWidth = 600});
+
+  @override
+  State<RecordTable> createState() => _RecordTableState();
+}
+
+class _RecordTableState extends State<RecordTable> {
+  final _scroll = ScrollController();
+
+  List<RecordColumn> get columns => widget.columns;
+  List<RecordRow> get rows => widget.rows;
+  List<String>? get totals => widget.totals;
+  double get minWidth => widget.minWidth;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   Widget _cell(String text, RecordColumn column, {bool bold = false, Key? key}) => Padding(
         key: key,
@@ -51,10 +71,9 @@ class RecordTable extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth < minWidth ? minWidth : constraints.maxWidth;
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: SizedBox(
+        final narrow = constraints.maxWidth < minWidth;
+        final width = narrow ? minWidth : constraints.maxWidth;
+        final table = SizedBox(
             width: width,
             child: Table(
               border: TableBorder.all(color: AppColors.border),
@@ -97,6 +116,16 @@ class RecordTable extends StatelessWidget {
                   ),
               ],
             ),
+          );
+        if (!narrow) return table;
+        return Scrollbar(
+          controller: _scroll,
+          thumbVisibility: true,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.only(bottom: 10),
+            child: table,
           ),
         );
       },

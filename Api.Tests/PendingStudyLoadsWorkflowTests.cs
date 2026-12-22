@@ -476,7 +476,7 @@ public class PendingStudyLoadsWorkflowTests : IDisposable
     }
 
     [Fact]
-    public async Task PatchStatus_PendingToEnrolled_EnsuresClearance_PendingToDropped_Works()
+    public async Task PatchStatus_PendingToEnrolled_IsRefused_PendingToDropped_Works()
     {
         var reg = await CreateStaffUserAsync("reg6@dbtc-cebu.edu.ph", RoleUtils.Registrar);
         var (student, _) = await CreateStudentAsync("std_patch@dbtc-cebu.edu.ph");
@@ -504,10 +504,11 @@ public class PendingStudyLoadsWorkflowTests : IDisposable
 
         SetControllerContext(_studyLoadsController, RoleUtils.Registrar, reg.UserID);
 
-        // 1. Pending -> Enrolled: creates clearance
+        // 1. Pending -> Enrolled is refused here: it skipped every check Finalize makes (B2, 21 Dec).
         var patch1 = await _studyLoadsController.UpdateStatus(sl1.StudyLoadID, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Enrolled });
-        Assert.IsType<OkObjectResult>(patch1);
-        _clearanceMock.Verify(c => c.EnsureClearanceAsync(student.UserID, _term.TermID), Times.Once);
+        var refused = Assert.IsType<BadRequestObjectResult>(patch1);
+        Assert.Contains("Finalize", refused.Value!.ToString()!);
+        Assert.Equal(StudyLoadStatus.Pending, (await _context.StudyLoads.AsNoTracking().SingleAsync(s => s.StudyLoadID == sl1.StudyLoadID)).LoadStatus);
 
         // 2. Pending -> Dropped: works without error (rejection)
         var patch2 = await _studyLoadsController.UpdateStatus(sl2.StudyLoadID, new UpdateStudyLoadStatusDto { LoadStatus = StudyLoadStatus.Dropped, Reason = "Student request" });

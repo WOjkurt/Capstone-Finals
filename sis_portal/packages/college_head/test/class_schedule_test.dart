@@ -162,6 +162,26 @@ void main() {
       expect(find.text('T/TH 10:00 AM – 11:30 AM · R102'), findsOneWidget);
     });
 
+    testWidgets('Q9: a schedule saved as "MWF" opens with its days ticked, and "T/SU" saves as "T/SU"', (tester) async {
+      serverSchedules = [
+        _schedule('sch1', 'MWF', '08:00:00', '09:00:00', 'R101'),
+        _schedule('sch2', 'T/SU', '13:00:00', '14:00:00', 'R102'),
+      ];
+      await pump(tester);
+      bool ticked(String d) => tester.widget<FilterChip>(find.byKey(ValueKey('day_$d'))).selected;
+
+      await tester.tap(find.text('Edit').first);
+      await tester.pumpAndSettle();
+      expect([for (final d in ClassScheduleDialog.days) if (ticked(d)) d], ['M', 'W', 'F']);
+
+      await tester.tap(find.text('Edit').last);
+      await tester.pumpAndSettle();
+      expect([for (final d in ClassScheduleDialog.days) if (ticked(d)) d], ['T', 'SU']);
+      await tester.tap(find.byKey(const ValueKey('save_schedule_button')));
+      await tester.pumpAndSettle();
+      expect((jsonDecode(writes.single.body) as Map<String, dynamic>)['daysOfWeek'], 'T/SU');
+    });
+
     testWidgets('shows the teacher clash message from the server', (tester) async {
       onWrite = (req) => http.Response(
           jsonEncode({'message': 'Ben Basiced already teaches THEO 101A (BSIT 1A) M/W/F 08:00-09:00 this term.'}),
@@ -209,5 +229,13 @@ void main() {
       expect(writes.single.method, 'DELETE');
       expect(find.text('No schedule yet.'), findsOneWidget);
     });
+  });
+
+  test('parseDays reads days the way the server does', () {
+    expect(ClassScheduleDialog.parseDays('M/W/F'), {'M', 'W', 'F'});
+    expect(ClassScheduleDialog.parseDays('MWF'), {'M', 'W', 'F'});
+    expect(ClassScheduleDialog.parseDays('tth'), {'T', 'TH'});
+    expect(ClassScheduleDialog.parseDays('T/SU'), {'T', 'SU'});
+    expect(ClassScheduleDialog.parseDays('TBA'), {'TBA'});
   });
 }

@@ -14,6 +14,9 @@ public class ProposedBlockItemDto
     public bool AlreadyPassed { get; set; }
     public bool AlreadyEnrolledThisTerm { get; set; }
 
+    /// <summary>With <see cref="AlreadyEnrolledThisTerm"/>: on the load this term only as Pending, not finalized yet.</summary>
+    public bool PendingThisTerm { get; set; }
+
     public string Category { get; set; } = "regular"; // "regular" | "retake" | "back_subject"
     public int SubjectYearLevel { get; set; }
     public decimal Units { get; set; }

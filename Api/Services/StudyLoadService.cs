@@ -175,13 +175,17 @@ public class StudyLoadService : IStudyLoadService
             var subjectSatisfaction = await HasSatisfiedSubjectAsync(userId, subject.SubjectID);
             bool alreadyPassed = subjectSatisfaction.Status == SubjectCompletionStatus.Passed;
 
-            bool alreadyEnrolledThisTerm = await _context.StudyLoads
+            var statusesThisTerm = await _context.StudyLoads
                 .AsNoTracking()
-                .AnyAsync(sl => sl.UserID == userId &&
-                                (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending) &&
-                                sl.Class != null &&
-                                sl.Class.TermID == termId &&
-                                sl.Class.SubjectID == subject.SubjectID);
+                .Where(sl => sl.UserID == userId &&
+                             (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending) &&
+                             sl.Class != null &&
+                             sl.Class.TermID == termId &&
+                             sl.Class.SubjectID == subject.SubjectID)
+                .Select(sl => sl.LoadStatus)
+                .ToListAsync();
+            bool alreadyEnrolledThisTerm = statusesThisTerm.Count > 0;
+            bool pendingThisTerm = alreadyEnrolledThisTerm && !statusesThisTerm.Contains(StudyLoadStatus.Enrolled);
 
             var classes = await _context.Classes
                 .AsNoTracking()
@@ -206,6 +210,7 @@ public class StudyLoadService : IStudyLoadService
                     PrerequisiteMessages = prereqMessages,
                     AlreadyPassed = alreadyPassed,
                     AlreadyEnrolledThisTerm = alreadyEnrolledThisTerm,
+                    PendingThisTerm = pendingThisTerm,
                     Category = category,
                     SubjectYearLevel = subject.YearLevel,
                     Units = units,
@@ -231,6 +236,7 @@ public class StudyLoadService : IStudyLoadService
                     PrerequisiteMessages = prereqMessages,
                     AlreadyPassed = alreadyPassed,
                     AlreadyEnrolledThisTerm = alreadyEnrolledThisTerm,
+                    PendingThisTerm = pendingThisTerm,
                     Category = category,
                     SubjectYearLevel = subject.YearLevel,
                     Units = units,
@@ -270,6 +276,7 @@ public class StudyLoadService : IStudyLoadService
                     PrerequisiteMessages = prereqMessages,
                     AlreadyPassed = alreadyPassed,
                     AlreadyEnrolledThisTerm = alreadyEnrolledThisTerm,
+                    PendingThisTerm = pendingThisTerm,
                     Category = category,
                     SubjectYearLevel = subject.YearLevel,
                     Units = units,
@@ -319,10 +326,17 @@ public class StudyLoadService : IStudyLoadService
         await using var transaction = await _context.Database.BeginTransactionAsync();
         try
         {
+            await LockStudentAsync(dto.UserId);
             var resultList = new List<EnrollBatchResponseDto>();
             var newlyEnrolledCount = 0;
             var enrolledSubjectIdsInBatch = new HashSet<Guid>();
             var accepted = new List<(Guid ClassId, EnrollBatchResponseDto Result, decimal Units, Guid SubjectId)>();
+            var alreadyOnLoad = (await _studyLoadRepository.GetActiveByUserAndTermAsync(dto.UserId, dto.TermId))
+                .Select(l => l.ClassID).ToList();
+            // A corequisite asked for in the same save counts as taken with it.
+            var subjectsInBatch = await _context.Classes.AsNoTracking()
+                .Where(c => dto.ClassIds.Contains(c.ClassID))
+                .Select(c => c.SubjectID).ToListAsync();
 
             // Pass 1: check every class without saving, so the unit limit can be checked on the whole batch.
             foreach (var classId in dto.ClassIds)
@@ -337,6 +351,14 @@ public class StudyLoadService : IStudyLoadService
                     throw new KeyNotFoundException($"Class with ID '{classId}' was not found.");
                 }
 
+                // The builder can still hold the classes of the term it showed before (if the new
+                // term failed to load). Saving them under the new term would put them on the wrong load.
+                if (targetClass.TermID != dto.TermId)
+                {
+                    throw new InvalidOperationException(
+                        $"{targetClass.Subject?.SubjectCode ?? "A subject"} ({targetClass.ClassName}) is offered in another term, not the one chosen. Close the builder, open it again and try again.");
+                }
+
                 var findings = await ValidateEnrollmentRulesAsync(dto.UserId, classId, dto.TermId);
 
                 if (enrolledSubjectIdsInBatch.Contains(targetClass.SubjectID))
@@ -344,11 +366,24 @@ public class StudyLoadService : IStudyLoadService
                     findings.Add(new EnrollmentValidationFinding
                     {
                         Code = EnrollmentRuleCodes.SameSubjectThisTerm,
-                        Message = $"Student already has an active or pending enrollment for this subject in the current term: {targetClass.Subject?.SubjectCode ?? "Unknown"} - {targetClass.Subject?.SubjectTitle ?? "Unknown"} (SAME_SUBJECT_THIS_TERM)",
+                        Message = $"Student already has an active or pending enrollment for this subject in the current term: {targetClass.Subject?.SubjectCode ?? "Unknown"} - {targetClass.Subject?.SubjectTitle ?? "Unknown"}",
                         SubjectId = targetClass.SubjectID,
-                        SubjectCode = targetClass.Subject?.SubjectCode
+                        SubjectCode = targetClass.Subject?.SubjectCode,
+                        CanForce = false
                     });
                 }
+
+                // Against what the student already has, and against the rest of this batch.
+                var conflicts = await FindScheduleConflictsAsync(classId, alreadyOnLoad.Concat(accepted.Select(a => a.ClassId)));
+                findings.AddRange(conflicts.Select(c => new EnrollmentValidationFinding
+                {
+                    Code = EnrollmentRuleCodes.ScheduleConflict,
+                    Message = c.Message,
+                    SubjectId = targetClass.SubjectID,
+                    SubjectCode = targetClass.Subject?.SubjectCode
+                }));
+
+                findings.AddRange(await FindMissingCorequisitesAsync(dto.UserId, targetClass, dto.TermId, subjectsInBatch));
 
                 if (findings.Count > 0)
                 {
@@ -357,7 +392,8 @@ public class StudyLoadService : IStudyLoadService
                         ClassId = classId,
                         Enrolled = false,
                         StudyLoadId = null,
-                        Reasons = findings.Select(f => f.Message).ToList()
+                        Reasons = findings.Select(f => f.Message).ToList(),
+                        Findings = findings
                     });
                     continue;
                 }
@@ -459,11 +495,32 @@ public class StudyLoadService : IStudyLoadService
 
         var subjectId = targetClass.SubjectID;
         var termId = targetClass.TermID;
+        var subjectCode = targetClass.Subject?.SubjectCode ?? "This subject";
+
+        int targetStatus = (callerRole == RoleUtils.CollegeHead || dto.AsPending)
+            ? StudyLoadStatus.Pending
+            : StudyLoadStatus.Enrolled;
+
+        static EnrollSingleResponseDto Refused(List<EnrollmentValidationFinding> findings, params string[] extra) => new()
+        {
+            Success = false,
+            StudyLoadId = null,
+            Warnings = findings.Select(f => f.Message).Concat(extra).ToList(),
+            Findings = findings
+        };
+
+        await using var transaction = _context.Database.IsRelational() ? await _context.Database.BeginTransactionAsync() : null;
+        await LockStudentAsync(dto.UserId);
 
         // Check if active study load already exists for this exact class
         var existingActive = await _studyLoadRepository.GetByUserAndClassAsync(dto.UserId, dto.ClassId);
         if (existingActive != null && (existingActive.LoadStatus == StudyLoadStatus.Enrolled || existingActive.LoadStatus == StudyLoadStatus.Pending))
         {
+            // Asked to enroll what is still Pending: answering "done" would leave it Pending.
+            if (existingActive.LoadStatus == StudyLoadStatus.Pending && targetStatus == StudyLoadStatus.Enrolled)
+            {
+                return Refused(new(), $"{subjectCode} is already on the load as Pending. Finalize it from the student's study load.");
+            }
             return new EnrollSingleResponseDto
             {
                 Success = true,
@@ -472,88 +529,72 @@ public class StudyLoadService : IStudyLoadService
             };
         }
 
-        var warnings = new List<string>();
-
         await ValidatePriorTermClearanceAsync(dto.UserId, termId);
 
         // ── 1. Shared Enrollment Rules Check ─────────────────────────────
         var findings = await ValidateEnrollmentRulesAsync(dto.UserId, dto.ClassId, termId);
-        foreach (var finding in findings)
-        {
-            warnings.Add(finding.Message);
-        }
 
         // ── 2. Schedule Conflict Check ──────────────────────────────────
-        var newSchedules = await _context.ClassSchedules
-            .AsNoTracking()
-            .Where(cs => cs.ClassID == dto.ClassId)
-            .ToListAsync();
-
-        if (newSchedules.Count > 0)
+        var others = (await _studyLoadRepository.GetActiveByUserAndTermAsync(dto.UserId, termId))
+            .Where(l => l.ClassID != dto.ClassId)
+            .Select(l => l.ClassID);
+        findings.AddRange((await FindScheduleConflictsAsync(dto.ClassId, others)).Select(c => new EnrollmentValidationFinding
         {
-            var activeLoads = await _studyLoadRepository.GetActiveByUserAndTermAsync(dto.UserId, termId);
+            Code = EnrollmentRuleCodes.ScheduleConflict,
+            Message = c.Message,
+            SubjectId = subjectId,
+            SubjectCode = targetClass.Subject?.SubjectCode
+        }));
 
-            foreach (var load in activeLoads)
+        // ── 3. Corequisites ─────────────────────────────────────────────
+        findings.AddRange(await FindMissingCorequisitesAsync(dto.UserId, targetClass, termId, Array.Empty<Guid>()));
+
+        // ── 4. Unit limit. Adding several at once already checked it; adding one did not. ──
+        decimal? overloadUnits = null;
+        decimal maxUnits = 0;
+        if (await _context.UserDetails.AnyAsync(u => u.UserID == dto.UserId))
+        {
+            var limit = await GetUnitLimitAsync(dto.UserId, termId);
+            bool retakeExtra = limit.RetakesOutsideLimit && (await FailedBeforeSubjectIdsAsync(dto.UserId, termId)).Contains(subjectId);
+            decimal projected = limit.CurrentUnits + (retakeExtra ? 0m : (targetClass.Subject?.LecUnits ?? 0m) + (targetClass.Subject?.LabUnits ?? 0m));
+            var approved = await _context.OverloadApprovals.AsNoTracking()
+                .Where(o => o.UserID == dto.UserId && o.TermID == termId)
+                .Select(o => (decimal?)o.Units).FirstOrDefaultAsync();
+            if (projected > limit.MaxUnits && !(approved >= projected))
             {
-                if (load.ClassID == dto.ClassId)
+                overloadUnits = projected;
+                maxUnits = limit.MaxUnits;
+                findings.Add(new EnrollmentValidationFinding
                 {
-                    continue;
-                }
-
-                var existingSchedules = await _context.ClassSchedules
-                    .AsNoTracking()
-                    .Where(cs => cs.ClassID == load.ClassID)
-                    .ToListAsync();
-
-                var existingSubjectCode = load.Class?.Subject?.SubjectCode ?? "Unknown";
-
-                foreach (var newSched in newSchedules)
-                {
-                    var newDays = ParseDays(newSched.DaysOfWeek);
-
-                    foreach (var existSched in existingSchedules)
-                    {
-                        var existDays = ParseDays(existSched.DaysOfWeek);
-                        bool daysOverlap = newDays.Intersect(existDays).Any();
-
-                        if (daysOverlap)
-                        {
-                            bool timeOverlap = newSched.StartTime < existSched.EndTime && newSched.EndTime > existSched.StartTime;
-                            if (timeOverlap)
-                            {
-                                warnings.Add($"Schedule conflict with {existingSubjectCode} ({existSched.DaysOfWeek} {existSched.StartTime:HH:mm}-{existSched.EndTime:HH:mm})");
-                            }
-                        }
-                    }
-                }
+                    Code = EnrollmentRuleCodes.UnitLimit,
+                    Message = $"This load would be {projected:0.#} units, over the limit of {limit.MaxUnits:0.#}. Forcing it records the reason as the overload approval.",
+                    SubjectId = subjectId,
+                    SubjectCode = targetClass.Subject?.SubjectCode
+                });
             }
         }
 
         // ── Evaluation ──────────────────────────────────────────────────
-        if (warnings.Count > 0 && !dto.Force)
+        if (findings.Count > 0 && !dto.Force)
         {
-            return new EnrollSingleResponseDto
-            {
-                Success = false,
-                StudyLoadId = null,
-                Warnings = warnings
-            };
+            return Refused(findings);
         }
 
         // ── Force Reason & Authorization Validation ─────────────────────
-        bool isForced = warnings.Count > 0 && dto.Force;
+        bool isForced = findings.Count > 0 && dto.Force;
         string? trimmedReason = dto.ForceReason?.Trim();
 
         if (isForced)
         {
             if (findings.Any(f => !f.CanForce))
             {
-                return new EnrollSingleResponseDto
-                {
-                    Success = false,
-                    StudyLoadId = null,
-                    Warnings = warnings
-                };
+                return Refused(findings);
+            }
+
+            // Force approves what the person was shown. Anything else goes back to be shown first.
+            if (dto.AcknowledgedCodes != null && findings.Any(f => !dto.AcknowledgedCodes.Contains(f.Code)))
+            {
+                return Refused(findings, "Not forced yet: the server found more than the window showed. Check them all, then force again.");
             }
 
             int? effectiveRole = callerRole;
@@ -568,12 +609,7 @@ public class StudyLoadService : IStudyLoadService
                 resolvedRole != Api.Auth.RoleUtils.CollegeHead &&
                 resolvedRole != Api.Auth.RoleUtils.Admin)
             {
-                return new EnrollSingleResponseDto
-                {
-                    Success = false,
-                    StudyLoadId = null,
-                    Warnings = new List<string>(warnings) { "Only College Head and Registrar can force enrollment." }
-                };
+                return Refused(findings, "Only College Head and Registrar can force enrollment.");
             }
 
             if (string.IsNullOrWhiteSpace(trimmedReason))
@@ -582,7 +618,8 @@ public class StudyLoadService : IStudyLoadService
                 {
                     Success = false,
                     StudyLoadId = null,
-                    Warnings = new List<string> { "ForceReason is required when forcing enrollment past validation findings." }
+                    Warnings = new List<string> { "ForceReason is required when forcing enrollment past validation findings." },
+                    Findings = findings
                 };
             }
 
@@ -592,14 +629,11 @@ public class StudyLoadService : IStudyLoadService
                 {
                     Success = false,
                     StudyLoadId = null,
-                    Warnings = new List<string> { $"ForceReason must not exceed {Api.Constants.ValidationConstants.NotesMax} characters." }
+                    Warnings = new List<string> { $"ForceReason must not exceed {Api.Constants.ValidationConstants.NotesMax} characters." },
+                    Findings = findings
                 };
             }
         }
-
-        int targetStatus = (callerRole == RoleUtils.CollegeHead || dto.AsPending)
-            ? StudyLoadStatus.Pending
-            : StudyLoadStatus.Enrolled;
 
         var studyLoad = new StudyLoad
         {
@@ -617,6 +651,24 @@ public class StudyLoadService : IStudyLoadService
 
         await _studyLoadRepository.AddAsync(studyLoad);
 
+        // Forced past the unit limit: the reason is the overload approval, as when adding several.
+        if (isForced && overloadUnits.HasValue)
+        {
+            var approval = await _context.OverloadApprovals
+                .FirstOrDefaultAsync(o => o.UserID == dto.UserId && o.TermID == termId);
+            if (approval == null)
+            {
+                approval = new OverloadApproval { OverloadApprovalID = Guid.NewGuid(), UserID = dto.UserId, TermID = termId, Reason = trimmedReason! };
+                _context.OverloadApprovals.Add(approval);
+            }
+            approval.Units = overloadUnits.Value;
+            approval.MaxUnits = maxUnits;
+            approval.Reason = trimmedReason!;
+            approval.ApprovedByUserID = createdByUserId;
+            approval.ApprovedAt = DateTime.UtcNow;
+            await _context.SaveChangesAsync();
+        }
+
         if (isForced)
         {
             // Log metadata only: student id, class id, caller id, and reason length only. Never log the reason text.
@@ -632,11 +684,14 @@ public class StudyLoadService : IStudyLoadService
             await _clearanceService.EnsureClearanceAsync(dto.UserId, termId);
         }
 
+        if (transaction != null) await transaction.CommitAsync();
+
         return new EnrollSingleResponseDto
         {
             Success = true,
             StudyLoadId = studyLoad.StudyLoadID,
-            Warnings = warnings
+            Warnings = findings.Select(f => f.Message).ToList(),
+            Findings = findings
         };
     }
 
@@ -1025,7 +1080,7 @@ public class StudyLoadService : IStudyLoadService
             findings.Add(new EnrollmentValidationFinding
             {
                 Code = EnrollmentRuleCodes.AlreadyPassed,
-                Message = $"Student has already passed this subject: {subjectCode} - {subjectTitle} (ALREADY_PASSED)",
+                Message = $"Student has already passed this subject: {subjectCode} - {subjectTitle}",
                 SubjectId = subjectId,
                 SubjectCode = subjectCode
             });
@@ -1045,9 +1100,11 @@ public class StudyLoadService : IStudyLoadService
             findings.Add(new EnrollmentValidationFinding
             {
                 Code = EnrollmentRuleCodes.SameSubjectThisTerm,
-                Message = $"Student already has an active or pending enrollment for this subject in the current term: {subjectCode} - {subjectTitle} (SAME_SUBJECT_THIS_TERM)",
+                Message = $"Student already has an active or pending enrollment for this subject in the current term: {subjectCode} - {subjectTitle}",
                 SubjectId = subjectId,
-                SubjectCode = subjectCode
+                SubjectCode = subjectCode,
+                // The same subject twice in one term is never right, so Force cannot do it.
+                CanForce = false
             });
         }
 
@@ -1129,7 +1186,7 @@ public class StudyLoadService : IStudyLoadService
                 findings.Add(new EnrollmentValidationFinding
                 {
                     Code = EnrollmentRuleCodes.YearLevelNotSet,
-                    Message = $"Student year level is not set: {subjectCode} - {subjectTitle} requires Year {targetClass.Subject.StandingYear.Value} standing (YEAR_LEVEL_NOT_SET)",
+                    Message = $"Student year level is not set: {subjectCode} - {subjectTitle} requires Year {targetClass.Subject.StandingYear.Value} standing",
                     SubjectId = subjectId,
                     SubjectCode = subjectCode,
                     CanForce = false
@@ -1140,7 +1197,7 @@ public class StudyLoadService : IStudyLoadService
                 findings.Add(new EnrollmentValidationFinding
                 {
                     Code = EnrollmentRuleCodes.StandingYearRequired,
-                    Message = $"Standing requirement not met: {subjectCode} - {subjectTitle} requires Year {targetClass.Subject.StandingYear.Value} standing (student is Year {userDetails.YearLevel.Value}) (STANDING_YEAR_REQUIRED)",
+                    Message = $"Standing requirement not met: {subjectCode} - {subjectTitle} requires Year {targetClass.Subject.StandingYear.Value} standing (student is Year {userDetails.YearLevel.Value})",
                     SubjectId = subjectId,
                     SubjectCode = subjectCode,
                     CanForce = true
@@ -1339,17 +1396,51 @@ public class StudyLoadService : IStudyLoadService
             throw new InvalidOperationException($"Only Pending study loads can be marked as Rejected. Current status is '{StudyLoadStatus.GetDisplayText(oldStatus)}'.");
         }
 
-        studyLoad.LoadStatus = newStatus;
-        await _studyLoadRepository.UpdateAsync(studyLoad);
-
-        if (oldStatus == StudyLoadStatus.Pending && newStatus == StudyLoadStatus.Enrolled)
+        // Pending becomes Enrolled only through Finalize, which checks it first; a rejected
+        // subject is added back from the builder. This endpoint checked neither.
+        if (newStatus == StudyLoadStatus.Enrolled && oldStatus == StudyLoadStatus.Pending)
         {
-            var termId = studyLoad.Class?.TermID;
-            if (termId.HasValue)
+            throw new InvalidOperationException("A pending subject is enrolled by finalizing it. Use Finalize.");
+        }
+        if (newStatus == StudyLoadStatus.Enrolled && oldStatus == StudyLoadStatus.Rejected)
+        {
+            throw new InvalidOperationException("A rejected subject is added back from the Study-Load Builder.");
+        }
+
+        await using var transaction = _context.Database.IsRelational() ? await _context.Database.BeginTransactionAsync() : null;
+        await LockStudentAsync(studyLoad.UserID);
+
+        // Re-enrolling a dropped or withdrawn subject puts it back on the load, so it gets the
+        // same checks as adding it: not twice in the term, and no clash with the rest.
+        if (newStatus == StudyLoadStatus.Enrolled && oldStatus != StudyLoadStatus.Enrolled && studyLoad.Class != null)
+        {
+            var code = studyLoad.Class.Subject?.SubjectCode ?? "This subject";
+            var active = await _studyLoadRepository.GetActiveByUserAndTermAsync(studyLoad.UserID, studyLoad.Class.TermID);
+            active = active.Where(l => l.StudyLoadID != studyLoadId).ToList();
+            if (active.Any(l => l.Class?.SubjectID == studyLoad.Class.SubjectID))
             {
-                await _clearanceService.EnsureClearanceAsync(studyLoad.UserID, termId.Value);
+                throw new InvalidOperationException($"{code} is already on the student's load this term, in another section. It cannot be re-enrolled as well.");
+            }
+            var clashes = await FindScheduleConflictsAsync(studyLoad.ClassID, active.Select(l => l.ClassID));
+            if (clashes.Count > 0)
+            {
+                throw new InvalidOperationException($"{code} cannot be re-enrolled. {string.Join("; ", clashes.Select(c => c.Message))}. Drop the other subject first, or add {code} again from the Study-Load Builder with Force.");
             }
         }
+
+        // Tracked since it was read, so only the status is written; Update() would write back the
+        // class and its schedules as read, undoing a colleague's change made since.
+        studyLoad.LoadStatus = newStatus;
+        if (_context.Entry(studyLoad).State == EntityState.Detached)
+        {
+            await _studyLoadRepository.UpdateAsync(studyLoad);
+        }
+        else
+        {
+            await _context.SaveChangesAsync();
+        }
+
+        if (transaction != null) await transaction.CommitAsync();
 
         var updated = await _studyLoadRepository.GetByIdAsync(studyLoadId);
         int effectiveRole = callerRole ?? RoleUtils.Registrar;
@@ -1639,12 +1730,84 @@ public class StudyLoadService : IStudyLoadService
         return StudyLoadStatus.GetDisplayText(status);
     }
 
-    private static HashSet<string> ParseDays(string daysOfWeek)
+    /// <summary>
+    /// Makes two staff saving the same student's load wait for each other, so both cannot pass the
+    /// "already on the load" check before either has saved. Held until the transaction ends; does
+    /// nothing outside one, or on the in-memory test database.
+    /// </summary>
+    private async Task LockStudentAsync(Guid userId)
     {
-        return daysOfWeek
-            .Split(new[] { '/', ',', ' ' }, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Select(d => d.ToUpperInvariant())
+        if (_context.Database.IsNpgsql() && _context.Database.CurrentTransaction != null)
+        {
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT pg_advisory_xact_lock(hashtextextended({userId.ToString()}, 0))");
+        }
+    }
+
+    /// <summary>
+    /// Corequisites of <paramref name="target"/>'s subject the student has neither passed nor
+    /// taken: not on the load this term, not in <paramref name="alsoTaking"/>, not in progress.
+    /// Forceable, like a missing prerequisite.
+    /// </summary>
+    private async Task<List<EnrollmentValidationFinding>> FindMissingCorequisitesAsync(
+        Guid userId, Class target, Guid termId, IEnumerable<Guid> alsoTaking)
+    {
+        var coreqs = await _context.SubjectPrerequisites
+            .AsNoTracking()
+            .Include(sp => sp.PrerequisiteSubject)
+            .Where(sp => sp.SubjectID == target.SubjectID && sp.RequisiteType == RequisiteTypeConstants.Corequisite)
+            .ToListAsync();
+        if (coreqs.Count == 0) return new();
+
+        var taking = (await _context.StudyLoads
+                .AsNoTracking()
+                .Where(sl => sl.UserID == userId && sl.Class != null && sl.Class.TermID == termId &&
+                             (sl.LoadStatus == StudyLoadStatus.Enrolled || sl.LoadStatus == StudyLoadStatus.Pending))
+                .Select(sl => sl.Class!.SubjectID)
+                .ToListAsync())
+            .Concat(alsoTaking)
             .ToHashSet();
+
+        var missing = new List<EnrollmentValidationFinding>();
+        foreach (var sp in coreqs)
+        {
+            if ((await EquivalentSubjectIdsAsync(sp.PrerequisiteSubjectID)).Overlaps(taking)) continue;
+            var status = (await HasSatisfiedSubjectAsync(userId, sp.PrerequisiteSubjectID)).Status;
+            if (status is SubjectCompletionStatus.Passed or SubjectCompletionStatus.InProgress) continue;
+
+            var pCode = sp.PrerequisiteSubject?.SubjectCode ?? "Unknown";
+            missing.Add(new EnrollmentValidationFinding
+            {
+                Code = EnrollmentRuleCodes.CorequisiteMissing,
+                Message = $"Corequisite not taken: {pCode} - {sp.PrerequisiteSubject?.SubjectTitle ?? "Unknown"} is taken with {target.Subject?.SubjectCode ?? "this subject"}, or passed before it",
+                SubjectId = sp.PrerequisiteSubjectID,
+                SubjectCode = pCode
+            });
+        }
+        return missing;
+    }
+
+    /// <summary>
+    /// The meetings of <paramref name="classId"/> that clash with one of <paramref name="otherClassIds"/>.
+    /// Every way a subject gets onto a study load checks this: adding one, adding several, finalizing.
+    /// </summary>
+    private async Task<List<(Guid OtherClassId, string Message)>> FindScheduleConflictsAsync(Guid classId, IEnumerable<Guid> otherClassIds)
+    {
+        var otherIds = otherClassIds.Where(id => id != classId).ToHashSet();
+        var ids = otherIds.Append(classId).ToList();
+        var schedules = await _context.ClassSchedules
+            .AsNoTracking()
+            .Include(cs => cs.Class)
+                .ThenInclude(c => c!.Subject)
+            .Where(cs => ids.Contains(cs.ClassID))
+            .ToListAsync();
+
+        return (from mine in schedules.Where(s => s.ClassID == classId)
+                from other in schedules.Where(s => s.ClassID != classId)
+                where ClassDays.Clash(mine, other)
+                select (other.ClassID,
+                    $"Schedule conflict with {other.Class?.Subject?.SubjectCode ?? "Unknown"} ({ClassDays.Describe(other)})"))
+            .ToList();
     }
 
     public async Task<FinalizeStudyLoadsResponseDto> FinalizeBatchAsync(FinalizeStudyLoadsRequestDto dto, Guid callerUserId, int? callerRole = null)
@@ -1666,6 +1829,10 @@ public class StudyLoadService : IStudyLoadService
         {
             throw new KeyNotFoundException($"AcademicTerm with ID '{dto.TermId}' was not found.");
         }
+
+        // Checked and saved in one transaction, with the student locked, so nothing is added between.
+        await using var transaction = _context.Database.IsRelational() ? await _context.Database.BeginTransactionAsync() : null;
+        await LockStudentAsync(dto.UserId);
 
         List<StudyLoad> selectedLoads;
         if (dto.StudyLoadIds != null && dto.StudyLoadIds.Count > 0)
@@ -1726,6 +1893,27 @@ public class StudyLoadService : IStudyLoadService
         var allFindings = new List<EnrollmentValidationFinding>();
         var selectedIds = selectedLoads.Select(sl => sl.StudyLoadID).ToHashSet();
 
+        // A load forced in with a written reason was already accepted, clash and all.
+        var unforcedClassIds = (await _studyLoadRepository.GetActiveByUserAndTermAsync(dto.UserId, dto.TermId))
+            .Where(l => !l.IsForced)
+            .Select(l => l.ClassID).ToList();
+        var reportedClashes = new HashSet<(Guid, Guid)>();
+
+        // Two pending loads of one subject, both being finalized: the check below looks only at
+        // loads outside the selection, so it let both through.
+        foreach (var twice in selectedLoads.Where(sl => sl.Class != null).GroupBy(sl => sl.Class!.SubjectID).Where(g => g.Count() > 1))
+        {
+            var c = twice.First().Class!;
+            allFindings.Add(new EnrollmentValidationFinding
+            {
+                Code = EnrollmentRuleCodes.SameSubjectThisTerm,
+                Message = $"{c.Subject?.SubjectCode ?? "A subject"} is pending twice ({string.Join(", ", twice.Select(t => t.Class!.ClassName))}). Reject one, then finalize.",
+                SubjectId = c.SubjectID,
+                SubjectCode = c.Subject?.SubjectCode,
+                CanForce = false
+            });
+        }
+
         foreach (var sl in selectedLoads)
         {
             if (sl.Class == null)
@@ -1746,7 +1934,7 @@ public class StudyLoadService : IStudyLoadService
                 allFindings.Add(new EnrollmentValidationFinding
                 {
                     Code = EnrollmentRuleCodes.AlreadyPassed,
-                    Message = $"Student has already passed this subject: {sl.Class.Subject?.SubjectCode ?? "Unknown"} - {sl.Class.Subject?.SubjectTitle ?? "Unknown"} (ALREADY_PASSED)",
+                    Message = $"Student has already passed this subject: {sl.Class.Subject?.SubjectCode ?? "Unknown"} - {sl.Class.Subject?.SubjectTitle ?? "Unknown"}",
                     SubjectId = sl.Class.SubjectID,
                     SubjectCode = sl.Class.Subject?.SubjectCode,
                     CanForce = false
@@ -1768,7 +1956,7 @@ public class StudyLoadService : IStudyLoadService
                 allFindings.Add(new EnrollmentValidationFinding
                 {
                     Code = EnrollmentRuleCodes.SameSubjectThisTerm,
-                    Message = $"Student already has an active or pending enrollment for this subject in the current term: {sl.Class.Subject?.SubjectCode ?? "Unknown"} - {sl.Class.Subject?.SubjectTitle ?? "Unknown"} (SAME_SUBJECT_THIS_TERM)",
+                    Message = $"Student already has an active or pending enrollment for this subject in the current term: {sl.Class.Subject?.SubjectCode ?? "Unknown"} - {sl.Class.Subject?.SubjectTitle ?? "Unknown"}",
                     SubjectId = sl.Class.SubjectID,
                     SubjectCode = sl.Class.Subject?.SubjectCode,
                     CanForce = false
@@ -1788,6 +1976,20 @@ public class StudyLoadService : IStudyLoadService
                     }
                     allFindings.Add(f);
                 }
+
+                // 4. SCHEDULE_CONFLICT check. Two loads that clash are named once, not once each.
+                foreach (var (otherClassId, message) in await FindScheduleConflictsAsync(sl.ClassID, unforcedClassIds))
+                {
+                    if (reportedClashes.Contains((otherClassId, sl.ClassID))) continue;
+                    reportedClashes.Add((sl.ClassID, otherClassId));
+                    allFindings.Add(new EnrollmentValidationFinding
+                    {
+                        Code = EnrollmentRuleCodes.ScheduleConflict,
+                        Message = message,
+                        SubjectId = sl.Class.SubjectID,
+                        SubjectCode = sl.Class.Subject?.SubjectCode
+                    });
+                }
             }
         }
 
@@ -1801,21 +2003,21 @@ public class StudyLoadService : IStudyLoadService
             };
         }
 
-        // All-or-nothing transaction
-        await using var transaction = await _context.Database.BeginTransactionAsync();
+        // All-or-nothing
         try
         {
+            // The loads are tracked, so only the status is saved. Update() would also write back the
+            // class, its teacher and schedules as read above, undoing a colleague's change made since.
             foreach (var sl in selectedLoads)
             {
                 sl.LoadStatus = StudyLoadStatus.Enrolled;
-                _context.StudyLoads.Update(sl);
             }
             await _context.SaveChangesAsync();
 
             // Call EnsureClearanceAsync once for the term
             await _clearanceService.EnsureClearanceAsync(dto.UserId, dto.TermId);
 
-            await transaction.CommitAsync();
+            if (transaction != null) await transaction.CommitAsync();
 
             _logger.LogInformation(
                 "Study loads finalized: FinalizedBy={FinalizedBy}, StudentID={StudentId}, TermID={TermId}, Count={Count}",
@@ -1836,7 +2038,7 @@ public class StudyLoadService : IStudyLoadService
         }
         catch
         {
-            await transaction.RollbackAsync();
+            if (transaction != null) await transaction.RollbackAsync();
             throw;
         }
     }

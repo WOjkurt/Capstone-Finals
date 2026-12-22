@@ -293,12 +293,20 @@ public class StudyLoadServiceStage2Tests : IDisposable
         var existingPending = await SeedStudyLoadAsync(studentId, classId, StudyLoadStatus.Pending);
         await _context.SaveChangesAsync();
 
-        var dto = new EnrollSingleRequestDto { UserId = studentId, ClassId = classId, Force = false };
+        // Adding it again as Pending: returns the existing load.
+        var dto = new EnrollSingleRequestDto { UserId = studentId, ClassId = classId, Force = false, AsPending = true };
         var result = await _studyLoadService.EnrollSingleAsync(dto, _registrarId);
-
-        // Returns existing load; still only one row in the table
         Assert.True(result.Success);
         Assert.Equal(existingPending.StudyLoadID, result.StudyLoadId);
+
+        // "Enroll now" on it: it used to answer success and leave it Pending. Now it says to finalize.
+        var now = await _studyLoadService.EnrollSingleAsync(
+            new EnrollSingleRequestDto { UserId = studentId, ClassId = classId, Force = true, ForceReason = "r" }, _registrarId);
+        Assert.False(now.Success);
+        Assert.Contains("Finalize", Assert.Single(now.Warnings));
+        Assert.Equal(StudyLoadStatus.Pending, (await _context.StudyLoads.AsNoTracking().SingleAsync(sl => sl.StudyLoadID == existingPending.StudyLoadID)).LoadStatus);
+
+        // Still only one row in the table
         var count = await _context.StudyLoads.CountAsync(sl => sl.UserID == studentId && sl.ClassID == classId);
         Assert.Equal(1, count);
     }

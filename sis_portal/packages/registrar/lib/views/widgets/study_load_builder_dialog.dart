@@ -8,6 +8,7 @@ import '../../repositories/enrollment_repository.dart';
 import '../../theme/app_theme.dart';
 import 'reason_dialog.dart';
 import '../../utils/numbers.dart';
+import 'window_message.dart';
 
 class StudyLoadBuilderDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -65,6 +66,11 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
   // Checked subjects in builder
   final Set<String> _checkedSubjectIds = {};
 
+  // What the server refused a subject for, beyond what its row shows (a schedule conflict, a missing
+  // corequisite, the unit limit), per subject ID. Shown in the Force window and approved there.
+  // Cleared when the subject's section changes.
+  final Map<String, List<EnrollmentFindingModel>> _findings = {};
+
   bool _isSubmitting = false;
 
   // CHED unit limit for this student and term; null if it could not be loaded.
@@ -119,11 +125,22 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     }
   }
 
-  Future<void> _fetchProposedBlock() async {
+  /// [keepSelection] keeps the ticks, sections and refusals the person had (after a Force or a
+  /// partly refused save). Otherwise, as for a new term, everything starts again from the defaults.
+  Future<void> _fetchProposedBlock({bool keepSelection = false}) async {
+    final keptChecked = keepSelection ? Set<String>.of(_checkedSubjectIds) : <String>{};
+    final keptClasses = keepSelection ? Map<String, String>.of(_selectedClassIds) : <String, String>{};
+    final keptFindings = keepSelection ? Map<String, List<EnrollmentFindingModel>>.of(_findings) : <String, List<EnrollmentFindingModel>>{};
     setState(() {
       _isLoadingItems = true;
       _loadError = null;
       _unitLimit = null;
+      // Nothing from the list shown before may be saved while the new one loads, or if it fails:
+      // Save would send the old term's classes under the new term.
+      _items = null;
+      _checkedSubjectIds.clear();
+      _selectedClassIds.clear();
+      _findings.clear();
     });
     _fetchUnitLimit();
     final termId = _selectedTermId;
@@ -141,13 +158,25 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
       if (mounted) {
         _checkedSubjectIds.clear();
         _selectedClassIds.clear();
+        _findings.clear();
 
         for (final item in items) {
           // Initialize selected classId
-          if (item.classId != null && item.classId!.isNotEmpty) {
+          final kept = keptClasses[item.subjectId];
+          if (kept != null && (item.classId == kept || item.options.any((o) => o.classId == kept))) {
+            _selectedClassIds[item.subjectId] = kept;
+          } else if (item.classId != null && item.classId!.isNotEmpty) {
             _selectedClassIds[item.subjectId] = item.classId!;
           } else if (item.options.isNotEmpty) {
             _selectedClassIds[item.subjectId] = item.options.first.classId;
+          }
+
+          if (keepSelection) {
+            if (keptChecked.contains(item.subjectId) && _canTick(item)) _checkedSubjectIds.add(item.subjectId);
+            if (keptFindings[item.subjectId] case final f? when _canTick(item) && _selectedClassIds[item.subjectId] == kept) {
+              _findings[item.subjectId] = f;
+            }
+            continue;
           }
 
           // Defaults: Regular rows with met prerequisites/standing and one matching class are pre-checked.
@@ -178,14 +207,23 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     }
   }
 
+  /// Whether the row's box can be ticked at all.
+  static bool _canTick(ProposedBlockItemModel item) =>
+      !item.isNoClassOffered && !item.alreadyPassed && !item.alreadyEnrolledThisTerm;
+
+  bool get _listReady => _items != null && !_isLoadingItems && _loadError == null;
+
   Future<void> _onSubjectCheckChanged(
       ProposedBlockItemModel item, bool checked) async {
     if (checked) {
       // Prompt for corequisite pairing if any corequisite is offered/included and not yet checked
-      final unselectedCoreqs = item.corequisites
-          .where((c) =>
-              c.includedInProposal && !_checkedSubjectIds.contains(c.subjectId))
-          .toList();
+      // Only a pair that can still be ticked: one already passed, already on the load or not
+      // offered would be ticked with no way to untick it, and sent with the rest.
+      final unselectedCoreqs = item.corequisites.where((c) {
+        if (!c.includedInProposal || _checkedSubjectIds.contains(c.subjectId)) return false;
+        final pair = _items?.where((it) => it.subjectId == c.subjectId).firstOrNull;
+        return pair != null && _canTick(pair) && _selectedClassIds.containsKey(pair.subjectId);
+      }).toList();
 
       if (unselectedCoreqs.isNotEmpty) {
         final pairCode = unselectedCoreqs.map((c) => c.subjectCode).join(', ');
@@ -221,11 +259,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
           setState(() {
             _checkedSubjectIds.add(item.subjectId);
             for (final c in unselectedCoreqs) {
-              final pairItem =
-                  _items?.firstWhere((it) => it.subjectId == c.subjectId);
-              if (pairItem != null && !pairItem.isNoClassOffered) {
-                _checkedSubjectIds.add(c.subjectId);
-              }
+              _checkedSubjectIds.add(c.subjectId);
             }
           });
           return;
@@ -377,21 +411,12 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
 
   Future<void> _submitBatch({required bool asPending}) async {
     if (_checkedSubjectIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select at least one subject.')),
-      );
+      showWindowMessage(context, 'Please select at least one subject.');
       return;
     }
 
     if (_selectedBlockedItems.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Cannot batch enroll subjects with unmet prerequisites or standing rules. Please uncheck them or force them individually.',
-          ),
-          backgroundColor: AppColors.error,
-        ),
-      );
+      showWindowMessage(context, 'Cannot batch enroll subjects with unmet prerequisites or standing rules. Please uncheck them or force them individually.', error: true);
       return;
     }
 
@@ -404,11 +429,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     }
 
     if (classIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No valid classes chosen for selected subjects.'),
-        ),
-      );
+      showWindowMessage(context, 'No valid classes chosen for selected subjects.');
       return;
     }
 
@@ -484,6 +505,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
           final item = _findItemForClassId(r.classId);
           if (item != null) {
             _checkedSubjectIds.add(item.subjectId);
+            r.findings.isEmpty ? _findings.remove(item.subjectId) : _findings[item.subjectId] = r.findings;
           }
         }
 
@@ -492,16 +514,15 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
 
         // Show batch results dialog with reasons
         await _showBatchResultsDialog(results, asPending: asPending);
+
+        // What was saved is on the load now: reload, so the units and the rows count it (a false
+        // "Underload" otherwise), keeping the refused subjects ticked with their reasons.
+        if (mounted) _fetchProposedBlock(keepSelection: true);
       }
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Enrollment failed: $e'),
-            backgroundColor: AppColors.error,
-          ),
-        );
+        showWindowMessage(context, 'Enrollment failed: $e', error: true);
       }
     }
   }
@@ -672,12 +693,65 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     );
   }
 
+  static const _prerequisiteCodes = [
+    'PREREQUISITE_NOT_TAKEN',
+    'PREREQUISITE_FAILED',
+    'PREREQUISITE_IN_PROGRESS',
+    'PREREQUISITE_DROPPED',
+  ];
+
+  /// What the server found beyond what the row already shows.
+  List<EnrollmentFindingModel> _extraFindings(ProposedBlockItemModel item) => [
+        for (final f in _findings[item.subjectId] ?? const <EnrollmentFindingModel>[])
+          if (!(item.isPrereqUnmet && _prerequisiteCodes.contains(f.code)) &&
+              !(item.isStandingUnmet && f.code == 'STANDING_YEAR_REQUIRED'))
+            f,
+      ];
+
+  /// The kinds of finding the Force window showed, which are the ones being approved. The server
+  /// refuses to force anything else and sends it back to be shown.
+  List<String> _shownCodes(ProposedBlockItemModel item) => {
+        if (item.isPrereqUnmet) ..._prerequisiteCodes,
+        if (item.isStandingUnmet) 'STANDING_YEAR_REQUIRED',
+        for (final f in _findings[item.subjectId] ?? const <EnrollmentFindingModel>[]) f.code,
+      }.toList();
+
+  /// Force with a server finding nobody had seen, or one Force cannot override.
+  Future<void> _showForceRefused(ProposedBlockItemModel item, List<String> reasons) {
+    final canRetry = (_findings[item.subjectId] ?? const <EnrollmentFindingModel>[]).every((f) => f.canForce);
+    return showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const ValueKey('force_refused_dialog'),
+        title: Text('${item.subjectCode} was not forced'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final r in reasons) Padding(padding: const EdgeInsets.only(bottom: 6), child: Text('• $r')),
+                if (canRetry)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 6),
+                    child: Text('Press Force again to see everything it would approve.'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('OK')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _openForceSingleDialog(ProposedBlockItemModel item) async {
     final classId = _selectedClassIds[item.subjectId];
     if (classId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No class section selected to force.')),
-      );
+      showWindowMessage(context, 'No class section selected to force.');
       return;
     }
 
@@ -739,6 +813,11 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                         const Text('• Year standing requirement unmet',
                             style: TextStyle(
                                 fontSize: 11, color: Color(0xFF991B1B))),
+                      for (final f in _extraFindings(item))
+                        Text('• ${f.message}',
+                            key: ValueKey('force_finding_${f.code}'),
+                            style: const TextStyle(
+                                fontSize: 11, color: Color(0xFF991B1B))),
                     ],
                   ),
                 ),
@@ -798,10 +877,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                   backgroundColor: AppColors.accentAmber),
               onPressed: () {
                 if (reasonCtrl.text.trim().isEmpty) {
-                  ScaffoldMessenger.of(ctx).showSnackBar(
-                    const SnackBar(
-                        content: Text('Please provide a force reason.')),
-                  );
+                  showWindowMessage(ctx, 'Please provide a force reason.');
                   return;
                 }
                 Navigator.of(ctx).pop(true);
@@ -823,31 +899,24 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
           force: true,
           forceReason: reasonCtrl.text.trim(),
           asPending: effectiveAsPending,
+          acknowledgedCodes: _shownCodes(item),
           // If the student is already enrolled this term, the force reason also explains the add.
           changeReason: effectiveAsPending ? null : reasonCtrl.text.trim(),
         );
 
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                'Successfully force enrolled in ${item.subjectCode}${effectiveAsPending ? ' (as Pending)' : ''}.',
-              ),
-              backgroundColor: AppColors.success,
-            ),
-          );
-          // Refresh proposed block
-          _fetchProposedBlock();
-          widget.onEnrolled?.call();
+        if (!mounted) return;
+        if (!res.success) {
+          // Not saved. Keep what the server found, so pressing Force again shows all of it.
+          if (res.findings.isNotEmpty) setState(() => _findings[item.subjectId] = res.findings);
+          await _showForceRefused(item, res.warnings);
+          return;
         }
+        showWindowMessage(context, 'Force enrolled in ${item.subjectCode}${effectiveAsPending ? ' (as Pending)' : ''}.', success: true);
+        _fetchProposedBlock(keepSelection: true);
+        widget.onEnrolled?.call();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text('Force enrollment failed: $e'),
-              backgroundColor: AppColors.error,
-            ),
-          );
+          showWindowMessage(context, 'Force enrollment failed: $e', error: true);
         }
       }
     }
@@ -1229,14 +1298,18 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                               const Icon(Icons.error_outline,
                                   size: 11, color: Color(0xFFDC2626)),
                               const SizedBox(width: 3),
-                              Text(
-                                item.prerequisiteMessages.isNotEmpty
-                                    ? item.prerequisiteMessages.first
-                                    : 'Prerequisite unmet',
-                                style: const TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                  color: Color(0xFFDC2626),
+                              Flexible(
+                                child: Text(
+                                  item.prerequisiteMessages.isNotEmpty
+                                      ? item.prerequisiteMessages.first
+                                      : 'Prerequisite unmet',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                    color: Color(0xFFDC2626),
+                                  ),
                                 ),
                               ),
                             ],
@@ -1327,8 +1400,8 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                           color: AppColors.primaryLight,
                           borderRadius: BorderRadius.circular(6),
                         ),
-                        child: const Text(
-                          'Enrolled this term',
+                        child: Text(
+                          item.pendingThisTerm ? 'Pending this term' : 'Enrolled this term',
                           style: TextStyle(
                             fontSize: 10,
                             fontWeight: FontWeight.bold,
@@ -1370,6 +1443,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                       if (newClassId != null) {
                         setState(() {
                           _selectedClassIds[item.subjectId] = newClassId;
+                          _findings.remove(item.subjectId);
                         });
                       }
                     },
@@ -1397,8 +1471,8 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                 ),
               ),
           ],
-          // Individual Force button if blocked and class offered
-          if (item.isBlocked && !item.isNoClassOffered) ...[
+          // Force: when the row is blocked, or the server refused it only for things Force can approve
+          if (_canForce(item)) ...[
             const SizedBox(width: 8),
             OutlinedButton.icon(
               key: ValueKey('force_button_${item.subjectCode}'),
@@ -1415,6 +1489,13 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
         ],
       ),
     );
+  }
+
+  bool _canForce(ProposedBlockItemModel item) {
+    if (item.isNoClassOffered || item.alreadyEnrolledThisTerm) return false;
+    final found = _findings[item.subjectId];
+    if (found != null && found.isNotEmpty) return found.every((f) => f.canForce);
+    return item.isBlocked;
   }
 
   Widget _buildFooter() {
@@ -1545,7 +1626,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                 // "Save as pending"
                 FilledButton.tonal(
                   key: const ValueKey('save_as_pending_button'),
-                  onPressed: (_isSubmitting || hasBlocked)
+                  onPressed: (_isSubmitting || hasBlocked || !_listReady)
                       ? null
                       : () => _submitBatch(asPending: true),
                   child: _isSubmitting
@@ -1564,7 +1645,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                     ),
-                    onPressed: (_isSubmitting || hasBlocked)
+                    onPressed: (_isSubmitting || hasBlocked || !_listReady)
                         ? null
                         : () => _submitBatch(asPending: false),
                     child: _isSubmitting

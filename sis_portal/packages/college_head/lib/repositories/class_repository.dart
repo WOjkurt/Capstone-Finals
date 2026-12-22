@@ -341,6 +341,7 @@ class ClassRepository {
     bool force = false,
     String? forceReason,
     bool asPending = false,
+    List<String>? acknowledgedCodes,
   }) async {
     final headers = await _auth.getAuthHeaders();
     headers['Content-Type'] = 'application/json';
@@ -351,6 +352,7 @@ class ClassRepository {
       'force': force,
       'forceReason': forceReason,
       'asPending': asPending,
+      if (acknowledgedCodes != null) 'acknowledgedCodes': acknowledgedCodes,
     });
     final res = await _client.post(uri, headers: headers, body: body);
     if (res.statusCode != 200) {
