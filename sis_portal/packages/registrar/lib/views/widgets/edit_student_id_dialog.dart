@@ -70,42 +70,47 @@ class _EditStudentIdDialogState extends State<EditStudentIdDialog> {
 
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Student ID'),
-      content: SizedBox(
-        width: 380,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(widget.studentName, style: const TextStyle(fontWeight: FontWeight.w600)),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('student_id_field'),
-              controller: _ctrl,
-              autofocus: true,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                labelText: 'Student ID',
-                hintText: 'e.g. 25060208',
-                helperText: 'Leave empty if the school has not assigned one yet.',
-                errorText: _error,
-                border: const OutlineInputBorder(),
+    return PopScope(
+      // Not closed while saving: a save that finished after the window had gone was kept, but the
+      // page never heard of it, and an answer arriving as it closed could take the page with it.
+      canPop: !_saving,
+      child: AlertDialog(
+        title: const Text('Student ID'),
+        content: SizedBox(
+          width: 380,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(widget.studentName, style: const TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 12),
+              TextField(
+                key: const ValueKey('student_id_field'),
+                controller: _ctrl,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Student ID',
+                  hintText: 'e.g. 25060208',
+                  helperText: 'Leave empty if the school has not assigned one yet.',
+                  errorText: _error,
+                  border: const OutlineInputBorder(),
+                ),
+                onSubmitted: (_) => _saving ? null : _save(),
               ),
-              onSubmitted: (_) => _saving ? null : _save(),
-            ),
-          ],
+            ],
+          ),
         ),
+        actions: [
+          TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(
+            key: const ValueKey('save_student_id'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
+            onPressed: _saving ? null : _save,
+            child: const Text('Save'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(onPressed: _saving ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        FilledButton(
-          key: const ValueKey('save_student_id'),
-          style: FilledButton.styleFrom(backgroundColor: AppColors.primary),
-          onPressed: _saving ? null : _save,
-          child: const Text('Save'),
-        ),
-      ],
     );
   }
 }

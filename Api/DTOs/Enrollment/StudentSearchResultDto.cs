@@ -29,4 +29,11 @@ public class StudentSearchResultDto
     /// is not, and a filtered list that looks like the whole list is the mistake worth avoiding.
     /// </summary>
     public string Standing { get; set; } = StudentStandings.Studying;
+
+    /// <summary>
+    /// The day they graduated, when they have. The Students page reads it to show the
+    /// "Graduated" chip and to offer that date when the mark is corrected; without it a graduate
+    /// opened as "Still studying" and marking again offered today's date.
+    /// </summary>
+    public DateOnly? GraduatedOn { get; set; }
 }

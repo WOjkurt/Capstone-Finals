@@ -82,6 +82,14 @@ class StudentLrnUpdatedEvent extends ClearanceEvent {
   StudentLrnUpdatedEvent(this.userId, this.cleanLrn);
 }
 
+/// A student marked graduated (a date) or unmarked (null) on their profile, so the list and the
+/// profile agree without a new search.
+class StudentGraduationUpdatedEvent extends ClearanceEvent {
+  final String userId;
+  final DateTime? graduatedOn;
+  StudentGraduationUpdatedEvent(this.userId, this.graduatedOn);
+}
+
 class StudentProgramShiftedEvent extends ClearanceEvent {
   final String userId;
   final int programId;
@@ -195,6 +203,7 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     on<SetStudentFiltersEvent>(_onSetStudentFilters);
     on<StudentLrnUpdatedEvent>(_onStudentLrnUpdated);
     on<StudentProgramShiftedEvent>(_onStudentProgramShifted);
+    on<StudentGraduationUpdatedEvent>(_onStudentGraduationUpdated);
   }
 
 
@@ -337,6 +346,25 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
     ));
   }
 
+  void _onStudentGraduationUpdated(
+      StudentGraduationUpdatedEvent event, Emitter<ClearanceState> emit) {
+    if (state is! ClearanceStateData) return;
+    final current = state as ClearanceStateData;
+    UserSearchResultModel updated(UserSearchResultModel s) => s.userId != event.userId
+        ? s
+        : s.copyWith(
+            graduatedOn: event.graduatedOn,
+            clearGraduatedOn: event.graduatedOn == null,
+            standing: event.graduatedOn != null
+                ? 'Graduated'
+                : (s.standing == 'Graduated' ? 'Studying' : s.standing),
+          );
+    emit(current.copyWith(
+      searchResults: current.searchResults.map(updated).toList(),
+      selectedStudent: current.selectedStudent == null ? null : updated(current.selectedStudent!),
+    ));
+  }
+
   void _onStudentLrnUpdated(
       StudentLrnUpdatedEvent event, Emitter<ClearanceState> emit) {
     if (state is! ClearanceStateData) return;
@@ -427,17 +455,29 @@ class ClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> {
       clearMessages: true,
     ));
 
+    // A slow answer for a student clicked earlier used to take the page back from the student
+    // clicked since. Only the answer for the student still selected is kept, and it is laid on
+    // the latest state, not on the one read before the wait.
+    ClearanceStateData? stillSelected() {
+      final latest = state;
+      return latest is ClearanceStateData && latest.selectedStudent?.userId == event.student.userId
+          ? latest
+          : null;
+    }
+
     try {
       final list =
           await _clearanceRepo.getClearancesForUser(event.student.userId);
-      emit(current.copyWith(
-        selectedStudent: event.student,
+      final latest = stillSelected();
+      if (latest == null) return;
+      emit(latest.copyWith(
         isClearanceLoading: false,
         clearances: list,
       ));
     } catch (e, st) {
-      emit(current.copyWith(
-        selectedStudent: event.student,
+      final latest = stillSelected();
+      if (latest == null) return;
+      emit(latest.copyWith(
         isClearanceLoading: false,
         errorMessage: getFriendlyErrorMessage(e, st),
       ));

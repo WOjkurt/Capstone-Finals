@@ -116,14 +116,28 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
     on<ClearGradeSheetFeedbackEvent>(_onClearFeedback);
   }
 
+  /// Each sheet load remembers its number. Changing class quickly used to let the slower,
+  /// older answer land last, so the sheet could belong to another class than the picker said,
+  /// and marks typed on it were submitted (and locked) for that other class.
+  int _loadSeq = 0;
+
+  /// The sheet now on screen, if it is still [classId]'s. A save that finishes after the
+  /// teacher has moved to another class must not put the old class back on screen.
+  GradesSheetLoaded? _sheetOf(String classId) {
+    final s = state;
+    return s is GradesSheetLoaded && s.classItem.classId == classId ? s : null;
+  }
+
   Future<void> _onLoadClassGradesSheet(
       LoadClassGradesSheetEvent event, Emitter<GradesState> emit) async {
+    final mine = ++_loadSeq;
     emit(GradesSheetLoading());
     try {
       final futures = await Future.wait([
         _classRepo.getClassRoster(event.classItem.classId),
         _gradesRepo.getClassGrades(event.classItem.classId),
       ]);
+      if (mine != _loadSeq) return;
 
       final roster = futures[0] as List<ClassRosterItemModel>;
       final gradesList = futures[1] as List<GradeModel>;
@@ -138,6 +152,7 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         grades: gradesMap,
       ));
     } catch (e, st) {
+      if (mine != _loadSeq) return;
       emit(GradesSheetError(getFriendlyErrorMessage(e, st)));
     }
   }
@@ -160,16 +175,20 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
         finalGrade: event.finalGrade,
       );
 
-      final newGrades = Map<String, GradeModel>.from(current.grades);
+      final latest = _sheetOf(current.classItem.classId);
+      if (latest == null) return;
+      final newGrades = Map<String, GradeModel>.from(latest.grades);
       newGrades[event.studyLoadId] = savedGrade;
 
-      emit(current.copyWith(
+      emit(latest.copyWith(
         grades: newGrades,
         clearSavingRow: true,
         actionSuccessMessage: 'Saved grade for ${event.studentName}.',
       ));
     } catch (e, st) {
-      emit(current.copyWith(
+      final latest = _sheetOf(current.classItem.classId);
+      if (latest == null) return;
+      emit(latest.copyWith(
         clearSavingRow: true,
         actionErrorMessage: getFriendlyErrorMessage(e, st),
       ));
@@ -190,18 +209,22 @@ class GradesBloc extends Bloc<GradesEvent, GradesState> {
     try {
       final result = await _gradesRepo.submitGradeBatch(event.batch);
 
-      final newGrades = Map<String, GradeModel>.from(current.grades);
+      final latest = _sheetOf(current.classItem.classId);
+      if (latest == null) return;
+      final newGrades = Map<String, GradeModel>.from(latest.grades);
       for (final g in result.succeeded) {
         newGrades[g.studyLoadId] = g;
       }
 
-      emit(current.copyWith(
+      emit(latest.copyWith(
         grades: newGrades,
         isSubmittingBatch: false,
         lastBatchResult: result,
       ));
     } catch (e, st) {
-      emit(current.copyWith(
+      final latest = _sheetOf(current.classItem.classId);
+      if (latest == null) return;
+      emit(latest.copyWith(
         isSubmittingBatch: false,
         actionErrorMessage: getFriendlyErrorMessage(e, st),
       ));

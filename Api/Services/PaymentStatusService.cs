@@ -248,7 +248,7 @@ public class PaymentStatusService : IPaymentStatusService
         if (application.StudentUserID.HasValue)
         {
             throw new InvalidOperationException(
-                "This applicant has a student account now. Refresh the list, then record the fee on their account.");
+                "This applicant has a student account now. Choose them again in the list and record the fee on their account.");
         }
         if (application.Status is not (EnrollmentApplicationStatus.Pending or EnrollmentApplicationStatus.Approved))
         {

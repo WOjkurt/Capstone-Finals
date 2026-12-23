@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -50,8 +52,13 @@ class FakeStudentRepository implements StudentRepository {
     }
     lastUserIdPassed = userId;
     lastTermIdPassed = termId;
+    final wait = delayByTerm[termId];
+    if (wait != null) await wait;
     return scheduleByTerm[termId] ?? scheduleItems;
   }
+
+  /// A term whose schedule answers only when this completes.
+  Map<String, Future<void>> delayByTerm = {};
 
   Map<String, int> termYearLevels = const {};
   List<StudentPaymentStatusModel> payments = const [];
@@ -192,6 +199,33 @@ void main() {
 
     tearDown(() {
       bloc.close();
+    });
+
+    // F1 (batch 3): a slow answer for a term picked earlier landed last, under the newer term.
+    test('the last term picked is the one shown, however slowly the first answers', () async {
+      const now = AcademicTermModel(termId: 't1', schoolYear: '2026-2027', semester: 1, isActive: true);
+      const before = AcademicTermModel(termId: 't0', schoolYear: '2025-2026', semester: 2);
+      StudentScheduleItemModel item(String code) => StudentScheduleItemModel(
+          studyLoadId: code, classId: code, subjectCode: code, subjectTitle: code, units: 3,
+          className: 'BSIT', loadStatus: 'Enrolled', termLabel: '', schedules: const []);
+      repository.activeTerm = now;
+      repository.allTerms = [now, before];
+      repository.scheduleByTerm = {'t1': [item('NOW 101')], 't0': [item('OLD 101')]};
+      bloc.add(LoadScheduleEvent(userId: 'u'));
+      await bloc.stream.firstWhere((s) => s is ScheduleLoaded && !s.isTermLoading);
+
+      final slow = Completer<void>();
+      repository.delayByTerm['t0'] = slow.future;
+      bloc.add(SelectScheduleTermEvent(term: before, userId: 'u'));
+      await Future<void>.delayed(Duration.zero);
+      bloc.add(SelectScheduleTermEvent(term: now, userId: 'u'));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      slow.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final state = bloc.state as ScheduleLoaded;
+      expect(state.selectedTerm?.termId, 't1');
+      expect(state.items.map((i) => i.subjectCode), ['NOW 101']);
     });
 
     test('initial state is ScheduleInitial', () {

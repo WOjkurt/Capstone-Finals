@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_registrar_app/injection.dart';
@@ -7,6 +8,7 @@ import 'package:sis_registrar_app/models/payment_models.dart';
 import 'package:sis_registrar_app/repositories/accounting_repository.dart';
 import 'package:sis_registrar_app/repositories/hold_repository.dart';
 import 'package:sis_registrar_app/repositories/payment_repository.dart';
+import 'package:sis_registrar_app/utils/error_handler.dart';
 import 'package:sis_registrar_app/views/accounting_view.dart';
 import 'package:sis_registrar_app/views/main_layout_view.dart';
 import 'role_permissions.dart';
@@ -42,8 +44,21 @@ class FakeAccountingRepository implements AccountingRepository {
 class FakeHoldRepository implements HoldRepository {
   List<EnrollmentHold> holds = const [];
 
+  /// When set, answers in place of [holds], so a test can make one student slow or failing.
+  Future<List<EnrollmentHold>> Function(String userId)? answer;
+  final added = <String>[];
+
   @override
-  Future<List<EnrollmentHold>> forStudent(String userId) async => List.of(holds);
+  Future<List<EnrollmentHold>> forStudent(String userId) async =>
+      answer != null ? answer!(userId) : List.of(holds);
+
+  @override
+  Future<EnrollmentHold> add(String userId, {required String reason, String? note}) async {
+    added.add(userId);
+    final hold = EnrollmentHold(holdId: 'h-$userId', reason: reason, reasonLabel: 'Unpaid balance', isOpen: true);
+    holds = [...holds, hold];
+    return hold;
+  }
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -59,8 +74,12 @@ class FakePaymentRepository implements PaymentRepository {
         PaymentTerm(termId: 't1', schoolYear: '2026-2027', semester: 1, isActive: true),
       ];
 
+  /// When set, answers in place of [stored], per student.
+  Future<List<PaymentStatus>> Function(String userId)? answer;
+
   @override
-  Future<List<PaymentStatus>> forStudent(String userId) async => List.of(stored);
+  Future<List<PaymentStatus>> forStudent(String userId) async =>
+      answer != null ? answer!(userId) : List.of(stored);
 
   /// The New enrollees list. Juan is on it, so the screen opens with somebody to choose.
   TermEnrollees enrolleesResult = const TermEnrollees(enrollees: [
@@ -78,17 +97,24 @@ class FakePaymentRepository implements PaymentRepository {
   ]);
   final enrolleeTerms = <String>[];
 
+  /// When set, answers the New enrollees list in place of [enrolleesResult].
+  Future<TermEnrollees> Function(String termId)? enrolleesAnswer;
+
   @override
   Future<TermEnrollees> enrollees(String termId) async {
     enrolleeTerms.add(termId);
+    if (enrolleesAnswer != null) return enrolleesAnswer!(termId);
     return enrolleesResult;
   }
 
   final applicationFees = <(String, bool)>[];
+  Object? refuseApplicationFee;
 
   @override
-  Future<void> saveApplicationFee(String applicationId, {required bool paid}) async =>
-      applicationFees.add((applicationId, paid));
+  Future<void> saveApplicationFee(String applicationId, {required bool paid}) async {
+    if (refuseApplicationFee != null) throw refuseApplicationFee!;
+    applicationFees.add((applicationId, paid));
+  }
 
   @override
   Future<PaymentStatus> save(
@@ -100,6 +126,7 @@ class FakePaymentRepository implements PaymentRepository {
     String? note,
   }) async {
     saves.add({
+      'userId': userId,
       'termId': termId,
       'paymentForm': paymentForm,
       'plan': plan,
@@ -591,6 +618,176 @@ void main() {
       await choose(tester, 'enrollees_term', '2026-2027 (2nd Sem)');
 
       expect(payments.enrolleeTerms.last, 't2');
+    });
+  });
+
+  group('batch 3: one student never shows or saves another\'s data', () {
+    const juan = TermEnrollee(
+        applicationId: 'a1', userId: 's1', firstname: 'Juan', lastname: 'Dela Cruz', stageLabel: 'Waiting for the fee');
+    const maria = TermEnrollee(
+        applicationId: 'a2', userId: 's2', firstname: 'Maria', lastname: 'Santos', stageLabel: 'Waiting for the fee');
+    const unpaidHold = EnrollmentHold(
+        holdId: 'h1', reason: EnrollmentHoldReasons.unpaidBalance, reasonLabel: 'Unpaid balance', isOpen: true);
+    PaymentStatus paid(String userId) => PaymentStatus(
+          paymentStatusId: 'p-$userId',
+          userId: userId,
+          termId: 't1',
+          termLabel: '2026-2027 (1st Sem)',
+          paymentForm: PaymentForms.cheque,
+          paymentFormLabel: 'Cheque',
+          plan: PaymentPlans.fullSemester,
+          planLabel: 'Paid in full',
+          enrollmentFeePaid: true,
+          note: 'Juan paid',
+          recordedByName: 'Ana Cashier',
+        );
+
+    setUp(() {
+      payments.enrolleesResult = const TermEnrollees(enrollees: [juan, maria]);
+    });
+
+    // A4: Juan's slow answer used to land under Maria's name, and Save wrote it to Maria.
+    testWidgets('a slow answer for the first student never lands on the second', (tester) async {
+      final slowHolds = Completer<List<EnrollmentHold>>();
+      final slowPayments = Completer<List<PaymentStatus>>();
+      holds.answer = (id) => id == 's1' ? slowHolds.future : Future.value(const []);
+      payments.answer = (id) => id == 's1' ? slowPayments.future : Future.value(const []);
+      await _mount(tester, 7);
+
+      await tester.tap(find.text('Dela Cruz, Juan'));
+      await tester.pump();
+      await tester.tap(find.text('Santos, Maria'));
+      await tester.pumpAndSettle();
+
+      slowHolds.complete(const [unpaidHold]);
+      slowPayments.complete([paid('s1')]);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Maria Santos'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('hold_state'))).data, 'Cleared');
+      expect(find.text('Clear hold'), findsNothing);
+
+      await tester.ensureVisible(find.byKey(const ValueKey('save_payment')));
+      await tester.tap(find.byKey(const ValueKey('save_payment')));
+      await tester.pumpAndSettle();
+      final sent = payments.saves.single;
+      expect(sent['userId'], 's2');
+      expect(sent['paymentForm'], isNull);
+      expect(sent['enrollmentFeePaid'], false);
+      expect(sent['note'], isNull);
+    });
+
+    // J1: a failed load used to say "Cleared" and keep the previous student's values, Save on.
+    testWidgets('a record that fails to load shows the failure and offers no form', (tester) async {
+      holds.answer = (id) =>
+          id == 's1' ? Future.value(const [unpaidHold]) : Future.error(ApiException(statusCode: 500, message: 'boom'));
+      payments.answer = (id) => Future.value(id == 's1' ? [paid('s1')] : const []);
+      await _mount(tester, 7);
+      await tester.tap(find.text('Dela Cruz, Juan'));
+      await tester.pumpAndSettle();
+      expect(find.text('On hold \u2014 unpaid balance'), findsOneWidget);
+
+      await tester.tap(find.text('Santos, Maria'));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('student_load_error')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hold_state')), findsNothing);
+      expect(find.byKey(const ValueKey('save_payment')), findsNothing);
+
+      holds.answer = (id) => Future.value(const []);
+      await tester.tap(find.byKey(const ValueKey('retry_student')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const ValueKey('hold_state'))).data, 'Cleared');
+    });
+
+    // Q1: another office's hold blocks enrollment, so the page must not promise they can enrol.
+    testWidgets('another open hold is shown, and the student is not called cleared', (tester) async {
+      holds.holds = const [
+        EnrollmentHold(
+            holdId: 'h2', reason: EnrollmentHoldReasons.other, reasonLabel: 'Other', note: 'Missing Form 137', isOpen: true),
+      ];
+      await pumpAccounting(tester);
+
+      expect(tester.widget<Text>(find.byKey(const ValueKey('hold_state'))).data, 'No unpaid balance hold');
+      expect(find.textContaining('Missing Form 137'), findsOneWidget);
+      expect(find.textContaining('They can enrol'), findsNothing);
+      expect(find.text('Place unpaid balance hold'), findsOneWidget);
+    });
+
+    // Q2: placing a hold used to reload the student and wipe what was typed.
+    testWidgets('placing a hold keeps payment details typed but not saved', (tester) async {
+      await pumpAccounting(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'TYPED NOT SAVED');
+      await tester.tap(find.text('Place unpaid balance hold'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Place hold'));
+      await tester.pumpAndSettle();
+
+      expect(holds.added, ['s1']);
+      expect(find.text('On hold \u2014 unpaid balance'), findsOneWidget);
+      expect(find.text('TYPED NOT SAVED'), findsOneWidget);
+    });
+
+    testWidgets('changing term with unsaved details asks first', (tester) async {
+      await pumpAccounting(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'TYPED NOT SAVED');
+
+      await choose(tester, 'payment_term', '2026-2027 (2nd Sem)');
+      expect(find.text('Discard changes?'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('keep_editing')));
+      await tester.pumpAndSettle();
+      expect(find.text('TYPED NOT SAVED'), findsOneWidget);
+      expect(payments.enrolleeTerms.last, 't1');
+
+      await choose(tester, 'payment_term', '2026-2027 (2nd Sem)');
+      await tester.tap(find.byKey(const ValueKey('discard_changes')));
+      await tester.pumpAndSettle();
+      expect(find.text('TYPED NOT SAVED'), findsNothing);
+      expect(payments.enrolleeTerms.last, 't2');
+    });
+
+    // J3: the old term's students stayed listed under the new term while it loaded.
+    testWidgets('a new term empties the list while it loads', (tester) async {
+      final slow = Completer<TermEnrollees>();
+      payments.enrolleesAnswer = (t) => t == 't1' ? Future.value(const TermEnrollees(enrollees: [juan])) : slow.future;
+      await _mount(tester, 7);
+      expect(find.text('Dela Cruz, Juan'), findsOneWidget);
+
+      await choose(tester, 'enrollees_term', '2026-2027 (2nd Sem)');
+      expect(find.text('Dela Cruz, Juan'), findsNothing);
+      expect(find.text('Loading...'), findsOneWidget);
+
+      slow.complete(const TermEnrollees(enrollees: [maria]));
+      await tester.pumpAndSettle();
+      expect(find.text('Santos, Maria'), findsOneWidget);
+    });
+
+    // J2: the server said "refresh the list", and there was no way to.
+    testWidgets('the list has a Refresh, and a refused applicant fee reloads it', (tester) async {
+      const applicant = TermEnrollee(applicationId: 'a9', firstname: 'New', lastname: 'Applicant');
+      payments.enrolleesResult = const TermEnrollees(enrollees: [applicant]);
+      await _mount(tester, 7);
+      final before = payments.enrolleeTerms.length;
+
+      await tester.tap(find.byKey(const ValueKey('refresh_enrollees')));
+      await tester.pumpAndSettle();
+      expect(payments.enrolleeTerms.length, before + 1);
+
+      await tester.tap(find.text('Applicant, New'));
+      await tester.pumpAndSettle();
+      // Meanwhile the applicant got an account: the server refuses, and the list moves them.
+      payments.refuseApplicationFee =
+          ApiException(statusCode: 400, message: 'This applicant has a student account now.');
+      payments.enrolleesResult = const TermEnrollees(enrollees: [
+        TermEnrollee(applicationId: 'a9', userId: 's9', firstname: 'New', lastname: 'Applicant'),
+      ]);
+      await tester.tap(find.byKey(const ValueKey('applicant_fee_paid')));
+      await tester.tap(find.byKey(const ValueKey('save_applicant_fee')));
+      await tester.pumpAndSettle();
+
+      expect(payments.enrolleeTerms.length, before + 2);
+      expect(find.byKey(const ValueKey('save_applicant_fee')), findsNothing);
+      expect(find.text('Choose a student to see what they have settled.'), findsOneWidget);
     });
   });
 }

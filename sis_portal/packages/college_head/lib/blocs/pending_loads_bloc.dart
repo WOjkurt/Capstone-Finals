@@ -189,12 +189,16 @@ class PendingLoadsBloc extends Bloc<PendingLoadsEvent, PendingLoadsState> {
     await _load(termId, emit);
   }
 
+  /// Only the answer for the term chosen NOW is kept: a slow answer for a term chosen earlier
+  /// used to land last and list that term's students under the newer term.
   Future<void> _load(String termId, Emitter<PendingLoadsState> emit) async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
       final pending = await _classRepo.getPendingSummary(termId);
+      if (state.selectedTermId != termId) return;
       emit(state.copyWith(pending: pending, isLoading: false));
     } catch (e, st) {
+      if (state.selectedTermId != termId) return;
       emit(state.copyWith(
         isLoading: false,
         pending: const [],

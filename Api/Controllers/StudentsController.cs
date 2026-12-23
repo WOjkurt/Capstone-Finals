@@ -177,7 +177,8 @@ public class StudentsController : ControllerBase
             StudentType = ud.StudentType,
             StudentStatus = ud.StudentStatus,
             Status = ud.StudentStatus.HasValue ? ud.StudentStatus.Value.ToString() : null,
-            Standing = StudentStandings.For(ud.GraduatedOn, ud.LeftOn)
+            Standing = StudentStandings.For(ud.GraduatedOn, ud.LeftOn),
+            GraduatedOn = ud.GraduatedOn
         }).ToList();
 
         return Ok(results);

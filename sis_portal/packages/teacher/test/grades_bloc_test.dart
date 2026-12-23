@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_teacher_app/blocs/grades_bloc.dart';
 import 'package:sis_teacher_app/models/class_models.dart';
@@ -37,10 +39,13 @@ class _FakeClassRepository implements ClassRepository {
   List<ClassRosterItemModel> roster = [];
   bool shouldThrow = false;
 
+  /// Per class, when set: lets a test make one class's roster slow.
+  final rosterFor = <String, Future<List<ClassRosterItemModel>>>{};
+
   @override
   Future<List<ClassRosterItemModel>> getClassRoster(String classId) async {
     if (shouldThrow) throw Exception('Failed to load roster');
-    return roster;
+    return rosterFor[classId] ?? roster;
   }
 
   @override
@@ -286,6 +291,46 @@ void main() {
       expect(state.lastBatchResult, isNull);
       // The grades themselves survive.
       expect(state.grades['sl-1'], isNotNull);
+    });
+  });
+
+  // A5: changing class quickly let the slower, older answer land last.
+  group('changing class quickly (batch 3)', () {
+    const second = ClassModel(
+      classId: 'cls-2', subjectId: 'subj-2', subjectCode: 'IT 312', termId: 'term-1', className: 'BSIT 3B');
+
+    test('a slow answer for the first class never replaces the second class', () async {
+      final slow = Completer<List<ClassRosterItemModel>>();
+      classRepo.rosterFor['cls-1'] = slow.future;
+      classRepo.rosterFor['cls-2'] = Future.value([_rosterItem('sl-9', 'Santos, Bea')]);
+
+      bloc.add(LoadClassGradesSheetEvent(_classItem));
+      bloc.add(LoadClassGradesSheetEvent(second));
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect((bloc.state as GradesSheetLoaded).classItem.classId, 'cls-2');
+
+      slow.complete([_rosterItem('sl-1', 'Dela Cruz, Ana')]);
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+
+      final state = bloc.state as GradesSheetLoaded;
+      expect(state.classItem.classId, 'cls-2');
+      expect(state.roster.single.studentName, 'Santos, Bea');
+    });
+
+    test('a save that finishes after moving class does not bring the old class back', () async {
+      classRepo.roster = [_rosterItem('sl-1', 'Dela Cruz, Ana')];
+      await loadSheet();
+
+      bloc.add(SubmitSingleGradeRowEvent(studyLoadId: 'sl-1', midtermGrade: 1.5, studentName: 'Ana'));
+      classRepo.roster = [_rosterItem('sl-9', 'Santos, Bea')];
+      bloc.add(LoadClassGradesSheetEvent(second));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+
+      final state = bloc.state as GradesSheetLoaded;
+      expect(state.classItem.classId, 'cls-2');
+      expect(state.grades.containsKey('sl-1'), isFalse);
     });
   });
 }

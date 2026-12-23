@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -117,6 +119,55 @@ void main() {
 
     expect(shiftBody, {'programId': 2, 'reason': 'Student request'});
     expect((result!.programCode, result!.inProgressSubjects, result!.pendingSubjects), ('BSME', 2, 1));
+  });
+
+  // P2, P4: Esc or a click outside while saving closed the window. The shift was saved but the
+  // page kept the old program, and an answer arriving as it closed could blank the app.
+  testWidgets('the window cannot be closed while the shift is saving', (tester) async {
+    final answer = Completer<http.Response>();
+    getIt.allowReassignment = true;
+    getIt.registerSingleton<StudentRecordRepository>(StudentRecordRepository(FakeAuthService(),
+        client: MockClient((req) => answer.future)));
+    ShiftResult? result;
+    var closed = false;
+    await pump(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () async {
+            result = await ShiftProgramDialog.show(context,
+                userId: 'u1', studentName: 'Ana Cruz', currentProgramId: 1, currentProgramCode: 'BSIT');
+            closed = true;
+          },
+          child: const Text('open'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('shift_program_dropdown')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('BSME —').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('shift_reason_field')), 'Student request');
+    await tester.tap(find.byKey(const ValueKey('confirm_shift_button')));
+    await tester.pump();
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.tapAt(const Offset(5, 5)); // outside the window
+    await tester.pump();
+    await tester.tap(find.text('Cancel'));
+    await tester.pump();
+    expect(find.text('Shift Ana Cruz'), findsOneWidget);
+    expect(closed, isFalse);
+
+    answer.complete(http.Response(
+        jsonEncode({'programId': 2, 'programCode': 'BSME', 'inProgressSubjects': 0, 'pendingSubjects': 0}), 200));
+    await tester.pumpAndSettle();
+    expect(closed, isTrue);
+    expect(result?.programCode, 'BSME');
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Credits lists old-program subjects; Use fills the form, and units stay editable', (tester) async {

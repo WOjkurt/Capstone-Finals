@@ -562,23 +562,29 @@ class _ClearanceViewState extends State<ClearanceView> {
                                 // left needs to be obvious whether or not a filter is on.
                                 if (s.standing != 'Studying') ...[
                                   const SizedBox(width: 6),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 6, vertical: 2),
-                                    decoration: BoxDecoration(
-                                      color: s.standing == 'Graduated'
-                                          ? const Color(0xFFDCFCE7)
-                                          : const Color(0xFFFEE2E2),
-                                      borderRadius: BorderRadius.circular(4),
-                                    ),
-                                    child: Text(
-                                      s.standing,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.bold,
+                                  // Flexible, so a narrow list cuts the tag instead of
+                                  // overflowing the row.
+                                  Flexible(
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
                                         color: s.standing == 'Graduated'
-                                            ? const Color(0xFF15803D)
-                                            : const Color(0xFFB91C1C),
+                                            ? const Color(0xFFDCFCE7)
+                                            : const Color(0xFFFEE2E2),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        s.standing,
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: s.standing == 'Graduated'
+                                              ? const Color(0xFF15803D)
+                                              : const Color(0xFFB91C1C),
+                                        ),
                                       ),
                                     ),
                                   ),

@@ -48,11 +48,9 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   late final TabController _tabController = TabController(length: _tabs.length, vsync: this);
   int? _yearLevel;
 
-  /// Set after marking or unmarking here, so the chip is right without a reload.
-  DateTime? _graduatedOn;
-  bool _graduationCleared = false;
-
-  /// The same for leaving, which is the other way of ceasing to be a student.
+  /// Whether this student has left, which is the other way of ceasing to be a student. Loaded
+  /// per student and emptied when another is opened, so one student's mark never shows on the
+  /// next. (Graduation comes with the student from the search, and the list is told of changes.)
   Departure? _departure;
   String? _studentId;
   String? _email;
@@ -61,8 +59,8 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
 
   UserSearchResultModel get _student => widget.data.selectedStudent!;
 
-  /// The graduation date as it stands now: what this screen last saved, or what the search said.
-  DateTime? get _graduated => _graduationCleared ? null : (_graduatedOn ?? _student.graduatedOn);
+  /// The graduation date as it stands now.
+  DateTime? get _graduated => _student.graduatedOn;
 
   @override
   void initState() {
@@ -83,6 +81,8 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
       _yearLevel = _student.yearLevel;
       _studentId = _student.studentId;
       _email = _student.email;
+      _departure = null;
+      _loadDeparture();
     }
   }
 
@@ -147,9 +147,11 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   /// Whether they have already left, for the chip. A failure here leaves the chip offering to
   /// mark them, which is the harmless way round: the server refuses anything it should.
   Future<void> _loadDeparture() async {
+    final userId = _student.userId;
     try {
-      final d = await getIt<StudentRecordRepository>().departure(_student.userId);
-      if (mounted) setState(() => _departure = d);
+      final d = await getIt<StudentRecordRepository>().departure(userId);
+      // Another student opened meanwhile keeps their own chip.
+      if (mounted && _student.userId == userId) setState(() => _departure = d);
     } catch (_) {
       // Left as it was.
     }
@@ -159,6 +161,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   /// the two ways of ceasing to be a student, and the Registrar is choosing between them.
   Future<void> _editDeparture() async {
     final current = _departure;
+    final userId = _student.userId;
     final result = await showDialog<Object?>(
       context: context,
       builder: (_) => _DepartureDialog(studentName: _student.fullName, departure: current),
@@ -167,10 +170,10 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
     try {
       final repo = getIt<StudentRecordRepository>();
       final saved = result is _LeftDetails
-          ? await repo.setDeparture(_student.userId, on: result.on, reason: result.reason, leftFor: result.leftFor)
-          : await repo.setDeparture(_student.userId, on: null);
+          ? await repo.setDeparture(userId, on: result.on, reason: result.reason, leftFor: result.leftFor)
+          : await repo.setDeparture(userId, on: null);
       if (!mounted) return;
-      setState(() => _departure = saved);
+      if (_student.userId == userId) setState(() => _departure = saved);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(saved.hasLeft
             ? 'Marked as left on ${formatDate(saved.leftOn!)}.'
@@ -191,7 +194,9 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
   /// Graduation report drops a graduate the moment they are marked, so this is the only place a
   /// wrong one can be put right.
   Future<void> _editGraduation() async {
-    final current = _graduatedOn ?? _student.graduatedOn;
+    final current = _student.graduatedOn;
+    final userId = _student.userId;
+    final bloc = context.read<ClearanceBloc>();
     final chosen = await showDialog<Object?>(
       context: context,
       builder: (_) => _GraduationDialog(studentName: _student.fullName, graduatedOn: current),
@@ -199,12 +204,10 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
     if (chosen == null) return;          // cancelled
     final date = chosen is DateTime ? chosen : null;   // anything else means "take it off"
     try {
-      final saved = await getIt<StudentRecordRepository>().setGraduated(_student.userId, on: date);
+      final saved = await getIt<StudentRecordRepository>().setGraduated(userId, on: date);
+      // The list holds the student, so the chip follows it, and so does this student's row.
+      bloc.add(StudentGraduationUpdatedEvent(userId, saved));
       if (!mounted) return;
-      setState(() {
-        _graduatedOn = saved;
-        _graduationCleared = saved == null;
-      });
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(saved == null
             ? 'Graduation mark removed.'

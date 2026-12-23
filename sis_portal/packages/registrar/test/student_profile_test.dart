@@ -34,6 +34,16 @@ class RecordingClearanceBloc extends Bloc<ClearanceEvent, ClearanceState> implem
   }
 }
 
+class _NoUserSearch implements UserSearchRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoClearanceRepo implements GradeClearanceRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 const _student = UserSearchResultModel(
   userId: 'u1',
   firstname: 'Ana',
@@ -155,15 +165,24 @@ void main() {
 
   tearDown(() async => getIt.reset());
 
-  Future<RecordingClearanceBloc> pump(WidgetTester tester, {UserSearchResultModel? selected = _student}) async {
+  Future<ClearanceBloc> pump(WidgetTester tester,
+      {UserSearchResultModel? selected = _student, ClearanceBloc? useBloc}) async {
     await tester.binding.setSurfaceSize(const Size(1440, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    final bloc = RecordingClearanceBloc(ClearanceStateData(
+    final initial = ClearanceStateData(
       searchQuery: 'ana',
       searchResults: const [_student],
       selectedStudent: selected,
       clearances: _clearances,
-    ));
+    );
+    final ClearanceBloc bloc;
+    if (useBloc != null) {
+      // ignore: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
+      useBloc.emit(initial);
+      bloc = useBloc;
+    } else {
+      bloc = RecordingClearanceBloc(initial);
+    }
     addTearDown(bloc.close);
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(
@@ -465,7 +484,8 @@ void main() {
   /// promoted, re-listed as a candidate and able to enrol again. The chip is also the only place
   /// a wrong mark can be put right, because the Graduation report drops a graduate at once.
   testWidgets('a student can be marked graduated from the profile, and the mark taken off again', (tester) async {
-    await pump(tester);
+    // The real bloc: the chip now follows the student in the list, which the bloc updates.
+    await pump(tester, useBloc: ClearanceBloc(_NoUserSearch(), _NoClearanceRepo()));
 
     // One chip for where the student stands; it asks which ending before anything else.
     expect(find.text('Still studying'), findsOneWidget);
@@ -512,6 +532,35 @@ void main() {
     expect(find.text('Left Oct 15, 2026'), findsOneWidget);
   });
 
+  // A11: the Left mark of one student stayed on the next student opened.
+  testWidgets('the Left mark does not carry over to the next student opened', (tester) async {
+    final bloc = await pump(tester) as RecordingClearanceBloc;
+    await tester.tap(find.byKey(const ValueKey('profile_lifecycle')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('choose_left_button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('left_for_field')), 'University of San Carlos');
+    await tester.tap(find.byKey(const ValueKey('save_departure_button')));
+    await tester.pumpAndSettle();
+    expect(find.text('Left Oct 15, 2026'), findsOneWidget);
+
+    const other = UserSearchResultModel(
+        userId: 'u2', firstname: 'Ben', lastname: 'Reyes', email: 'ben@dbtc-cebu.edu.ph', role: 5, yearLevel: 2);
+    // ignore: invalid_use_of_visible_for_testing_member, invalid_use_of_protected_member
+    bloc.emit(ClearanceStateData(searchQuery: 'a', searchResults: const [_student, other], selectedStudent: other));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Left Oct 15, 2026'), findsNothing);
+    expect(find.text('Still studying'), findsOneWidget);
+  });
+
+  // P1: a graduate opened as "Still studying" because the search never sent the date.
+  testWidgets('a graduate from the search opens as graduated', (tester) async {
+    await pump(tester, selected: _student.copyWith(graduatedOn: DateTime(2026, 6, 1), standing: 'Graduated'));
+    expect(find.textContaining('Graduated Jun 1, 2026'), findsOneWidget);
+    expect(find.text('Still studying'), findsNothing);
+  });
+
   testWidgets('the Program chip opens the shift window', (tester) async {
     await pump(tester);
     await tester.tap(find.byKey(const ValueKey('profile_program')));
@@ -522,7 +571,7 @@ void main() {
   });
 
   testWidgets('Clearance lists terms; Study load jumps to that term; the switch sends a toggle', (tester) async {
-    final bloc = await pump(tester);
+    final bloc = await pump(tester) as RecordingClearanceBloc;
 
     await tapTab(tester, 'Clearance');
     await tester.pumpAndSettle();

@@ -37,9 +37,18 @@ class _GradesViewState extends State<GradesView> {
   List<AcademicTermModel> _terms = [];
   String? _selectedTermId;
 
+  /// A class asked for from My Classes ("Enter grades") and not yet opened. Used once: after it
+  /// is opened the term picker is the teacher's again, so changing term no longer jumps back to
+  /// every term to find it.
+  String? _pendingClassId;
+
+  /// Each class-list load remembers its number, so a slow answer for an old term is dropped.
+  int _fetchSeq = 0;
+
   @override
   void initState() {
     super.initState();
+    _pendingClassId = widget.initialClassId;
     _initData();
   }
 
@@ -62,6 +71,10 @@ class _GradesViewState extends State<GradesView> {
   }
 
   Future<void> _fetchClasses() async {
+    final mine = ++_fetchSeq;
+    final termId = _selectedTermId;
+    // A refresh keeps the class on screen; a class asked for from My Classes wins over it.
+    final keepId = _selectedClass?.classId;
     setState(() {
       _isLoadingClasses = true;
       _classesError = null;
@@ -70,45 +83,41 @@ class _GradesViewState extends State<GradesView> {
     try {
       var list = await getIt<ClassRepository>().getMyClasses(
         teacherUserId: widget.auth.userId,
-        termId: _selectedTermId,
+        termId: termId,
       );
+      var widened = false;
 
       // Opening a class from My Classes must work even when that class sits
       // outside the term this page happens to be showing.
-      final wantedId = widget.initialClassId;
+      final wantedId = _pendingClassId;
       if (wantedId != null &&
-          _selectedTermId != null &&
+          termId != null &&
           !list.any((c) => c.classId == wantedId)) {
-        list = await getIt<ClassRepository>().getMyClasses(
+        final all = await getIt<ClassRepository>().getMyClasses(
           teacherUserId: widget.auth.userId,
         );
-        if (mounted && list.any((c) => c.classId == wantedId)) {
-          _selectedTermId = null;
+        if (all.any((c) => c.classId == wantedId)) {
+          list = all;
+          widened = true;
         }
       }
 
-      if (!mounted) return;
+      if (!mounted || mine != _fetchSeq) return;
 
       setState(() {
         _classes = list;
         _isLoadingClasses = false;
+        if (widened) _selectedTermId = null;
+        _pendingClassId = null;
 
-        if (_classes.isNotEmpty) {
-          if (wantedId != null) {
-            _selectedClass = _classes.firstWhere(
-              (c) => c.classId == wantedId,
-              orElse: () => _classes.first,
-            );
-          } else {
-            _selectedClass = _classes.first;
-          }
-          _loadSelectedClassGrades();
-        } else {
-          _selectedClass = null;
-        }
+        final pick = wantedId ?? keepId;
+        _selectedClass = _classes.isEmpty
+            ? null
+            : _classes.firstWhere((c) => c.classId == pick, orElse: () => _classes.first);
       });
+      _loadSelectedClassGrades();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || mine != _fetchSeq) return;
       setState(() {
         _classesError = e.toString();
         _isLoadingClasses = false;
@@ -120,6 +129,7 @@ class _GradesViewState extends State<GradesView> {
     setState(() {
       _selectedTermId = newTermId;
       _selectedClass = null;
+      _pendingClassId = null; // the teacher chose a term; stay on it
     });
     _fetchClasses();
   }
@@ -127,16 +137,19 @@ class _GradesViewState extends State<GradesView> {
   @override
   void didUpdateWidget(covariant GradesView oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.initialClassId != null &&
-        widget.initialClassId != oldWidget.initialClassId &&
-        _classes.isNotEmpty) {
-      final match = _classes.where((c) => c.classId == widget.initialClassId);
-      if (match.isNotEmpty && match.first.classId != _selectedClass?.classId) {
-        setState(() {
-          _selectedClass = match.first;
-        });
+    final wanted = widget.initialClassId;
+    if (wanted == null || wanted == oldWidget.initialClassId) return;
+    final match = _classes.where((c) => c.classId == wanted);
+    if (match.isNotEmpty) {
+      if (match.first.classId != _selectedClass?.classId) {
+        setState(() => _selectedClass = match.first);
         _loadSelectedClassGrades();
       }
+    } else {
+      // Not in the list on screen (another term, or the list is still loading): load it again,
+      // finding the class wherever it is. Before, the old class simply stayed on screen.
+      _pendingClassId = wanted;
+      _fetchClasses();
     }
   }
 

@@ -118,8 +118,15 @@ class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleT
   }
 
   ReportTable? _table;
+
+  /// Which report and term [_table] holds. Print and Download need it to be the one chosen now:
+  /// a report that failed to load used to leave the previous one to be printed under its title.
+  (ReportKind, String)? _tableFor;
   bool _loading = false;
   String? _error;
+
+  /// Each load remembers its number, so a slow answer for an older choice is dropped.
+  int _loadSeq = 0;
 
   AcademicTermModel? get _term => currentTerm.term;
 
@@ -131,22 +138,28 @@ class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleT
   Future<void> _loadReport() async {
     final term = _term;
     if (term == null) return;
+    final mine = ++_loadSeq;
+    final kind = _kind;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final table = await _fetch(_kind, term.termId);
-      if (mounted) {
+      final table = await _fetch(kind, term.termId);
+      if (mounted && mine == _loadSeq) {
         setState(() {
           _table = table;
+          _tableFor = (kind, term.termId);
           _loading = false;
         });
       }
     } catch (e) {
-      if (mounted) {
+      if (mounted && mine == _loadSeq) {
         setState(() {
           _error = _message(e);
+          // Nothing of the previous report may stay printable under this one's title.
+          _table = null;
+          _tableFor = null;
           _loading = false;
         });
       }
@@ -519,7 +532,11 @@ class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleT
     );
   }
 
-  bool get _canExport => _table != null && !_loading && _table!.rows.isNotEmpty;
+  bool get _canExport =>
+      _table != null &&
+      !_loading &&
+      _table!.rows.isNotEmpty &&
+      _tableFor == (_kind, _term?.termId ?? '');
 
   Widget _ruleField(String key, TextEditingController c, String label) => SizedBox(
     width: 130,

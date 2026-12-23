@@ -187,6 +187,20 @@ public class StudentSearchFilterTests : IDisposable
         Assert.Equal(StudentStandings.Left, list.Single(s => s.FullName.EndsWith("Left")).Standing);
     }
 
+    // P1 (batch 3): the Students page opened a graduate as "Still studying", because the search
+    // said "Graduated" but never sent the date the chip and the correction window need.
+    [Fact]
+    public async Task GraduatedOn_SentWithEveryRow()
+    {
+        await SeedStudentAsync("Studying");
+        await SeedStudentAsync("Graduated", graduatedOn: new DateOnly(2026, 4, 1));
+
+        var list = await SearchAsync();
+
+        Assert.Equal(new DateOnly(2026, 4, 1), list.Single(s => s.FullName.EndsWith("Graduated")).GraduatedOn);
+        Assert.Null(list.Single(s => s.FullName.EndsWith("Studying")).GraduatedOn);
+    }
+
     [Fact]
     public async Task YearLevelAndStanding_Combine()
     {

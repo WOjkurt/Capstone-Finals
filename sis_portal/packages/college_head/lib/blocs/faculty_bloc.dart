@@ -277,8 +277,10 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
     if (termId == null) return;
     try {
       final classes = await _classRepo.getClasses(termId: termId);
+      if (state.selectedTermId != termId) return;
       emit(state.copyWith(classes: classes, clearMessages: true));
     } catch (e, st) {
+      if (state.selectedTermId != termId) return;
       emit(state.copyWith(errorMessage: getFriendlyErrorMessage(e, st)));
     }
   }
@@ -330,8 +332,12 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
     emit(state.copyWith(selectedTermId: event.termId, isLoading: true, clearMessages: true));
     try {
       final classes = await _classRepo.getClasses(termId: event.termId);
+      // Only the term chosen now: a slow answer for an earlier choice used to land last and show
+      // that term's classes under the newer term.
+      if (state.selectedTermId != event.termId) return;
       emit(state.copyWith(classes: classes, isLoading: false));
     } catch (e, st) {
+      if (state.selectedTermId != event.termId) return;
       emit(state.copyWith(isLoading: false, errorMessage: getFriendlyErrorMessage(e, st)));
     }
   }
@@ -345,7 +351,8 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
       final classes =
           termId == null ? state.classes : await _classRepo.getClasses(termId: termId);
       emit(state.copyWith(
-        classes: classes,
+        // The term may have changed while saving; then that term's list stays.
+        classes: state.selectedTermId == termId ? classes : state.classes,
         isAssigning: false,
         successMessage: event.teacherUserId == null
             ? 'Teacher removed from the class.'

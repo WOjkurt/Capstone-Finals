@@ -608,80 +608,85 @@ class _EditGradeDialogState extends State<_EditGradeDialog> {
   @override
   Widget build(BuildContext context) {
     final g = widget.grade;
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      title: Text('Change grade — ${g.subjectCode ?? ''}',
-          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
-      content: SizedBox(
-        width: 460,
-        child: Form(
-          key: _formKey,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('${widget.studentName} · ${g.subjectTitle ?? ''} · ${g.termLabel ?? ''}',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextFormField(
-                      key: const ValueKey('edit_grade_midterm'),
-                      controller: _midterm,
-                      decoration: const InputDecoration(labelText: 'Midterm', border: OutlineInputBorder()),
-                      keyboardType: TextInputType.number,
-                      validator: _gradeProblem,
+    return PopScope(
+      // Not closed while saving: a save that finished after the window had gone was kept, but the
+      // page never heard of it, and an answer arriving as it closed could take the page with it.
+      canPop: !_saving,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        title: Text('Change grade — ${g.subjectCode ?? ''}',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17)),
+        content: SizedBox(
+          width: 460,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('${widget.studentName} · ${g.subjectTitle ?? ''} · ${g.termLabel ?? ''}',
+                    style: const TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        key: const ValueKey('edit_grade_midterm'),
+                        controller: _midterm,
+                        decoration: const InputDecoration(labelText: 'Midterm', border: OutlineInputBorder()),
+                        keyboardType: TextInputType.number,
+                        validator: _gradeProblem,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: TextFormField(
-                      key: const ValueKey('edit_grade_final'),
-                      controller: _finalGrade,
-                      decoration: const InputDecoration(labelText: 'Final', border: OutlineInputBorder()),
-                      keyboardType: TextInputType.number,
-                      validator: _gradeProblem,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        key: const ValueKey('edit_grade_final'),
+                        controller: _finalGrade,
+                        decoration: const InputDecoration(labelText: 'Final', border: OutlineInputBorder()),
+                        keyboardType: TextInputType.number,
+                        validator: _gradeProblem,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              const Text('Leave a box empty to keep the mark that is there. Changing the final '
-                  'decides passed or failed again.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              const SizedBox(height: 14),
-              TextFormField(
-                key: const ValueKey('edit_grade_reason'),
-                controller: _reason,
-                decoration: const InputDecoration(
-                  labelText: 'Why is it being changed? *',
-                  hintText: 'e.g. encoded from the wrong column of the sheet',
-                  border: OutlineInputBorder(),
+                  ],
                 ),
-                maxLength: 300,
-                maxLines: 2,
-                validator: (v) =>
-                    (v ?? '').trim().isEmpty ? 'Say why the grade is being changed' : null,
-              ),
-              const Text('This is kept on the activity log with the old and new marks. The '
-                  'student is shown that the grade changed, but not this note.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-            ],
+                const SizedBox(height: 6),
+                const Text('Leave a box empty to keep the mark that is there. Changing the final '
+                    'decides passed or failed again.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                const SizedBox(height: 14),
+                TextFormField(
+                  key: const ValueKey('edit_grade_reason'),
+                  controller: _reason,
+                  decoration: const InputDecoration(
+                    labelText: 'Why is it being changed? *',
+                    hintText: 'e.g. encoded from the wrong column of the sheet',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLength: 300,
+                  maxLines: 2,
+                  validator: (v) =>
+                      (v ?? '').trim().isEmpty ? 'Say why the grade is being changed' : null,
+                ),
+                const Text('This is kept on the activity log with the old and new marks. The '
+                    'student is shown that the grade changed, but not this note.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            key: const ValueKey('edit_grade_save'),
+            onPressed: _saving ? null : _save,
+            child: Text(_saving ? 'Saving…' : 'Save change'),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: _saving ? null : () => Navigator.of(context).pop(false),
-          child: const Text('Cancel'),
-        ),
-        FilledButton(
-          key: const ValueKey('edit_grade_save'),
-          onPressed: _saving ? null : _save,
-          child: Text(_saving ? 'Saving…' : 'Save change'),
-        ),
-      ],
     );
   }
 }

@@ -177,7 +177,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         // A blank card is not a contact: the API requires a name and number on any it is sent.
         contacts: [
           for (final type in _contacts.keys.toList()..sort())
-            if (_hasContact(type)) _contacts[type]!,
+            if (_hasContact(type)) _contactToSend(type),
         ],
       );
       _snack(message);
@@ -187,6 +187,26 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     } finally {
       if (mounted) setState(() => _sending = false);
     }
+  }
+
+  /// The contact as it is sent. Details this page does not show (a birthday, a Messenger
+  /// account, how a guardian is related, whether the student lives with them) belong to the
+  /// person they were recorded for. When the student has typed a different person over the one
+  /// on file, those details are left out: before, the new person was sent with the old one's
+  /// birthday and relationship, which the student could neither see nor correct.
+  Map<String, dynamic> _contactToSend(int type) {
+    final contact = _contacts[type]!;
+    final original = _originalContacts[type];
+    String norm(Object? v) => _text(v).trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final samePerson = original == null ||
+        (norm(contact['firstName']) == norm(original['firstName']) &&
+            norm(contact['lastName']) == norm(original['lastName']));
+    if (samePerson) return contact;
+    final shown = {for (final f in _contactFields) f.key, 'relationType'};
+    return {
+      for (final e in contact.entries)
+        if (shown.contains(e.key)) e.key: e.value,
+    };
   }
 
   void _snack(String text, {bool error = false}) {

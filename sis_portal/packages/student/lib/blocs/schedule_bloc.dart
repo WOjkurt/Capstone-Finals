@@ -172,13 +172,23 @@ class ScheduleBloc extends Bloc<ScheduleEvent, ScheduleState> {
         event.userId,
         event.term.termId,
       );
+      // Another term picked meanwhile: its own answer decides what is shown.
+      if (!_stillSelected(event.term.termId)) return;
       emit(currentState.copyWith(
         selectedTerm: event.term,
         items: items,
         isTermLoading: false,
       ));
     } catch (e, st) {
+      if (!_stillSelected(event.term.termId)) return;
       emit(ScheduleError(getFriendlyErrorMessage(e, st)));
     }
+  }
+
+  /// Whether [termId] is still the term picked. A slow answer for a term picked earlier used to
+  /// land last and show that term's classes under the newer term's name.
+  bool _stillSelected(String termId) {
+    final s = state;
+    return s is ScheduleLoaded && s.selectedTerm?.termId == termId;
   }
 }

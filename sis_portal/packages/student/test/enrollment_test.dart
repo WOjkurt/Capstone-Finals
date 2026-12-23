@@ -423,6 +423,55 @@ void main() {
     expect(contacts.single['contactNo'], '09170000002');
   });
 
+  // R2 (batch 3): typing another person over a guardian on file sent the new person with the old
+  // one's birthday, Messenger, relationship and "lives with", none of which this page shows.
+  testWidgets('a guardian typed over with another person loses the old one\'s hidden details', (tester) async {
+    final status = readyStatus();
+    (status['contacts'] as List).add({
+      'firstName': 'Rosa', 'lastName': 'Reyes', 'relationType': 3, 'contactNo': '09170000003',
+      'dateOfBirth': '1970-05-05', 'facebookAccount': 'rosa.reyes', 'guardianRelationshipDescription': 'Aunt',
+      'livingWithGuardian': true,
+    });
+    // The father keeps his details: only his number changes.
+    (status['contacts'] as List).first['dateOfBirth'] = '1968-01-01';
+    await pump(tester, [
+      status,
+      {'state': 'Submitted', 'termLabel': '2026-2027 · 2nd Semester', 'submittedAt': '2026-11-20T07:00:00Z', 'applicationStatus': 'Pending'},
+    ]);
+    await toContacts(tester);
+
+    for (final type in [1, 3]) {
+      if (find.byKey(ValueKey('c$type:firstName')).evaluate().isEmpty) {
+        await tester.tap(find.byKey(ValueKey('edit_contact_$type')));
+        await tester.pumpAndSettle();
+      }
+    }
+    await tester.enterText(find.byKey(const ValueKey('c3:firstName')), 'Pedro');
+    await tester.enterText(find.byKey(const ValueKey('c3:lastName')), 'Santos');
+    await tester.enterText(find.byKey(const ValueKey('c1:contactNo')), '09170000011');
+    await tester.pumpAndSettle();
+
+    await next(tester);
+    await next(tester);
+    await tester.tap(find.byKey(const ValueKey('confirm_checkbox')));
+    await tester.pumpAndSettle();
+    await act(tester, () => tester.tap(find.byKey(const ValueKey('send_enrollment_button'))));
+
+    final post = requests.singleWhere((r) => r.method == 'POST');
+    final contacts = {
+      for (final c in (jsonDecode(post.body) as Map<String, dynamic>)['contacts'] as List)
+        (c as Map<String, dynamic>)['relationType']: c,
+    };
+    final guardian = contacts[3]!;
+    expect(guardian['firstName'], 'Pedro');
+    expect(guardian['contactNo'], '09170000003');
+    for (final key in ['dateOfBirth', 'facebookAccount', 'guardianRelationshipDescription', 'livingWithGuardian']) {
+      expect(guardian.containsKey(key), isFalse, reason: key);
+    }
+    expect(contacts[1]!['dateOfBirth'], '1968-01-01');
+    expect(contacts[1]!['contactNo'], '09170000011');
+  });
+
   /// Kurt, 2026-12-11: family status was a box to type in, and parents had no middle name.
   testWidgets('a parent\'s middle name and the family status from a list are sent', (tester) async {
     await pump(tester, [
