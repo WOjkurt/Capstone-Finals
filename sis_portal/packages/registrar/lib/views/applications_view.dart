@@ -24,6 +24,17 @@ import '../utils/formatters.dart';
 import 'widgets/table_style.dart';
 import 'widgets/window_message.dart';
 
+/// Opens the Enrollment list on one status, with nothing else narrowing it.
+class EnrollmentLink extends ChangeNotifier {
+  String? status;
+
+  /// [status] as on the status chips; null is All.
+  void open(String? status) {
+    this.status = status;
+    notifyListeners();
+  }
+}
+
 class ApplicationsView extends StatefulWidget {
   /// What the header calls this page. The Enrollment page names itself; standing alone it is
   /// still the Applications screen.
@@ -56,6 +67,9 @@ class ApplicationsView extends StatefulWidget {
   /// a student record to open; it is still an application, and Create login is its next step.
   final void Function(String userId, String name)? onOpenStudent;
 
+  /// Set by the dashboard's cards, which each open this list on one status.
+  final EnrollmentLink? link;
+
   const ApplicationsView({
     super.key,
     this.headerTitle = 'Applications',
@@ -65,6 +79,7 @@ class ApplicationsView extends StatefulWidget {
     this.onCreateLogin,
     this.creatingLoginFor,
     this.onOpenStudent,
+    this.link,
   });
 
   @override
@@ -87,10 +102,25 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     if (bloc.state is ApplicationsInitial) {
       bloc.add(LoadApplications());
     }
+    widget.link?.addListener(_openLink);
+  }
+
+  @override
+  void didUpdateWidget(ApplicationsView old) {
+    super.didUpdateWidget(old);
+    if (old.link == widget.link) return;
+    old.link?.removeListener(_openLink);
+    widget.link?.addListener(_openLink);
+  }
+
+  void _openLink() {
+    setState(_searchController.clear);
+    context.read<ApplicationsBloc>().add(LoadApplications(statusFilter: widget.link!.status));
   }
 
   @override
   void dispose() {
+    widget.link?.removeListener(_openLink);
     _searchController.dispose();
     super.dispose();
   }
@@ -263,7 +293,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       onChanged: (val) => setState(() {}),
       style: const TextStyle(fontSize: 13),
       decoration: InputDecoration(
-        hintText: 'Search name, program, status or reference',
+        hintText: 'Search name, email or reference',
         hintStyle: TextStyle(color: Colors.grey.shade400, fontSize: 13),
         prefixIcon: const Icon(Icons.search, size: 18, color: Color(0xFF64748B)),
         prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
@@ -319,7 +349,24 @@ class _ApplicationsViewState extends State<ApplicationsView> {
           progCode.contains(query) ||
           progName.contains(query) ||
           statusLabel.contains(query) ||
+          (app.schoolEmail ?? '').toLowerCase().contains(query) ||
           appId.contains(query);
+    }).toList();
+  }
+
+  /// The new responses that belong on screen. They have no status, term or program yet, so they
+  /// are part of All and of no narrower list.
+  List<EnrollmentResponseModel> _visibleResponses(ApplicationsState state) {
+    if (state is ApplicationsLoaded && (state.statusFilter != null || !state.filters.isEmpty)) return const [];
+    final query = _searchController.text.trim().toLowerCase();
+    if (query.isEmpty) return widget.pendingResponses;
+    return widget.pendingResponses.where((r) {
+      final form = r.data?.form;
+      return r.emailAddress.toLowerCase().contains(query) ||
+          r.reference.toLowerCase() == query ||
+          (form?.fullName ?? '').toLowerCase().contains(query) ||
+          (r.data?.intendedProgramCode ?? '').toLowerCase().contains(query) ||
+          (form?.incomingCourse ?? '').toLowerCase().contains(query);
     }).toList();
   }
 
@@ -415,7 +462,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         ? state.terms
         : (state is ApplicationsError ? state.terms ?? [] : <AcademicTermModel>[]);
 
-    if (apps.isEmpty && widget.pendingResponses.isEmpty) {
+    final query = _searchController.text.trim().toLowerCase();
+    final responses = _visibleResponses(state);
+
+    if (apps.isEmpty && responses.isEmpty && query.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -441,10 +491,9 @@ class _ApplicationsViewState extends State<ApplicationsView> {
     final programNameMap = {for (var p in programs) p.programId: p.programName};
     final termMap = {for (var t in terms) t.termId: t.label};
 
-    final query = _searchController.text.trim().toLowerCase();
     final filteredApps = _applySearch(apps, programMap, programNameMap);
 
-    if (filteredApps.isEmpty && query.isNotEmpty) {
+    if (filteredApps.isEmpty && responses.isEmpty) {
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -487,7 +536,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(12),
           child: FittedTable(
-            minWidth: 760,
+            minWidth: 900,
             builder: (context) => DataTable(
                       headingRowColor: TableStyle.headingRowColor,
                       horizontalMargin: TableStyle.horizontalMargin,
@@ -499,14 +548,15 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                       dataRowMaxHeight: double.infinity,
                       columns: const [
                         DataColumn(
-                          columnWidth: IntrinsicColumnWidth(flex: 2),
+                          // Shares what the other columns leave, whatever is in it: one long
+                          // email used to take the room of the columns to its right.
+                          columnWidth: FlexColumnWidth(),
                           label: Flexible(child: Text('Applicant', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
                           label: Flexible(child: Text('Program', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
-                          columnWidth: IntrinsicColumnWidth(flex: 1),
                           label: Flexible(child: Text('Term', style: TextStyle(fontWeight: FontWeight.w700))),
                         ),
                         DataColumn(
@@ -526,7 +576,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                         ),
                       ],
                       rows: [
-                        ...widget.pendingResponses.map(_responseRow),
+                        ...responses.map(_responseRow),
                         ...filteredApps.map((app) {
                           final name = app.form?.fullName ?? 'Unnamed Applicant';
                           final prog = programMap[app.programId] ?? 'Prog #${app.programId}';
@@ -564,7 +614,8 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                                 ),
                               ),
                               DataCell(Text(prog, style: const TextStyle(fontWeight: FontWeight.w600))),
-                              DataCell(Text(term)),
+                              // Two lines, the year whole: "2026-2027" over "(1st Sem)".
+                              DataCell(SizedBox(width: 84, child: Text(term))),
                               DataCell(_renderStatusBadge(app.status)),
                               DataCell(
                                 Text(
@@ -802,9 +853,16 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(r.emailAddress, style: const TextStyle(fontWeight: FontWeight.w600)),
-                    Text(r.reference,
-                        key: ValueKey('response_reference_${r.responseId}'),
-                        style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, letterSpacing: 1)),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        Text(r.reference,
+                            key: ValueKey('response_reference_${r.responseId}'),
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary, letterSpacing: 1)),
+                        Text(formatDate(r.timestamp),
+                            style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -818,7 +876,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         // One cell fewer since the school email moved under the name: a response has no
         // account, so there was never an address to show here anyway.
         const DataCell(dash),
-        DataCell(Text(formatDate(r.timestamp.toLocal()), style: const TextStyle(fontSize: 13))),
+        const DataCell(dash),
         DataCell(
           ElevatedButton(
             key: ValueKey('process_${r.responseId}'),
@@ -957,7 +1015,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       currentSchoolEmail: app.schoolEmail,
       onSaved: (_) {
         context.read<ApplicationsBloc>().add(
-          LoadApplications(statusFilter: (state is ApplicationsLoaded) ? state.statusFilter : null),
+          LoadApplications(
+            statusFilter: (state is ApplicationsLoaded) ? state.statusFilter : null,
+            filters: (state is ApplicationsLoaded) ? state.filters : const EnrollmentListFilters(),
+          ),
         );
       },
     );
@@ -1406,24 +1467,31 @@ class _ApplicationDetailDialog extends StatelessWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            form?.fullName ?? 'Application Review',
-                            style: const TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w700,
-                              color: Colors.white,
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              form?.fullName ?? 'Application Review',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Application ID: ${detail.applicationId}',
-                            style: const TextStyle(fontSize: 12, color: Color(0xFFBFDBFE)),
-                          ),
-                        ],
+                            const SizedBox(height: 2),
+                            Text(
+                              'Application ID: ${detail.applicationId}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: 12, color: Color(0xFFBFDBFE)),
+                            ),
+                          ],
+                        ),
                       ),
+                      const SizedBox(width: 12),
                       Row(
                         children: [
                           // The office reads an application and then wants the person behind it:
@@ -1567,7 +1635,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Expanded(child: pair('Date of Birth', form?.dateOfBirth ?? '—')),
+                            Expanded(child: pair('Date of Birth', formatDateText(form?.dateOfBirth))),
                             Expanded(child: pair('Place of Birth', form?.placeOfBirth ?? '—')),
                             Expanded(child: pair('Sex', form?.sex ?? '—')),
                             Expanded(child: pair('Civil Status', form?.civilStatus ?? '—')),
@@ -1679,12 +1747,14 @@ class _ApplicationDetailDialog extends StatelessWidget {
                                     Row(
                                       children: [
                                         if (detail.schoolEmail != null && detail.schoolEmail!.isNotEmpty)
-                                          Text(
-                                            detail.schoolEmail!,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w600,
-                                              color: Color(0xFF0F172A),
+                                          Flexible(
+                                            child: Text(
+                                              detail.schoolEmail!,
+                                              style: const TextStyle(
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w600,
+                                                color: Color(0xFF0F172A),
+                                              ),
                                             ),
                                           )
                                         else if (detail.status == 2)
@@ -1795,7 +1865,7 @@ class _ApplicationDetailDialog extends StatelessWidget {
                         Row(
                           children: [
                             Expanded(child: pair('SHS Strand', form?.strandName ?? '—')),
-                            Expanded(child: pair('Year Graduated', form?.yearGraduated ?? '—')),
+                            Expanded(child: pair('Year Graduated', formatYearText(form?.yearGraduated))),
                             Expanded(
                               child: pair(
                                 'Previous College',

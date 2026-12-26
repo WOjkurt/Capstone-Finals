@@ -6,6 +6,7 @@ import '../blocs/dashboard_bloc.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import 'accounting_view.dart';
+import 'applications_view.dart' show EnrollmentLink;
 import '../blocs/clearance_bloc.dart';
 import 'enrollment_view.dart';
 import 'clearance_view.dart';
@@ -124,8 +125,10 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// Ctrl+K puts the cursor in the Students page search.
   final _studentSearchFocus = FocusNode();
 
-  /// Which tab Enrollment and Reports open on, so links (e.g. from the dashboard) land on the right one.
-  final _enrollmentTab = ValueNotifier<int>(0);
+  /// Opens Enrollment on one status, for the dashboard's cards.
+  final _enrollmentLink = EnrollmentLink();
+
+  /// Which tab Reports opens on, so links (e.g. from the dashboard) land on the right one.
   final _reportsTab = ValueNotifier<int>(0);
   final _gradesTab = ValueNotifier<int>(GradesView.sheetsTab);
 
@@ -158,7 +161,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   void dispose() {
     _currentTerm.dispose();
     _studentSearchFocus.dispose();
-    _enrollmentTab.dispose();
+    _enrollmentLink.dispose();
     _reportsTab.dispose();
     _gradesTab.dispose();
     _gradesUnverifiedOnly.dispose();
@@ -212,11 +215,12 @@ class _MainLayoutViewState extends State<MainLayoutView> {
   /// The Profile page sits after the menu pages: reachable, but not a menu item.
   int get _profileIndex => _navItems.length;
 
-  /// Opens a page by name. Reports names open that tab; the three enrollment stage names
-  /// still work as links and all open Enrollment, which is now one list rather than three tabs.
+  /// Opens a page by name. Reports names open that tab; the three enrollment stage names open
+  /// Enrollment on the rows the dashboard card counted, not on the status last looked at.
   void _openPage(String title) {
-    const enrollmentStages = ['Form responses', 'Applications', 'Create logins'];
-    if (enrollmentStages.contains(title)) {
+    const enrollmentStages = {'Form responses': null, 'Applications': 'pending', 'Create logins': 'approved'};
+    if (enrollmentStages.containsKey(title)) {
+      _enrollmentLink.open(enrollmentStages[title]);
       title = 'Enrollment';
     } else if (title == 'Activity log') {
       _reportsTab.value = ReportsView.activityLogTab;
@@ -252,7 +256,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
       case 'Dashboard':
         return DashboardView(onNavigate: _openPage);
       case 'Enrollment':
-        return EnrollmentView(tab: _enrollmentTab, onOpenStudent: _openStudentRecord);
+        return EnrollmentView(link: _enrollmentLink, onOpenStudent: _openStudentRecord);
       case 'Students':
         return ClearanceView(searchFocus: _studentSearchFocus);
       case 'Pending loads':

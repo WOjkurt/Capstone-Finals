@@ -118,7 +118,7 @@ void main() {
     expect(find.text('Ana Santos Reyes'), findsOneWidget);
     expect(find.text('Ana Santos Cruz'), findsOneWidget);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Search name, program, status or reference'), '7bc95cd0');
+    await tester.enterText(find.widgetWithText(TextField, 'Search name, email or reference'), '7bc95cd0');
     await tester.pumpAndSettle();
 
     expect(find.text('Ana Santos Reyes'), findsNothing);
@@ -172,7 +172,7 @@ void main() {
       row(id: 'a2', lastName: 'Reyes'),
     ]);
 
-    await tester.enterText(find.widgetWithText(TextField, 'Search name, program, status or reference'), 'reyes');
+    await tester.enterText(find.widgetWithText(TextField, 'Search name, email or reference'), 'reyes');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
@@ -192,7 +192,7 @@ void main() {
 
     await pump(tester, [row(id: 'a1', lastName: 'Cruz')]);
     await tester.enterText(
-        find.widgetWithText(TextField, 'Search name, program, status or reference'), 'nobody');
+        find.widgetWithText(TextField, 'Search name, email or reference'), 'nobody');
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const ValueKey('open_enrollment_export_menu')));
@@ -435,7 +435,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('filter_school_year')), findsOneWidget);
     expect(find.byKey(const ValueKey('filter_paid')), findsOneWidget);
-    expect(find.textContaining('keeps no money figures'), findsOneWidget);
   });
 
   testWidgets('choosing a filter reloads with it, and keeps the status chip', (tester) async {
@@ -449,12 +448,12 @@ void main() {
     await tester.pumpAndSettle();
 
     final load = bloc.seen.whereType<LoadApplications>().last;
-    expect(load.filters.hasUnpaidBalance, isTrue);
+    expect(load.filters.enrollmentFeePaid, isFalse);
   });
 
   testWidgets('a narrowed list says so, and can be cleared in one click', (tester) async {
     await pump(tester, [row()],
-        filters: const EnrollmentListFilters(hasUnpaidBalance: true, semester: 2, schoolYear: '2026-2027'));
+        filters: const EnrollmentListFilters(enrollmentFeePaid: false, semester: 2, schoolYear: '2026-2027'));
 
     // Three filters on: the count is there so a narrowed list cannot pass for the whole list.
     expect(find.text('Filters (3)'), findsOneWidget);

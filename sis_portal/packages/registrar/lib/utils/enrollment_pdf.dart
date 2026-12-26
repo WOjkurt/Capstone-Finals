@@ -111,9 +111,7 @@ Future<Uint8List> buildEnrollmentListPdf({
               ? r.form!.yearLevel.toString()
               : '-', flex: 1),
           cell(r.isReturning ? 'Old' : 'New', flex: 2),
-          // Blank, not "Paid", for a row with no account: there is nobody for Accounting to
-          // hold yet, so the sheet makes no claim either way.
-          cell(r.studentUserId == null ? '-' : (r.hasUnpaidBalance ? 'Not paid' : 'Paid'), flex: 2),
+          cell(r.enrollmentFeePaid ? 'Paid' : 'Not paid', flex: 2),
           cell(day(r.confirmedAt), flex: 2),
         ]),
     ],

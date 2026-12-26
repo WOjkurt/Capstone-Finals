@@ -288,7 +288,8 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
               unselectedLabelColor: AppColors.textSecondary,
               indicatorColor: AppColors.primary,
               labelStyle: const TextStyle(fontFamily: AppTheme.fontFamily, fontWeight: FontWeight.w700, fontSize: 13),
-              tabs: [for (final t in _tabs) Tab(text: t)],
+              // A name a little too wide for its share is drawn smaller, not cut off.
+              tabs: [for (final t in _tabs) Tab(child: FittedBox(fit: BoxFit.scaleDown, child: Text(t)))],
             ),
           ),
           Expanded(

@@ -859,7 +859,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verify Father details card exists
-      expect(find.text('Father Details (RelationType = 1)'), findsOneWidget);
+      expect(find.text('Father Details'), findsOneWidget);
       expect(find.text('Occupation'), findsNWidgets(3)); // Father, Mother, Guardian
 
       // Find submit button
@@ -869,6 +869,8 @@ void main() {
       // Enter father first name
       final fatherFirstNameField = find.widgetWithText(TextFormField, 'First Name').first;
       await tester.enterText(fatherFirstNameField, 'Carlos');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Last Name').first, 'Dela Cruz');
+      await tester.enterText(find.widgetWithText(TextFormField, 'Contact Number').first, '09171234567');
       await tester.pumpAndSettle();
 
       // Tapping submit triggers conditional validation error for Father Occupation

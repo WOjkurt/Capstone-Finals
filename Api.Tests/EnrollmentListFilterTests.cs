@@ -226,70 +226,69 @@ public class EnrollmentListFilterTests : IDisposable
 
     // ── Paid and not paid ─────────────────────────────────────────────────────
 
+    private void Fee(Guid student, Guid term, bool paid = true) => _context.PaymentStatuses.Add(new PaymentStatus
+    {
+        PaymentStatusID = Guid.NewGuid(), UserID = student, TermID = term, EnrollmentFeePaid = paid,
+        RecordedByUserID = _registrar, RecordedAt = DateTime.UtcNow,
+    });
+
+    private void Hold(Guid student) => _context.EnrollmentHolds.Add(new EnrollmentHold
+    {
+        HoldID = Guid.NewGuid(), UserID = student, Reason = EnrollmentHoldReasons.UnpaidBalance,
+        AddedByUserID = _registrar, AddedAt = DateTime.UtcNow,
+    });
+
     [Fact]
-    public async Task PaidAndNotPaidComeFromAccountingsHold_NotFromAnyAmount()
+    public async Task PaidMeansTheSameInTheFilterAsInTheColumn()
+    {
+        var paid = Guid.NewGuid();
+        var unticked = Guid.NewGuid();
+        var paidButHeld = Guid.NewGuid();
+        var paidLastYear = Guid.NewGuid();
+        await RowAsync("Paid", _firstSem, studentId: paid);
+        await RowAsync("Unticked", _firstSem, studentId: unticked);
+        await RowAsync("NoRecord", _firstSem, studentId: Guid.NewGuid());
+        await RowAsync("PaidButHeld", _firstSem, studentId: paidButHeld);
+        await RowAsync("PaidLastYear", _firstSem, studentId: paidLastYear);
+        Fee(paid, _firstSem);
+        Fee(unticked, _firstSem, paid: false);
+        Fee(paidButHeld, _firstSem);
+        Hold(paidButHeld);
+        Fee(paidLastYear, _oldYear);
+        // Two applicants with no account yet; Accounting has ticked one of them.
+        var applicant = await RowAsync("ApplicantPaid", _firstSem, status: EnrollmentApplicationStatus.Pending);
+        await RowAsync("ApplicantUnpaid", _firstSem, status: EnrollmentApplicationStatus.Pending);
+        _context.ApplicationFees.Add(new ApplicationFee
+        {
+            ApplicationID = applicant, RecordedByUserID = _registrar, RecordedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync();
+
+        Assert.Equal(new[] { "ApplicantPaid", "Paid", "PaidButHeld" },
+            await NamesAsync(new EnrollmentListFilterDto { EnrollmentFeePaid = true }));
+        Assert.Equal(new[] { "ApplicantUnpaid", "NoRecord", "PaidLastYear", "Unticked" },
+            await NamesAsync(new EnrollmentListFilterDto { EnrollmentFeePaid = false }));
+
+        // Every row the filter returns says the same thing in its own Paid column.
+        foreach (var wanted in new[] { true, false })
+        {
+            var rows = await _service.GetApplicationsAsync(new EnrollmentListFilterDto { EnrollmentFeePaid = wanted });
+            Assert.All(rows, r => Assert.Equal(wanted, r.EnrollmentFeePaid));
+        }
+    }
+
+    [Fact]
+    public async Task AccountingsHoldIsStillOnTheRow()
     {
         var held = Guid.NewGuid();
-        var clear = Guid.NewGuid();
-        await RowAsync("Unpaid", _firstSem, studentId: held);
-        await RowAsync("Paid", _firstSem, studentId: clear);
-        _context.EnrollmentHolds.Add(new EnrollmentHold
-        {
-            HoldID = Guid.NewGuid(), UserID = held, Reason = EnrollmentHoldReasons.UnpaidBalance,
-            AddedByUserID = _registrar, AddedAt = DateTime.UtcNow,
-        });
+        await RowAsync("Held", _firstSem, studentId: held);
+        await RowAsync("Clear", _firstSem, studentId: Guid.NewGuid());
+        Hold(held);
         await _context.SaveChangesAsync();
 
-        Assert.Equal(new[] { "Unpaid" }, await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = true }));
-        Assert.Equal(new[] { "Paid" }, await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = false }));
-
-        // And the flag is on the row, so the list can show it without asking again.
         var all = await _service.GetApplicationsAsync(new EnrollmentListFilterDto());
-        Assert.True(all.Single(r => r.Form!.LastName == "Unpaid").HasUnpaidBalance);
-        Assert.False(all.Single(r => r.Form!.LastName == "Paid").HasUnpaidBalance);
-    }
-
-    [Fact]
-    public async Task ALiftedHoldIsNoLongerAHold()
-    {
-        var student = Guid.NewGuid();
-        await RowAsync("Settled", _firstSem, studentId: student);
-        _context.EnrollmentHolds.Add(new EnrollmentHold
-        {
-            HoldID = Guid.NewGuid(), UserID = student, Reason = EnrollmentHoldReasons.UnpaidBalance,
-            AddedByUserID = _registrar, AddedAt = DateTime.UtcNow.AddDays(-2),
-            RemovedByUserID = _registrar, RemovedAt = DateTime.UtcNow.AddDays(-1),
-        });
-        await _context.SaveChangesAsync();
-
-        Assert.Empty(await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = true }));
-        Assert.Equal(new[] { "Settled" }, await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = false }));
-    }
-
-    [Fact]
-    public async Task AHoldForSomethingElseIsNotAnUnpaidBalance()
-    {
-        var student = Guid.NewGuid();
-        await RowAsync("Other", _firstSem, studentId: student);
-        _context.EnrollmentHolds.Add(new EnrollmentHold
-        {
-            HoldID = Guid.NewGuid(), UserID = student, Reason = "Other",
-            AddedByUserID = _registrar, AddedAt = DateTime.UtcNow,
-        });
-        await _context.SaveChangesAsync();
-
-        Assert.Empty(await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = true }));
-    }
-
-    [Fact]
-    public async Task AnApplicantWithNoAccountHasNoHoldToHave()
-    {
-        // A new applicant has no account, so Accounting has nobody to hold. They must not vanish
-        // from the "no unpaid balance" list, which is the one the Registrar works from.
-        await RowAsync("Newcomer", _firstSem, status: EnrollmentApplicationStatus.Pending, studentId: null);
-
-        Assert.Equal(new[] { "Newcomer" }, await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = false }));
-        Assert.Empty(await NamesAsync(new EnrollmentListFilterDto { HasUnpaidBalance = true }));
+        Assert.True(all.Single(r => r.Form!.LastName == "Held").HasUnpaidBalance);
+        Assert.False(all.Single(r => r.Form!.LastName == "Clear").HasUnpaidBalance);
     }
 
     // ── Dates confirmed between ───────────────────────────────────────────────
@@ -298,7 +297,7 @@ public class EnrollmentListFilterTests : IDisposable
     public async Task ByTheDatesItWasConfirmedBetween()
     {
         await RowAsync("Early", _firstSem, confirmedAt: new DateTime(2026, 11, 19, 8, 0, 0, DateTimeKind.Utc));
-        await RowAsync("Late", _firstSem, confirmedAt: new DateTime(2026, 11, 25, 16, 30, 0, DateTimeKind.Utc));
+        await RowAsync("Late", _firstSem, confirmedAt: new DateTime(2026, 11, 25, 8, 30, 0, DateTimeKind.Utc));
         await RowAsync("NotYet", _firstSem);
 
         Assert.Equal(new[] { "Late" }, await NamesAsync(new EnrollmentListFilterDto
@@ -317,6 +316,20 @@ public class EnrollmentListFilterTests : IDisposable
         Assert.DoesNotContain("NotYet", await NamesAsync(new EnrollmentListFilterDto
         {
             ConfirmedFrom = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc)
+        }));
+    }
+
+    [Fact]
+    public async Task ADayIsADayAtTheSchool_NotInUtc()
+    {
+        // 7:00 in the morning on 20 November in Cebu is still the 19th in UTC.
+        await RowAsync("Morning", _firstSem, confirmedAt: new DateTime(2026, 11, 19, 23, 0, 0, DateTimeKind.Utc));
+        // 1:00 in the morning on the 21st in Cebu is still the 20th in UTC.
+        await RowAsync("NextDay", _firstSem, confirmedAt: new DateTime(2026, 11, 20, 17, 0, 0, DateTimeKind.Utc));
+
+        Assert.Equal(new[] { "Morning" }, await NamesAsync(new EnrollmentListFilterDto
+        {
+            ConfirmedFrom = new DateTime(2026, 11, 20), ConfirmedTo = new DateTime(2026, 11, 20),
         }));
     }
 

@@ -49,6 +49,17 @@ public class AcademicTermsTests : IDisposable
     }
 
     [Fact]
+    public async Task TermsAreListedNewestFirst()
+    {
+        foreach (var (year, semester) in new[] { ("2025-2026", 2), ("2026-2027", 1), ("2025-2026", 1), ("2026-2027", 2) })
+            _context.AcademicTerms.Add(new AcademicTerm { TermID = Guid.NewGuid(), SchoolYear = year, Semester = semester });
+        await _context.SaveChangesAsync();
+
+        Assert.Equal(new[] { ("2026-2027", 2), ("2026-2027", 1), ("2025-2026", 2), ("2025-2026", 1) },
+            (await _termRepo.GetAllAsync()).Select(t => (t.SchoolYear, t.Semester)));
+    }
+
+    [Fact]
     public async Task GetActive_WhenNoActiveTerm_ReturnsNotFound()
     {
         // Arrange

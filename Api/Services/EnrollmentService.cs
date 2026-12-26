@@ -153,7 +153,8 @@ public class EnrollmentService : IEnrollmentService
         };
         var dataJson = JsonSerializer.Serialize(responseData, jsonOptions);
 
-        // Google can deliver the same submission twice. A corrected form has different answers and is kept.
+        // Google can deliver the same submission twice. A corrected form has different answers and is
+        // kept, and so is a repeat of a form the Registrar has already dealt with.
         var duplicateId = await FindDuplicateResponseAsync(dto.EmailAddress, dataJson);
         if (duplicateId.HasValue)
         {
@@ -180,7 +181,9 @@ public class EnrollmentService : IEnrollmentService
         var normalizedEmail = email.ToLower();
         var recent = await _context.EnrollmentResponses
             .AsNoTracking()
-            .Where(r => r.EmailAddress.ToLower() == normalizedEmail && r.Timestamp >= since)
+            // Only a form still waiting: a rejected applicant who sends the same answers again is
+            // applying again, and got the old reference while the Registrar saw nothing.
+            .Where(r => r.EmailAddress.ToLower() == normalizedEmail && r.Timestamp >= since && !r.IsProcessed)
             .ToListAsync();
 
         // Compared as JSON because Postgres stores the keys in a different order.
@@ -353,6 +356,13 @@ public class EnrollmentService : IEnrollmentService
 
     public async Task<Guid> CreateApplicationAsync(CreateEnrollmentApplicationDto dto, Guid createdByUserId)
     {
+        // An LRN that is not 12 digits used to be left out of the saved form without a word.
+        var lrn = LrnHelper.Normalize(dto.Form.LRN);
+        if (!lrn.IsValid)
+        {
+            throw new InvalidOperationException($"{lrn.ErrorMessage} Correct it, or leave it empty.");
+        }
+
         // Two staff processing one form at the same moment both saw it unprocessed and both made
         // an application. The form's row is now locked until this one is saved, and read afresh.
         await using var transaction = await _context.Database.BeginTransactionAsync();

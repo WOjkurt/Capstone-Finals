@@ -9,6 +9,7 @@ import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import '../utils/formatters.dart';
 import '../utils/phone_zip.dart';
+import '../utils/process_response.dart';
 import 'widgets/table_style.dart';
 import 'widgets/window_message.dart';
 
@@ -375,26 +376,26 @@ void openProcessResponseDialog(
   List<AcademicProgramModel> programs,
   List<AcademicTermModel> terms,
 ) {
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogCtx) => BlocProvider.value(
-        value: context.read<ResponsesBloc>(),
-        child: _ProcessApplicationDialog(
-          response: response,
-          programs: programs,
-          terms: terms,
-          onSubmit: (programId, termId, form, contacts) {
-            context.read<ResponsesBloc>().add(ProcessResponseSubmitted(
-                  responseId: response.responseId,
-                  programId: programId,
-                  termId: termId,
-                  form: form,
-                  contacts: contacts,
-                ));
-          },
-        ),
-      ),
+  final bloc = context.read<ResponsesBloc>();
+  showDialog(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ProcessApplicationDialog(
+      response: response,
+      programs: programs,
+      terms: terms,
+      onSubmit: (programId, termId, form, contacts) {
+        final event = ProcessResponseSubmitted(
+          responseId: response.responseId,
+          programId: programId,
+          termId: termId,
+          form: form,
+          contacts: contacts,
+        );
+        bloc.add(event);
+        return event.result;
+      },
+    ),
   );
 }
 
@@ -402,7 +403,9 @@ class _ProcessApplicationDialog extends StatefulWidget {
   final EnrollmentResponseModel response;
   final List<AcademicProgramModel> programs;
   final List<AcademicTermModel> terms;
-  final Function(int programId, String termId, EnrollmentFormModel form,
+
+  /// Gives null once the application is made, or the reason it was refused.
+  final Future<String?> Function(int programId, String termId, EnrollmentFormModel form,
       List<ContactModel> contacts) onSubmit;
 
   const _ProcessApplicationDialog({
@@ -420,6 +423,10 @@ class _ProcessApplicationDialog extends StatefulWidget {
 class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
   final _formKey = GlobalKey<FormState>();
   int _activeTab = 0;
+
+  /// While the server is answering. The window stays open until it has, so a refusal can be
+  /// read and corrected without typing everything again.
+  bool _saving = false;
 
   // ── Tab 1: Enrollment Details ──────────────────────────────────────────────
   int? _selectedProgramId;
@@ -555,6 +562,10 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     'O-',
   ];
 
+  static const List<String> _sexOptions = ['Male', 'Female'];
+
+  static const List<String> _civilStatusOptions = ['Single', 'Married', 'Widowed', 'Separated'];
+
   static const List<String> _birthOrderOptions = [
     'Only Child',
     'First Child',
@@ -575,6 +586,14 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     'Father is living abroad',
   ];
 
+  // The applicant's own form takes free text for some of these, so an answer that is not in the
+  // list is offered as one more choice instead of being dropped.
+  late final List<String> _sexChoices;
+  late final List<String> _civilStatusChoices;
+  late final List<String> _bloodTypeChoices;
+  late final List<String> _birthOrderChoices;
+  late final List<String> _familyStatusChoices;
+
   @override
   void initState() {
     super.initState();
@@ -589,20 +608,10 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _previousStudentIdCtrl = TextEditingController(text: formData?.previousStudentID ?? '');
     _yearLevel = (formData != null && formData.yearLevel > 0) ? formData.yearLevel : 1;
 
-    if (widget.programs.isNotEmpty) {
-      final intended = widget.response.data?.intendedProgramCode ?? formData?.incomingCourse;
-      if (intended != null && intended.isNotEmpty) {
-        final match = widget.programs.where(
-          (p) => p.programCode.toUpperCase() == intended.trim().toUpperCase(),
-        );
-        _selectedProgramId = match.isNotEmpty ? match.first.programId : widget.programs.first.programId;
-      } else {
-        _selectedProgramId = widget.programs.first.programId;
-      }
-    }
-    if (widget.terms.isNotEmpty) {
-      _selectedTermId = widget.terms.first.termId;
-    }
+    final intended = widget.response.data?.intendedProgramCode ?? '';
+    _selectedProgramId =
+        programForAnswer(widget.programs, intended.trim().isEmpty ? formData?.incomingCourse : intended)?.programId;
+    _selectedTermId = termForAnswer(widget.terms, formData?.academicYear)?.termId;
 
     // Tab 2: Personal Info
     _firstNameCtrl = TextEditingController(text: formData?.firstName ?? '');
@@ -610,11 +619,14 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _lastNameCtrl = TextEditingController(text: formData?.lastName ?? '');
     _suffixCtrl = TextEditingController(text: formData?.suffix ?? '');
     _ageCtrl = TextEditingController(text: formData?.age != null ? formData!.age.toString() : '');
-    _bloodType = formData?.bloodType;
+    _bloodType = choiceForAnswer(_bloodTypeOptions, formData?.bloodType);
+    _bloodTypeChoices = withChoice(_bloodTypeOptions, _bloodType);
     _dobCtrl = TextEditingController(text: formData?.dateOfBirth ?? '');
     _pobCtrl = TextEditingController(text: formData?.placeOfBirth ?? '');
-    _sex = (formData != null && formData.sex.isNotEmpty) ? formData.sex : 'Male';
-    _civilStatus = (formData != null && formData.civilStatus.isNotEmpty) ? formData.civilStatus : 'Single';
+    _sex = choiceForAnswer(_sexOptions, formData?.sex) ?? 'Male';
+    _sexChoices = withChoice(_sexOptions, _sex);
+    _civilStatus = choiceForAnswer(_civilStatusOptions, formData?.civilStatus) ?? 'Single';
+    _civilStatusChoices = withChoice(_civilStatusOptions, _civilStatus);
     _nationalityCtrl = TextEditingController(text: formData?.nationality.isNotEmpty == true ? formData!.nationality : 'Filipino');
     _religionCtrl = TextEditingController(text: formData?.religion ?? '');
     _mobileCtrl = TextEditingController(text: formData?.mobileNumber ?? '');
@@ -642,33 +654,12 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     _prevCourseCtrl = TextEditingController(text: formData?.previousCourse ?? '');
 
     // Tab 5: Family & Medical
-    final rawBirthOrder = formData?.birthOrder;
-    if (rawBirthOrder != null && _birthOrderOptions.contains(rawBirthOrder)) {
-      _birthOrder = rawBirthOrder;
-    } else if (rawBirthOrder != null && rawBirthOrder.isNotEmpty) {
-      final match = _birthOrderOptions.firstWhere(
-        (o) => o.toLowerCase() == rawBirthOrder.toLowerCase(),
-        orElse: () => '',
-      );
-      _birthOrder = match.isNotEmpty ? match : null;
-    } else {
-      _birthOrder = null;
-    }
-
+    _birthOrder = choiceForAnswer(_birthOrderOptions, formData?.birthOrder);
+    _birthOrderChoices = withChoice(_birthOrderOptions, _birthOrder);
     _siblingsCtrl = TextEditingController(text: formData?.numberOfSiblings != null ? formData!.numberOfSiblings.toString() : '');
 
-    final rawFamilyStatus = formData?.familyStatus;
-    if (rawFamilyStatus != null && _familyStatusOptions.contains(rawFamilyStatus)) {
-      _familyStatus = rawFamilyStatus;
-    } else if (rawFamilyStatus != null && rawFamilyStatus.isNotEmpty) {
-      final match = _familyStatusOptions.firstWhere(
-        (o) => o.toLowerCase() == rawFamilyStatus.toLowerCase(),
-        orElse: () => '',
-      );
-      _familyStatus = match.isNotEmpty ? match : null;
-    } else {
-      _familyStatus = null;
-    }
+    _familyStatus = choiceForAnswer(_familyStatusOptions, formData?.familyStatus);
+    _familyStatusChoices = withChoice(_familyStatusOptions, _familyStatus);
     _presentMedicalSelected = formData?.presentMedicalConditions != null
         ? Set.from(formData!.presentMedicalConditions!)
         : {};
@@ -814,13 +805,43 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
         _fatherFacebookCtrl.text.trim().isNotEmpty;
   }
 
-  void _submit() {
-    if (!_formKey.currentState!.validate()) {
-      showWindowMessage(context, 'Please check the required fields before submitting.', error: true);
-      return;
-    }
-    if (_selectedProgramId == null || _selectedTermId == null) {
-      showWindowMessage(context, 'Please select Program and Term in Enrollment Details.', error: true);
+  bool _anyFilled(List<TextEditingController> fields) => fields.any((c) => c.text.trim().isNotEmpty);
+
+  bool get _hasFather => _hasAnyOtherFatherField() || _fatherOccupationCtrl.text.trim().isNotEmpty;
+
+  bool get _hasMother => _anyFilled([
+        _motherFirstNameCtrl,
+        _motherMiddleNameCtrl,
+        _motherLastNameCtrl,
+        _motherContactNoCtrl,
+        _motherEmailCtrl,
+        _motherDobCtrl,
+        _motherOccupationCtrl,
+        _motherWorkplaceCtrl,
+        _motherFacebookCtrl,
+      ]);
+
+  /// The "living with" switch alone names nobody, so it does not count.
+  bool get _hasGuardian => _anyFilled([
+        _guardianFirstNameCtrl,
+        _guardianMiddleNameCtrl,
+        _guardianLastNameCtrl,
+        _guardianContactNoCtrl,
+        _guardianEmailCtrl,
+        _guardianOccupationCtrl,
+        _guardianRelationshipDescCtrl,
+      ]);
+
+  /// A parent or guardian with anything filled in needs a name and a number, as the server asks.
+  /// One with only a last name used to be left out of the application without a word.
+  String? _neededIf(bool given, String? value) => given && (value ?? '').trim().isEmpty ? 'Required' : null;
+
+  Future<void> _submit() async {
+    if (_saving) return;
+    final wrong = _formKey.currentState!.validateGranularly();
+    if (wrong.isNotEmpty) {
+      _showFirstError(wrong);
+      showWindowMessage(context, 'Please check the fields marked in red.', error: true);
       return;
     }
 
@@ -832,6 +853,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       dateOfBirth: _dobCtrl.text.trim(),
       placeOfBirth: _pobCtrl.text.trim(),
       sex: _sex,
+      gender: widget.response.data?.form?.gender,
       civilStatus: _civilStatus,
       nationality: _nationalityCtrl.text.trim(),
       mobileNumber: _mobileCtrl.text.trim(),
@@ -876,8 +898,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
     // Build contacts list: only include entries that have fields provided.
     final contacts = <ContactModel>[];
 
-    final hasFather = _hasAnyOtherFatherField() || _fatherOccupationCtrl.text.trim().isNotEmpty;
-    if (hasFather) {
+    if (_hasFather) {
       contacts.add(ContactModel(
         firstName: _fatherFirstNameCtrl.text.trim(),
         middleName: _fatherMiddleNameCtrl.text.trim().isNotEmpty ? _fatherMiddleNameCtrl.text.trim() : null,
@@ -892,7 +913,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       ));
     }
 
-    if (_motherFirstNameCtrl.text.trim().isNotEmpty) {
+    if (_hasMother) {
       contacts.add(ContactModel(
         firstName: _motherFirstNameCtrl.text.trim(),
         middleName: _motherMiddleNameCtrl.text.trim().isNotEmpty ? _motherMiddleNameCtrl.text.trim() : null,
@@ -907,7 +928,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       ));
     }
 
-    if (_guardianFirstNameCtrl.text.trim().isNotEmpty) {
+    if (_hasGuardian) {
       contacts.add(ContactModel(
         firstName: _guardianFirstNameCtrl.text.trim(),
         middleName: _guardianMiddleNameCtrl.text.trim().isNotEmpty ? _guardianMiddleNameCtrl.text.trim() : null,
@@ -921,12 +942,34 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       ));
     }
 
-    widget.onSubmit(_selectedProgramId!, _selectedTermId!, form, contacts);
-    Navigator.of(context).pop();
+    setState(() => _saving = true);
+    final refused = await widget.onSubmit(_selectedProgramId!, _selectedTermId!, form, contacts);
+    if (!mounted) return;
+    if (refused == null) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() => _saving = false);
+    showWindowMessage(context, refused, error: true);
+  }
+
+  /// Opens the tab the first wrong field is on: from any other tab the message named nothing
+  /// that could be seen.
+  void _showFirstError(Set<FormFieldState<Object?>> wrong) {
+    int tabOf(FormFieldState<Object?> f) => f.context.findAncestorWidgetOfExactType<_FormTab>()?.index ?? 0;
+    final tabs = wrong.map(tabOf).toSet();
+    final tab = tabs.contains(_activeTab) ? _activeTab : tabs.reduce((a, b) => a < b ? a : b);
+    setState(() => _activeTab = tab);
+    final field = wrong.firstWhere((f) => tabOf(f) == tab);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (field.mounted) Scrollable.ensureVisible(field.context, alignment: 0.3);
+    });
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => PopScope(canPop: !_saving, child: _buildWindow(context));
+
+  Widget _buildWindow(BuildContext context) {
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
       child: Container(
@@ -974,7 +1017,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                     ),
                   ),
                   IconButton(
-                    onPressed: () => Navigator.of(context).pop(),
+                    onPressed: _saving ? null : () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close, color: Colors.white70),
                   ),
                 ],
@@ -984,18 +1027,21 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
             _buildSubTabBar(),
             // Form Body (IndexedStack preserves controllers, scroll state, and validation)
             Expanded(
-              child: Form(
-                key: _formKey,
-                child: IndexedStack(
-                  index: _activeTab,
-                  children: [
-                    _buildTabEnrollment(),
-                    _buildTabPersonal(),
-                    _buildTabAddress(),
-                    _buildTabEducation(),
-                    _buildTabFamilyMedical(),
-                    _buildTabContacts(),
-                  ],
+              child: AbsorbPointer(
+                absorbing: _saving,
+                child: Form(
+                  key: _formKey,
+                  child: IndexedStack(
+                    index: _activeTab,
+                    children: [
+                      _FormTab(index: 0, child: _buildTabEnrollment()),
+                      _FormTab(index: 1, child: _buildTabPersonal()),
+                      _FormTab(index: 2, child: _buildTabAddress()),
+                      _FormTab(index: 3, child: _buildTabEducation()),
+                      _FormTab(index: 4, child: _buildTabFamilyMedical()),
+                      _FormTab(index: 5, child: _buildTabContacts()),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1074,16 +1120,6 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
         ? _yearLevel
         : validYearLevels.first;
 
-    final programIds = widget.programs.map((p) => p.programId).toSet();
-    final effectiveProgramId = programIds.contains(_selectedProgramId)
-        ? _selectedProgramId
-        : (widget.programs.isNotEmpty ? widget.programs.first.programId : null);
-
-    final termIds = widget.terms.map((t) => t.termId).toSet();
-    final effectiveTermId = termIds.contains(_selectedTermId)
-        ? _selectedTermId
-        : (widget.terms.isNotEmpty ? widget.terms.first.termId : null);
-
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
       child: Column(
@@ -1098,7 +1134,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                     flex: 2,
                     child: DropdownButtonFormField<int>(
                       isExpanded: true,
-                      initialValue: effectiveProgramId,
+                      initialValue: _selectedProgramId,
                       decoration: const InputDecoration(
                         labelText: 'Academic Program *',
                         border: OutlineInputBorder(),
@@ -1107,13 +1143,14 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         return DropdownMenuItem(
                           value: p.programId,
                           child: Text(
-                            '${p.programCode} - ${p.programName}',
+                            '${p.programCode} - ${p.fullName}',
                             overflow: TextOverflow.ellipsis,
                             maxLines: 1,
                           ),
                         );
                       }).toList(),
                       onChanged: (val) => setState(() => _selectedProgramId = val),
+                      validator: (v) => v == null ? 'Choose a program' : null,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1121,7 +1158,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                     flex: 2,
                     child: DropdownButtonFormField<String>(
                       isExpanded: true,
-                      initialValue: effectiveTermId,
+                      initialValue: _selectedTermId,
                       decoration: const InputDecoration(
                         labelText: 'Academic Term *',
                         border: OutlineInputBorder(),
@@ -1137,6 +1174,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         );
                       }).toList(),
                       onChanged: (val) => setState(() => _selectedTermId = val),
+                      validator: (v) => v == null ? 'Choose a term' : null,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1192,6 +1230,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         hintText: '12-digit LRN',
                         border: OutlineInputBorder(),
                       ),
+                      validator: lrnError,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1318,7 +1357,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Sex *',
                         border: OutlineInputBorder(),
                       ),
-                      items: ['Male', 'Female'].map((s) {
+                      items: _sexChoices.map((s) {
                         return DropdownMenuItem(value: s, child: Text(s));
                       }).toList(),
                       onChanged: (v) => setState(() => _sex = v!),
@@ -1334,6 +1373,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Age',
                         border: OutlineInputBorder(),
                       ),
+                      validator: wholeNumberError,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1346,7 +1386,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Blood Type',
                         border: OutlineInputBorder(),
                       ),
-                      items: _bloodTypeOptions.map((bt) {
+                      items: _bloodTypeChoices.map((bt) {
                         return DropdownMenuItem(value: bt, child: Text(bt));
                       }).toList(),
                       onChanged: (v) => setState(() => _bloodType = v),
@@ -1387,7 +1427,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Civil Status *',
                         border: OutlineInputBorder(),
                       ),
-                      items: ['Single', 'Married', 'Widowed'].map((c) {
+                      items: _civilStatusChoices.map((c) {
                         return DropdownMenuItem(value: c, child: Text(c));
                       }).toList(),
                       onChanged: (v) => setState(() => _civilStatus = v!),
@@ -1730,7 +1770,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Birth Order',
                         border: OutlineInputBorder(),
                       ),
-                      items: _birthOrderOptions.map((s) {
+                      items: _birthOrderChoices.map((s) {
                         return DropdownMenuItem(value: s, child: Text(s));
                       }).toList(),
                       onChanged: (v) => setState(() => _birthOrder = v),
@@ -1746,6 +1786,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         hintText: 'e.g. 2',
                         border: OutlineInputBorder(),
                       ),
+                      validator: wholeNumberError,
                     ),
                   ),
                   const SizedBox(width: 14),
@@ -1757,7 +1798,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Family Status',
                         border: OutlineInputBorder(),
                       ),
-                      items: _familyStatusOptions.map((s) {
+                      items: _familyStatusChoices.map((s) {
                         return DropdownMenuItem(value: s, child: Text(s));
                       }).toList(),
                       onChanged: (v) => setState(() => _familyStatus = v),
@@ -1867,7 +1908,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
         children: [
           // Father Sub-Section
           _buildCard(
-            title: 'Father Details (RelationType = 1)',
+            title: 'Father Details',
             children: [
               Row(
                 children: [
@@ -1879,6 +1920,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _fatherFirstNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasFather, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1901,6 +1943,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _fatherLastNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasFather, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1912,7 +1955,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: OutlineInputBorder(),
                         errorMaxLines: 2,
                       ),
-                      validator: phoneError,
+                      validator: (v) => _neededIf(_hasFather, v) ?? phoneError(v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1937,6 +1980,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         labelText: 'Occupation',
                         hintText: 'Required if father details provided',
                         border: OutlineInputBorder(),
+                        errorMaxLines: 2,
                       ),
                       validator: (v) {
                         if (_hasAnyOtherFatherField() &&
@@ -1984,7 +2028,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
 
           // Mother Sub-Section
           _buildCard(
-            title: 'Mother Details (RelationType = 2)',
+            title: 'Mother Details',
             children: [
               Row(
                 children: [
@@ -1996,6 +2040,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _motherFirstNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasMother, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2018,6 +2063,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _motherLastNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasMother, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2029,7 +2075,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: OutlineInputBorder(),
                         errorMaxLines: 2,
                       ),
-                      validator: phoneError,
+                      validator: (v) => _neededIf(_hasMother, v) ?? phoneError(v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2093,7 +2139,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
 
           // Guardian Sub-Section
           _buildCard(
-            title: 'Guardian Details (RelationType = 3)',
+            title: 'Guardian Details',
             children: [
               Row(
                 children: [
@@ -2105,6 +2151,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _guardianFirstNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasGuardian, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2127,6 +2174,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: const OutlineInputBorder(),
                         suffixIcon: EnyeButton(controller: _guardianLastNameCtrl),
                       ),
+                      validator: (v) => _neededIf(_hasGuardian, v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2138,7 +2186,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
                         border: OutlineInputBorder(),
                         errorMaxLines: 2,
                       ),
-                      validator: phoneError,
+                      validator: (v) => _neededIf(_hasGuardian, v) ?? phoneError(v),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -2221,7 +2269,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       child: Row(
         children: [
           OutlinedButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: _saving ? null : () => Navigator.of(context).pop(),
             style: OutlinedButton.styleFrom(
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
             ),
@@ -2250,7 +2298,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
             ),
           const SizedBox(width: 12),
           ElevatedButton.icon(
-            onPressed: _submit,
+            onPressed: _saving ? null : _submit,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               foregroundColor: Colors.white,
@@ -2260,7 +2308,7 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
               ),
             ),
             icon: const Icon(Icons.check, size: 18),
-            label: const Text('Create Application'),
+            label: Text(_saving ? 'Creating…' : 'Create Application'),
           ),
         ],
       ),
@@ -2350,4 +2398,15 @@ class _ProcessApplicationDialogState extends State<_ProcessApplicationDialog> {
       ],
     );
   }
+}
+
+/// One tab of the Process window, marked with its number so a field knows which tab it is on.
+class _FormTab extends StatelessWidget {
+  final int index;
+  final Widget child;
+
+  const _FormTab({required this.index, required this.child});
+
+  @override
+  Widget build(BuildContext context) => child;
 }

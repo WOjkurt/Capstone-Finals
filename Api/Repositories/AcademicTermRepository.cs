@@ -25,7 +25,12 @@ public class AcademicTermRepository : IAcademicTermRepository
 
     public async Task<List<AcademicTerm>> GetAllAsync()
     {
-        return await _context.AcademicTerms.ToListAsync();
+        // Newest first. Unordered, Postgres moved a term to the end each time it was edited, and
+        // every page that starts on the first term in the list changed with it.
+        return await _context.AcademicTerms
+            .OrderByDescending(t => t.SchoolYear)
+            .ThenByDescending(t => t.Semester)
+            .ToListAsync();
     }
 
     public async Task SetActiveAsync(Guid termId)

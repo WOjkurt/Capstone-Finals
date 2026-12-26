@@ -7,4 +7,12 @@ public static class SchoolClock
 
     public static DateOnly Today(DateTime? utcNow = null) =>
         DateOnly.FromDateTime((utcNow ?? DateTime.UtcNow) + Offset);
+
+    /// <summary>
+    /// The moment a day begins at the school, in UTC, for comparing with a stored time. A date from
+    /// a query string has no time zone, and Postgres refuses to compare one of those with a
+    /// timestamp at all, so it is always made UTC here.
+    /// </summary>
+    public static DateTime StartOfDayUtc(DateTime day) =>
+        DateTime.SpecifyKind(day.Date, DateTimeKind.Utc) - Offset;
 }

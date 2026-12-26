@@ -229,7 +229,7 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         yearLevel: f.yearLevel,
         isReturning: f.isReturning,
         programId: f.programId,
-        hasUnpaidBalance: f.hasUnpaidBalance,
+        enrollmentFeePaid: f.enrollmentFeePaid,
         confirmedFrom: f.confirmedFrom,
         confirmedTo: f.confirmedTo,
         search: f.search,

@@ -1,6 +1,9 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sis_registrar_app/views/widgets/student_details_tab.dart';
@@ -16,6 +19,7 @@ import 'package:sis_registrar_app/repositories/grading_repository.dart';
 import 'package:sis_registrar_app/repositories/hold_repository.dart';
 import 'package:sis_registrar_app/repositories/student_record_repository.dart';
 import 'package:sis_registrar_app/services/auth_service.dart';
+import 'package:sis_registrar_app/theme/app_theme.dart';
 import 'package:sis_registrar_app/utils/study_load_pdf.dart';
 import 'package:sis_registrar_app/views/clearance_view.dart';
 
@@ -166,8 +170,11 @@ void main() {
   tearDown(() async => getIt.reset());
 
   Future<ClearanceBloc> pump(WidgetTester tester,
-      {UserSearchResultModel? selected = _student, ClearanceBloc? useBloc}) async {
-    await tester.binding.setSurfaceSize(const Size(1440, 900));
+      {UserSearchResultModel? selected = _student,
+      ClearanceBloc? useBloc,
+      Size size = const Size(1440, 900),
+      ThemeData? theme}) async {
+    await tester.binding.setSurfaceSize(size);
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final initial = ClearanceStateData(
       searchQuery: 'ana',
@@ -186,6 +193,7 @@ void main() {
     addTearDown(bloc.close);
     await http.runWithClient(() async {
       await tester.pumpWidget(MaterialApp(
+        theme: theme,
         home: BlocProvider<ClearanceBloc>.value(value: bloc, child: const ClearanceView()),
       ));
       await tester.pumpAndSettle();
@@ -662,5 +670,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(requests.any((r) => r.startsWith('/api/activity-log') && r.contains('studentId=u1')), isTrue);
+  });
+
+  testWidgets('at 1280 the tab names and the term are read whole', (tester) async {
+    // The test font is twice as wide as the app's own, so widths are only true in Inter.
+    final inter = FontLoader('Inter');
+    for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+      inter.addFont(Future.value(ByteData.view(File('assets/fonts/Inter-$w.ttf').readAsBytesSync().buffer)));
+    }
+    await inter.load();
+    // 1280 less the side menu.
+    await pump(tester, size: const Size(1032, 720), theme: AppTheme.lightTheme);
+
+    final bar = find.byKey(const ValueKey('student_tabs'));
+    for (final t in tester.widgetList<Tab>(find.descendant(of: bar, matching: find.byType(Tab)))) {
+      final text = find.descendant(of: find.byWidget(t), matching: find.byType(RichText));
+      expect(tester.getSize(find.byWidget(t)).width + 0.5, greaterThanOrEqualTo(tester.getRect(text).width));
+      expect(tester.renderObject<RenderParagraph>(text).didExceedMaxLines, isFalse);
+    }
+    final term = find.descendant(
+        of: find.byType(DropdownButtonFormField<String>), matching: find.text('2026-2027 (1st Sem)'));
+    final shown = tester.renderObject<RenderParagraph>(
+        find.descendant(of: term.first, matching: find.byType(RichText)));
+    expect(shown.size.width, greaterThanOrEqualTo(shown.getMaxIntrinsicWidth(double.infinity)));
   });
 }

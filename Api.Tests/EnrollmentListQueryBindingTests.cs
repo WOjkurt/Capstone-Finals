@@ -91,7 +91,7 @@ public class EnrollmentListQueryBindingTests : IClassFixture<SecurityApiFactory>
     {
         var response = await GetAsync(
             "/api/EnrollmentApplications?status=approved&schoolYear=2026-2027&semester=2" +
-            "&yearLevel=3&isReturning=true&programID=1&hasUnpaidBalance=false" +
+            "&yearLevel=3&isReturning=true&programID=1&enrollmentFeePaid=false" +
             "&confirmedFrom=2026-11-01&confirmedTo=2026-11-30&search=cruz");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }

@@ -20,15 +20,14 @@ import 'responses_view.dart';
 /// The actions did not change, only where they are: each row offers the step it is actually
 /// ready for.
 class EnrollmentView extends StatefulWidget {
-  /// Kept so existing links into this page (from the dashboard and quick search) still work.
-  /// There are no tabs to choose any more, so it only decides that this page opens.
-  final ValueNotifier<int>? tab;
+  /// Set by the dashboard's cards, which each open this list on one status.
+  final EnrollmentLink? link;
 
   /// Opens one student's record from a row that has an account. The page itself cannot change
   /// which page is showing, so the layout passes this down.
   final void Function(String userId, String name)? onOpenStudent;
 
-  const EnrollmentView({super.key, this.tab, this.onOpenStudent});
+  const EnrollmentView({super.key, this.link, this.onOpenStudent});
 
   @override
   State<EnrollmentView> createState() => _EnrollmentViewState();
@@ -46,6 +45,10 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   void _refresh() {
     context.read<ResponsesBloc>().add(LoadResponses());
+    _refreshApplications();
+  }
+
+  void _refreshApplications() {
     final state = context.read<ApplicationsBloc>().state;
     context.read<ApplicationsBloc>().add(LoadApplications(
           statusFilter: state is ApplicationsLoaded ? state.statusFilter : null,
@@ -64,24 +67,40 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           // No header of its own any more: the list owns the title row, because the status chips
           // and Export belong on it and only the list knows which chip is on.
           Expanded(
-            child: BlocListener<LinkAccountsBloc, LinkAccountsState>(
-              listenWhen: (a, b) => b is LinkAccountsActionSuccess || b is LinkAccountsError,
-              listener: (context, state) {
-                final messenger = ScaffoldMessenger.of(context);
-                if (state is LinkAccountsActionSuccess) {
-                  messenger.showSnackBar(SnackBar(
-                    content: Text(state.message),
-                    backgroundColor: AppColors.success,
-                  ));
-                  // The row has moved on, so the list it sits in has to be re-read.
-                  _refresh();
-                } else if (state is LinkAccountsError) {
-                  messenger.showSnackBar(SnackBar(
-                    content: Text(state.message),
-                    backgroundColor: AppColors.error,
-                  ));
-                }
-              },
+            child: MultiBlocListener(
+              listeners: [
+                BlocListener<ResponsesBloc, ResponsesState>(
+                  listenWhen: (a, b) => b is ResponsesActionSuccess,
+                  listener: (context, state) {
+                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                      content: Text((state as ResponsesActionSuccess).message),
+                      backgroundColor: AppColors.success,
+                    ));
+                    // The response is an application now, so its row comes from the other list. The
+                    // responses themselves were read again when it was processed.
+                    _refreshApplications();
+                  },
+                ),
+                BlocListener<LinkAccountsBloc, LinkAccountsState>(
+                  listenWhen: (a, b) => b is LinkAccountsActionSuccess || b is LinkAccountsError,
+                  listener: (context, state) {
+                    final messenger = ScaffoldMessenger.of(context);
+                    if (state is LinkAccountsActionSuccess) {
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(state.message),
+                        backgroundColor: AppColors.success,
+                      ));
+                      // The row has moved on, so the list it sits in has to be re-read.
+                      _refresh();
+                    } else if (state is LinkAccountsError) {
+                      messenger.showSnackBar(SnackBar(
+                        content: Text(state.message),
+                        backgroundColor: AppColors.error,
+                      ));
+                    }
+                  },
+                ),
+              ],
               child: BlocBuilder<ResponsesBloc, ResponsesState>(
                 builder: (context, responsesState) {
                   final pending = responsesState is ResponsesLoaded
@@ -108,6 +127,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                       creatingLoginFor:
                           linkState is LinkAccountsLoaded ? linkState.linkingApplicationId : null,
                       onOpenStudent: widget.onOpenStudent,
+                      link: widget.link,
                     ),
                   );
                 },

@@ -422,8 +422,8 @@ class EnrollmentListFilters {
   final bool? isReturning;
   final int? programId;
 
-  /// True = only students Accounting is holding, false = only those it is not.
-  final bool? hasUnpaidBalance;
+  /// The Paid column: true = Accounting ticked this term's enrollment fee, false = it has not.
+  final bool? enrollmentFeePaid;
   final DateTime? confirmedFrom;
   final DateTime? confirmedTo;
   final String? search;
@@ -434,7 +434,7 @@ class EnrollmentListFilters {
     this.yearLevel,
     this.isReturning,
     this.programId,
-    this.hasUnpaidBalance,
+    this.enrollmentFeePaid,
     this.confirmedFrom,
     this.confirmedTo,
     this.search,
@@ -446,7 +446,7 @@ class EnrollmentListFilters {
       yearLevel == null &&
       isReturning == null &&
       programId == null &&
-      hasUnpaidBalance == null &&
+      enrollmentFeePaid == null &&
       confirmedFrom == null &&
       confirmedTo == null &&
       (search == null || search!.trim().isEmpty);
@@ -458,7 +458,7 @@ class EnrollmentListFilters {
         yearLevel,
         isReturning,
         programId,
-        hasUnpaidBalance,
+        enrollmentFeePaid,
         confirmedFrom,
         confirmedTo,
         (search != null && search!.trim().isNotEmpty) ? search : null,
@@ -472,7 +472,7 @@ class EnrollmentListFilters {
     int? yearLevel,
     bool? isReturning,
     int? programId,
-    bool? hasUnpaidBalance,
+    bool? enrollmentFeePaid,
     DateTime? confirmedFrom,
     DateTime? confirmedTo,
     String? search,
@@ -481,7 +481,7 @@ class EnrollmentListFilters {
     bool clearYearLevel = false,
     bool clearIsReturning = false,
     bool clearProgram = false,
-    bool clearUnpaid = false,
+    bool clearPaid = false,
     bool clearConfirmedFrom = false,
     bool clearConfirmedTo = false,
     bool clearSearch = false,
@@ -492,7 +492,7 @@ class EnrollmentListFilters {
         yearLevel: clearYearLevel ? null : (yearLevel ?? this.yearLevel),
         isReturning: clearIsReturning ? null : (isReturning ?? this.isReturning),
         programId: clearProgram ? null : (programId ?? this.programId),
-        hasUnpaidBalance: clearUnpaid ? null : (hasUnpaidBalance ?? this.hasUnpaidBalance),
+        enrollmentFeePaid: clearPaid ? null : (enrollmentFeePaid ?? this.enrollmentFeePaid),
         confirmedFrom: clearConfirmedFrom ? null : (confirmedFrom ?? this.confirmedFrom),
         confirmedTo: clearConfirmedTo ? null : (confirmedTo ?? this.confirmedTo),
         search: clearSearch ? null : (search ?? this.search),

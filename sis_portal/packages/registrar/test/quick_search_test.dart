@@ -524,4 +524,26 @@ void main() {
       expect(searches.single, contains('ana'));
     }, () => MockClient(_api));
   });
+
+  testWidgets('each dashboard card opens Enrollment on the rows it counted', (tester) async {
+    await http.runWithClient(() async {
+      await _pumpApp(tester);
+      Future<String> openCard(String title) async {
+        await tester.tap(find.byKey(const ValueKey('nav_Dashboard')));
+        await tester.pumpAndSettle();
+        _requests.clear();
+        await tester.tap(find.text(title).last);
+        await tester.pumpAndSettle();
+        expect(find.widgetWithText(ChoiceChip, 'Rejected'), findsOneWidget, reason: '$title opens Enrollment');
+        return _requests.lastWhere((r) => r.startsWith('/api/EnrollmentApplications?'));
+      }
+
+      expect(await openCard('Need a Login'), '/api/EnrollmentApplications?status=approved');
+      // Whatever was looked at last, the next card starts on its own.
+      await tester.tap(find.widgetWithText(ChoiceChip, 'Withdrawn'));
+      await tester.pumpAndSettle();
+      expect(await openCard('Applications'), '/api/EnrollmentApplications?status=pending');
+      expect(await openCard('New Responses'), '/api/EnrollmentApplications?');
+    }, () => MockClient(_api));
+  });
 }

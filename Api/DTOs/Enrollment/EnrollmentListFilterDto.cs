@@ -46,15 +46,10 @@ public class EnrollmentListFilterDto
     public int? ProgramID { get; set; }
 
     /// <summary>
-    /// True = only students Accounting is holding for an unpaid balance. False = only students
-    /// with no such hold.
-    ///
-    /// <para>
-    /// This reads Accounting's hold, not a sum of money: no amount is stored anywhere in this
-    /// system. An applicant with no account yet has no hold and so counts as not held.
-    /// </para>
+    /// The Paid column: true = Accounting has recorded this term's enrollment fee, false = it has
+    /// not. A tick, not a sum of money: no amount is stored anywhere in this system.
     /// </summary>
-    public bool? HasUnpaidBalance { get; set; }
+    public bool? EnrollmentFeePaid { get; set; }
 
     /// <summary>Confirmed on or after this date. The office's "Date confirmed from".</summary>
     public DateTime? ConfirmedFrom { get; set; }
@@ -81,7 +76,7 @@ public class EnrollmentListFilterDto
     /// <summary>True when nothing was narrowed, so the caller can take the cheaper path.</summary>
     public bool IsEmpty =>
         Status == null && TermID == null && string.IsNullOrWhiteSpace(SchoolYear) && Semester == null &&
-        YearLevel == null && IsReturning == null && ProgramID == null && HasUnpaidBalance == null &&
+        YearLevel == null && IsReturning == null && ProgramID == null && EnrollmentFeePaid == null &&
         ConfirmedFrom == null && ConfirmedTo == null && string.IsNullOrWhiteSpace(Search) &&
         StudentUserID == null;
 }

@@ -712,20 +712,23 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
         ),
       ] else
         // One toolbar row: term picker, class count and refresh on the left, the actions on the right.
-        Row(
-          children: [
-            if (widget.toolbarLeading != null)
-              Flexible(flex: 3, child: widget.toolbarLeading!),
-            const SizedBox(width: 8),
-            if (_studyLoads != null) _classCountChip(),
-            IconButton(
-              icon: const Icon(Icons.refresh, size: 18, color: AppColors.primary),
-              tooltip: 'Refresh study load',
-              onPressed: _fetchStudyLoads,
-            ),
-            const Spacer(flex: 1),
-            for (final b in _actionButtons()) ...[const SizedBox(width: 8), b],
-          ],
+        LayoutBuilder(
+          builder: (context, box) => Row(
+            children: [
+              if (widget.toolbarLeading != null)
+                Flexible(flex: 6, child: widget.toolbarLeading!),
+              const SizedBox(width: 8),
+              // The list below counts the classes too, so on a narrow window the term keeps the room.
+              if (_studyLoads != null && box.maxWidth >= 720) _classCountChip(),
+              IconButton(
+                icon: const Icon(Icons.refresh, size: 18, color: AppColors.primary),
+                tooltip: 'Refresh study load',
+                onPressed: _fetchStudyLoads,
+              ),
+              const Spacer(flex: 1),
+              for (final b in _actionButtons()) ...[const SizedBox(width: 8), b],
+            ],
+          ),
         ),
 
       const SizedBox(height: 12),

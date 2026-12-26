@@ -127,4 +127,64 @@ public class EnrollmentRacePostgresTests
             Assert.Equal(results[0] == "ok" ? EnrollmentApplicationStatus.Approved : EnrollmentApplicationStatus.Rejected, status);
         }
     }
+
+    /// <summary>A date in the address has no time zone, and Postgres would not compare it with a timestamp.</summary>
+    [PostgresFact]
+    public async Task TheConfirmedDatesAndPaidFilters_RunOnPostgres()
+    {
+        await Seed();
+        var response = await Response();
+        var application = Guid.Empty;
+        Assert.Equal("ok", await Attempt(async s => application = await s.CreateApplicationAsync(Process(response), _staff)));
+        // 7:00 in the morning on 20 November in Cebu.
+        await Db(async db =>
+        {
+            var row = await db.EnrollmentApplications.SingleAsync(a => a.ApplicationID == application);
+            (row.Status, row.ConfirmedAt, row.ConfirmedByUserID) =
+                (EnrollmentApplicationStatus.Confirmed, new DateTime(2026, 11, 19, 23, 0, 0, DateTimeKind.Utc), _staff);
+            return await db.SaveChangesAsync();
+        });
+
+        async Task<int> Count(EnrollmentListFilterDto filter)
+        {
+            filter.ProgramID = _program;
+            using var scope = _root.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<IEnrollmentService>().GetApplicationsAsync(filter)).Count();
+        }
+
+        DateTime Day(int day) => new(2026, 11, day, 0, 0, 0, DateTimeKind.Unspecified);
+        Assert.Equal(1, await Count(new() { ConfirmedFrom = Day(20), ConfirmedTo = Day(20) }));
+        Assert.Equal(0, await Count(new() { ConfirmedTo = Day(19) }));
+        Assert.Equal(0, await Count(new() { ConfirmedFrom = Day(21) }));
+
+        Assert.Equal(1, await Count(new() { EnrollmentFeePaid = false }));
+        Assert.Equal(0, await Count(new() { EnrollmentFeePaid = true }));
+        await Db(async db =>
+        {
+            db.ApplicationFees.Add(new ApplicationFee { ApplicationID = application, RecordedByUserID = _staff, RecordedAt = DateTime.UtcNow });
+            return await db.SaveChangesAsync();
+        });
+        Assert.Equal(1, await Count(new() { EnrollmentFeePaid = true }));
+    }
+
+    [PostgresFact]
+    public async Task AnLrnThatIsNotTwelveDigits_IsRefused_AndTheFormStaysWaiting()
+    {
+        await Seed();
+        var response = await Response();
+        var dto = Process(response);
+        dto.Form.LRN = "12345";
+
+        using (var scope = _root.CreateScope())
+        {
+            var error = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                scope.ServiceProvider.GetRequiredService<IEnrollmentService>().CreateApplicationAsync(dto, _staff));
+            Assert.Contains("12 digits", error.Message);
+        }
+        Assert.False(await Db(db => db.EnrollmentResponses.Where(r => r.ResponseID == response).Select(r => r.IsProcessed).SingleAsync()));
+
+        dto.Form.LRN = "1234-5678-9012";
+        Assert.Equal("ok", await Attempt(s => s.CreateApplicationAsync(dto, _staff)));
+        Assert.Equal("123456789012", await Db(db => db.EnrollmentForms.Where(f => f.Application!.ResponseID == response).Select(f => f.LRN).SingleAsync()));
+    }
 }

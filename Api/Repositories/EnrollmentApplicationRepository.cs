@@ -1,3 +1,4 @@
+using Api.Common;
 using Api.Domain.Enrollment;
 using Api.DTOs.Enrollment;
 using Microsoft.EntityFrameworkCore;
@@ -89,7 +90,7 @@ public class EnrollmentApplicationRepository : IEnrollmentApplicationRepository
 
         if (filter.ConfirmedFrom.HasValue)
         {
-            var from = filter.ConfirmedFrom.Value.Date;
+            var from = SchoolClock.StartOfDayUtc(filter.ConfirmedFrom.Value);
             query = query.Where(ea => ea.ConfirmedAt != null && ea.ConfirmedAt >= from);
         }
 
@@ -97,7 +98,7 @@ public class EnrollmentApplicationRepository : IEnrollmentApplicationRepository
         {
             // She picks a day, not a moment: "to the 28th" has to include everything that
             // happened on the 28th, so the bound is the start of the next day.
-            var toExclusive = filter.ConfirmedTo.Value.Date.AddDays(1);
+            var toExclusive = SchoolClock.StartOfDayUtc(filter.ConfirmedTo.Value.AddDays(1));
             query = query.Where(ea => ea.ConfirmedAt != null && ea.ConfirmedAt < toExclusive);
         }
 
@@ -117,23 +118,15 @@ public class EnrollmentApplicationRepository : IEnrollmentApplicationRepository
                 (f.FirstName.ToLower().Contains(term) || f.LastName.ToLower().Contains(term))));
         }
 
-        if (filter.HasUnpaidBalance.HasValue)
+        if (filter.EnrollmentFeePaid.HasValue)
         {
-            // An open hold is one that was never removed. A row with no student attached has no
-            // hold and therefore is not held -- a new applicant has no account for Accounting to
-            // hold in the first place.
-            if (filter.HasUnpaidBalance.Value)
-            {
-                query = query.Where(ea => ea.StudentUserID != null && _context.EnrollmentHolds.Any(h =>
-                    h.UserID == ea.StudentUserID && h.Reason == EnrollmentHoldReasons.UnpaidBalance &&
-                    h.RemovedAt == null));
-            }
-            else
-            {
-                query = query.Where(ea => ea.StudentUserID == null || !_context.EnrollmentHolds.Any(h =>
-                    h.UserID == ea.StudentUserID && h.Reason == EnrollmentHoldReasons.UnpaidBalance &&
-                    h.RemovedAt == null));
-            }
+            // The same rule as the Paid column (EnrollmentService.MapListAsync): the student's
+            // payment record for the term, or the application's own fee while there is no account.
+            var paid = filter.EnrollmentFeePaid.Value;
+            query = query.Where(ea => (ea.StudentUserID != null
+                ? _context.PaymentStatuses.Any(p =>
+                    p.UserID == ea.StudentUserID && p.TermID == ea.TermID && p.EnrollmentFeePaid)
+                : _context.ApplicationFees.Any(f => f.ApplicationID == ea.ApplicationID)) == paid);
         }
 
         // Newest first: the office works from today backwards, and a confirmed record is sorted

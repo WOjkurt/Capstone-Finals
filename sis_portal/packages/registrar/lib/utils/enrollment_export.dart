@@ -8,8 +8,8 @@ import '../models/enrollment_models.dart';
 /// withdrawals that does not say why is the list she would have to look every row up from.
 ///
 /// There are no amounts here, and there is no payment scheme. This system records whether
-/// Accounting is holding a student, not what they owe -- so the column says Paid or Not paid,
-/// which is the whole of what it knows.
+/// Accounting recorded the enrollment fee, not what was paid -- so the column says Paid or Not
+/// paid, which is the whole of what it knows.
 const enrollmentCsvHeaders = [
   'Student',
   'Program',
@@ -48,9 +48,8 @@ List<Object?> enrollmentCsvRow(
     app.statusLabel,
     (yearLevel != null && yearLevel > 0) ? yearLevel.toString() : '',
     app.isReturning ? 'Old student' : 'New student',
-    // A row with no account has nobody for Accounting to hold, so it is left blank rather than
-    // called paid -- the same rule the screen follows.
-    app.studentUserId == null ? '' : (app.hasUnpaidBalance ? 'Not paid' : 'Paid'),
+    // Accounting's tick on the enrollment fee, as the Paid column on screen shows it.
+    app.enrollmentFeePaid ? 'Paid' : 'Not paid',
     day(app.createdAt),
     day(app.confirmedAt),
     day(app.withdrawnAt),
@@ -87,8 +86,8 @@ String enrollmentScopeNote({
   if (filters.isReturning != null) {
     parts.add(filters.isReturning! ? 'old students' : 'new students');
   }
-  if (filters.hasUnpaidBalance != null) {
-    parts.add(filters.hasUnpaidBalance! ? 'not paid' : 'paid');
+  if (filters.enrollmentFeePaid != null) {
+    parts.add(filters.enrollmentFeePaid! ? 'paid' : 'not paid');
   }
   if (filters.confirmedFrom != null || filters.confirmedTo != null) {
     String day(DateTime? d) => d == null

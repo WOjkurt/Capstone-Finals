@@ -203,6 +203,29 @@ public class PublicEnrollmentPostgresTests
     }
 
     [PostgresFact]
+    public async Task TheSameFormAfterTheRegistrarDealtWithIt_IsANewApplication()
+    {
+        _email = $"again.{Guid.NewGuid():N}@example.com";
+        await Seed();
+        var first = await Submit(Application());
+
+        // Processed, and then rejected: the applicant tries again the same day with the same answers.
+        await Step(async sp =>
+        {
+            var db = sp.GetRequiredService<AppDbContext>();
+            (await db.EnrollmentResponses.SingleAsync(r => r.ResponseID == first.ResponseId)).IsProcessed = true;
+            await db.SaveChangesAsync();
+        });
+        var again = await Submit(Application());
+
+        Assert.NotEqual(first.ResponseId, again.ResponseId);
+        Assert.Single((await Mine()).Where(r => !r.IsProcessed));
+
+        // And that one is waiting now, so a double tap of it is still one application.
+        Assert.Equal(again.ResponseId, (await Submit(Application())).ResponseId);
+    }
+
+    [PostgresFact]
     public async Task OutsideTheEnrollmentWindow_NothingIsWritten()
     {
         _email = $"closed.{Guid.NewGuid():N}@example.com";

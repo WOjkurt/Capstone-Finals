@@ -16,7 +16,7 @@ class _Enrollment implements EnrollmentRepository {
           int? yearLevel,
           bool? isReturning,
           int? programId,
-          bool? hasUnpaidBalance,
+          bool? enrollmentFeePaid,
           DateTime? confirmedFrom,
           DateTime? confirmedTo,
           String? search,

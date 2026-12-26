@@ -242,23 +242,17 @@ class _EnrollmentFilterBarState extends State<EnrollmentFilterBar> {
                   'Paid',
                   _dropdown<bool>(
                     'filter_paid',
-                    f.hasUnpaidBalance,
+                    f.enrollmentFeePaid,
                     const [
-                      DropdownMenuItem(value: false, child: Text('Paid', style: TextStyle(fontSize: 13))),
-                      DropdownMenuItem(value: true, child: Text('Not paid', style: TextStyle(fontSize: 13))),
+                      DropdownMenuItem(value: true, child: Text('Paid', style: TextStyle(fontSize: 13))),
+                      DropdownMenuItem(value: false, child: Text('Not paid', style: TextStyle(fontSize: 13))),
                     ],
-                    (v) => widget.onChanged(v == null ? f.copyWith(clearUnpaid: true) : f.copyWith(hasUnpaidBalance: v)),
+                    (v) => widget.onChanged(v == null ? f.copyWith(clearPaid: true) : f.copyWith(enrollmentFeePaid: v)),
                   ),
                 ),
                 _dateField('Confirmed from', true),
                 _dateField('Confirmed to', false),
               ],
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Paid comes from the Accounting office\'s hold, not from an amount: this system '
-              'keeps no money figures.',
-              style: TextStyle(fontSize: 11, color: AppColors.textMuted),
             ),
           ],
         ],
