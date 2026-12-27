@@ -112,6 +112,16 @@ public class CreditsImportTests : IDisposable
     }
 
     [Fact]
+    public async Task NumbersAsDesktopExcelStoresThem_AreSavedAsShown()
+    {
+        var r = await RunXlsx(false, new[] { "25060208", "GEC 101A", "UC", "ENG 1", "2.2999999999999998", "2023-2024", "2.9999999999999996", "", "" });
+        Assert.Equal(0, r.TotalProblems);
+        var credit = await _context.CreditedSubjects.SingleAsync();
+        Assert.Equal("2.3", credit.Grade);
+        Assert.Equal(3m, credit.CreditedUnits);
+    }
+
+    [Fact]
     public async Task Import_Saves_AndImportingAgainSkipsWhatIsCredited()
     {
         string[][] rows =

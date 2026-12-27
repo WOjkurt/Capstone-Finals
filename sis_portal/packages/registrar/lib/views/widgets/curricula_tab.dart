@@ -10,6 +10,7 @@ import '../../utils/error_handler.dart';
 import '../../utils/file_pick.dart';
 import 'status_badge.dart';
 import 'table_style.dart';
+import 'import_window_parts.dart';
 
 String _message(Object e) => e is ApiException ? e.message : e.toString();
 
@@ -478,50 +479,45 @@ class _CurriculumImportDialogState extends State<CurriculumImportDialog> {
   Widget build(BuildContext context) {
     final p = _preview;
     final canImport = p != null && p.errors.isEmpty && !_busy && (p.create > 0 || p.prerequisitesToAdd > 0 ||
-        p.corequisitesToAdd > 0 || (_updateExisting && p.update > 0));
+        p.corequisitesToAdd > 0 || (_updateExisting && (p.update > 0 || p.kindsToChange > 0)));
     return AlertDialog(
       title: Text('Import subjects into ${widget.curriculum.programCode ?? ''} ${widget.curriculum.name}'),
-      content: SizedBox(
+      content: ImportWindowBody(
         width: 560,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Choose the curriculum CSV. You will see what changes before anything is saved.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 12),
-              Row(children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('choose_csv_button'),
-                  onPressed: _busy ? null : _choose,
-                  icon: const Icon(Icons.attach_file, size: 18),
-                  label: Text(_file == null ? 'Choose CSV file' : 'Choose another file'),
-                ),
-                const SizedBox(width: 12),
-                if (_file != null) Expanded(child: Text(_file!.name, overflow: TextOverflow.ellipsis)),
-              ]),
-              CheckboxListTile(
-                key: const ValueKey('update_existing_checkbox'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: _updateExisting,
-                title: const Text('Also update subjects that are already in this curriculum'),
-                onChanged: _busy
-                    ? null
-                    : (v) {
-                        setState(() => _updateExisting = v ?? false);
-                        if (_file != null) _check();
-                      },
-              ),
-              if (_busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
-              if (_error != null) Text(_error!, style: const TextStyle(color: AppColors.error)),
-              if (p != null && !_busy) _summary(p),
-            ],
+        error: _error,
+        errorKey: const ValueKey('curriculum_import_error'),
+        children: [
+          const Text(
+            'Choose the curriculum CSV. You will see what changes before anything is saved.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
-        ),
+          const SizedBox(height: 12),
+          Row(children: [
+            OutlinedButton.icon(
+              key: const ValueKey('choose_csv_button'),
+              onPressed: _busy ? null : _choose,
+              icon: const Icon(Icons.attach_file, size: 18),
+              label: Text(_file == null ? 'Choose CSV file' : 'Choose another file'),
+            ),
+            const SizedBox(width: 12),
+            if (_file != null) Expanded(child: Text(_file!.name, overflow: TextOverflow.ellipsis)),
+          ]),
+          CheckboxListTile(
+            key: const ValueKey('update_existing_checkbox'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _updateExisting,
+            title: const Text('Also update subjects that are already in this curriculum'),
+            onChanged: _busy
+                ? null
+                : (v) {
+                    setState(() => _updateExisting = v ?? false);
+                    if (_file != null) _check();
+                  },
+          ),
+          if (_busy) const Padding(padding: EdgeInsets.all(12), child: Center(child: CircularProgressIndicator())),
+          if (p != null && !_busy) _summary(p),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
@@ -551,6 +547,10 @@ class _CurriculumImportDialogState extends State<CurriculumImportDialog> {
               : '${p.update} subject(s) differ from the file and will be left as they are'),
           line('${p.unchanged} subject(s) already the same'),
           line('${p.prerequisitesToAdd} prerequisite(s) and ${p.corequisitesToAdd} corequisite(s) to add'),
+          if (p.kindsToChange > 0)
+            line(_updateExisting
+                ? '${p.kindsToChange} prerequisite(s) or corequisite(s) changed to the other kind'
+                : '${p.kindsToChange} prerequisite(s) or corequisite(s) are the other kind in the file and will be left as they are'),
         ],
         for (final e in p.errors.take(30))
           line('${e.row > 0 ? 'Row ${e.row}: ' : ''}${e.message}', color: AppColors.error),

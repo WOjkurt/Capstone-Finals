@@ -23,6 +23,8 @@ public class RequisiteCountsDto
 {
     public int PrerequisitesToAdd { get; set; }
     public int CorequisitesToAdd { get; set; }
+    /// <summary>Saved as a prerequisite but a corequisite in the file, or the other way round. Changed only with updateExisting.</summary>
+    public int KindsToChange { get; set; }
     public int AlreadyExist { get; set; }
     public int ExtrasInDatabase { get; set; }
 }

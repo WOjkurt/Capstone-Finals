@@ -124,6 +124,10 @@ class GradeModel {
     this.units,
   });
 
+  /// 1 passed, 2 failed, as the server judged it by the school's passing mark; null without a
+  /// final grade. The usual 3.0 is only for a final grade that came without a verdict.
+  int? get verdict => remarks ?? (finalGrade == null ? null : (finalGrade! <= 3.0 ? 1 : 2));
+
   factory GradeModel.fromJson(Map<String, dynamic> json) {
     return GradeModel(
       gradeId: json['gradeId'] as String? ?? json['gradeID'] as String? ?? '',

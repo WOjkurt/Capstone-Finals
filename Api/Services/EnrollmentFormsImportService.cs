@@ -17,7 +17,8 @@ public interface IEnrollmentFormsImportService
 /// Reads the Google Form's responses spreadsheet ("COLLEGE DEPARTMENT ENROLLMENT FORM (Responses).xlsx") and saves
 /// each answer as the enrollment form of a student already in the system, matched by school email or by name.
 /// The Details tab and online re-enrollment then use it, like a form sent through the system.
-/// Rows of students who are not in the system are left out; importing the same file again changes nothing.
+/// Rows of students who are not in the system are left out; importing the same file again changes nothing, and a
+/// newer answer takes the place of the one imported before.
 /// </summary>
 public class EnrollmentFormsImportService : IEnrollmentFormsImportService
 {
@@ -259,13 +260,19 @@ public class EnrollmentFormsImportService : IEnrollmentFormsImportService
             matched[s.UserID] = (p, s.StudentID ?? "", $"{s.Lastname}, {s.Firstname}", s.ProgramID, s.YearLevel ?? 1, how);
         }
 
-        // ── Skip answers already imported (same student and same form timestamp) ──
+        // ── The students' applications: answers already imported, and terms already taken ──
         var userIds = matched.Keys.ToList();
-        var imported = (await _context.EnrollmentApplications.AsNoTracking()
-                .Where(a => a.StudentUserID != null && userIds.Contains(a.StudentUserID.Value) && a.Response != null)
-                .Select(a => new { a.StudentUserID, a.Response!.Timestamp })
-                .ToListAsync())
-            .Select(a => (a.StudentUserID!.Value, a.Timestamp)).ToHashSet();
+        var applications = await _context.EnrollmentApplications.AsNoTracking()
+            .Where(a => a.StudentUserID != null && userIds.Contains(a.StudentUserID.Value))
+            .Select(a => new
+            {
+                a.ApplicationID, UserId = a.StudentUserID!.Value, a.TermID, a.Status, a.ResponseID, a.Response!.Timestamp,
+                // Made by this import: a form sent through the system keeps its answers in Data, and
+                // an online re-enrollment is marked as returning.
+                Imported = a.Response.Data == null && a.Response.IsProcessed && !a.IsReturning,
+            })
+            .ToListAsync();
+        var applicationsOf = applications.ToLookup(a => a.UserId);
 
         // The form is filed under the student's latest term with subjects, so it never counts as an online
         // enrollment for the term that is open (which would block the student from enrolling online).
@@ -277,14 +284,22 @@ public class EnrollmentFormsImportService : IEnrollmentFormsImportService
             .ToDictionary(g => g.Key, g => g.OrderByDescending(t => t.SchoolYear).ThenByDescending(t => t.Semester).First().TermID);
         var oldestTerm = await _context.AcademicTerms.AsNoTracking().OrderBy(t => t.SchoolYear).ThenBy(t => t.Semester)
             .Select(t => (Guid?)t.TermID).FirstOrDefaultAsync();
+        var terms = await _context.AcademicTerms.AsNoTracking().ToDictionaryAsync(t => t.TermID, t => TermLabel.Format(t.SchoolYear, t.Semester));
 
-        var toSave = new List<(Guid UserId, Parsed Answer, int ProgramId, Guid TermId)>();
+        // Replaces: the application whose earlier imported answer this newer one takes the place of.
+        var toSave = new List<(Guid UserId, Parsed Answer, int ProgramId, Guid TermId, (Guid ApplicationId, Guid ResponseId)? Replaces)>();
         foreach (var (userId, m) in matched)
         {
             var stamp = m.Answer.Timestamp is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : DateTime.MinValue;
-            if (m.Answer.Timestamp != null && imported.Contains((userId, stamp)))
+            var mine = applicationsOf[userId].ToList();
+            if (m.Answer.Timestamp != null && mine.Any(a => a.Timestamp == stamp))
             {
                 result.AlreadyImported++;
+                continue;
+            }
+            if (mine.Any(a => a.Imported && a.Timestamp > stamp))
+            {
+                result.OlderAnswersSkipped++;
                 continue;
             }
             if (m.ProgramId is not { } programId)
@@ -298,8 +313,17 @@ public class EnrollmentFormsImportService : IEnrollmentFormsImportService
                 Problem(sheet.Name, m.Answer.Row, "There are no terms in the system yet.");
                 continue;
             }
+            // A student has one application per term (the database refuses a second one, which used
+            // to fail the whole import). A rejected or withdrawn one does not count.
+            var taken = mine.FirstOrDefault(a => a.TermID == tid &&
+                a.Status != EnrollmentApplicationStatus.Rejected && a.Status != EnrollmentApplicationStatus.Withdrawn);
+            if (taken is { Imported: false })
+            {
+                Problem(sheet.Name, m.Answer.Row, $"{m.Name} already has an enrollment form in the system for {terms[tid]}; that one is kept.");
+                continue;
+            }
             if (m.Answer.Form.YearLevel == 0) m.Answer.Form.YearLevel = m.YearLevel;
-            toSave.Add((userId, m.Answer, programId, tid));
+            toSave.Add((userId, m.Answer, programId, tid, taken == null ? null : (taken.ApplicationID, taken.ResponseID)));
             result.Rows.Add(new EnrollmentFormsImportRowDto
             {
                 Row = m.Answer.Row,
@@ -313,30 +337,51 @@ public class EnrollmentFormsImportService : IEnrollmentFormsImportService
 
         if (!dryRun && toSave.Count > 0)
         {
-            foreach (var (userId, answer, programId, termId) in toSave)
+            // The earlier answers being replaced: their forms go (the contacts with them), the
+            // application stays.
+            var replacedApplications = toSave.Where(x => x.Replaces != null).Select(x => x.Replaces!.Value.ApplicationId).ToList();
+            var replacedResponses = toSave.Where(x => x.Replaces != null).Select(x => x.Replaces!.Value.ResponseId).ToList();
+            var oldForms = await _context.EnrollmentForms.Where(f => replacedApplications.Contains(f.ApplicationID)).ToListAsync();
+            var oldFormIds = oldForms.Select(f => f.EnrollmentID).ToList();
+            _context.Contacts.RemoveRange(await _context.Contacts.Where(c => oldFormIds.Contains(c.EnrollmentID)).ToListAsync());
+            _context.EnrollmentForms.RemoveRange(oldForms);
+            var responses = await _context.EnrollmentResponses.Where(r => replacedResponses.Contains(r.ResponseID)).ToDictionaryAsync(r => r.ResponseID);
+
+            foreach (var (userId, answer, programId, termId, replaces) in toSave)
             {
-                var response = new EnrollmentResponse
+                var stamp = answer.Timestamp is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : DateTime.UtcNow;
+                Guid applicationId;
+                if (replaces is { } earlier)
                 {
-                    ResponseID = Guid.NewGuid(),
-                    Timestamp = answer.Timestamp is { } t ? DateTime.SpecifyKind(t, DateTimeKind.Utc) : DateTime.UtcNow,
-                    EmailAddress = Cut(answer.Email, 320),
-                    IsProcessed = true, // never shown in Form responses
-                };
-                _context.EnrollmentResponses.Add(response);
-                var application = new EnrollmentApplication
+                    applicationId = earlier.ApplicationId;
+                    responses[earlier.ResponseId].Timestamp = stamp;
+                    responses[earlier.ResponseId].EmailAddress = Cut(answer.Email, 320);
+                }
+                else
                 {
-                    ApplicationID = Guid.NewGuid(),
-                    ResponseID = response.ResponseID,
-                    ProgramID = programId,
-                    TermID = termId,
-                    Status = EnrollmentApplicationStatus.Active,
-                    StudentUserID = userId,
-                    ReviewedByUserID = callerId,
-                    CreatedByUserID = callerId,
-                    CreatedAt = DateTime.UtcNow,
-                };
-                _context.EnrollmentApplications.Add(application);
-                var form = EnrollmentFormMapping.ToEntity(answer.Form, application.ApplicationID);
+                    var response = new EnrollmentResponse
+                    {
+                        ResponseID = Guid.NewGuid(),
+                        Timestamp = stamp,
+                        EmailAddress = Cut(answer.Email, 320),
+                        IsProcessed = true, // never shown in Form responses
+                    };
+                    _context.EnrollmentResponses.Add(response);
+                    applicationId = Guid.NewGuid();
+                    _context.EnrollmentApplications.Add(new EnrollmentApplication
+                    {
+                        ApplicationID = applicationId,
+                        ResponseID = response.ResponseID,
+                        ProgramID = programId,
+                        TermID = termId,
+                        Status = EnrollmentApplicationStatus.Active,
+                        StudentUserID = userId,
+                        ReviewedByUserID = callerId,
+                        CreatedByUserID = callerId,
+                        CreatedAt = DateTime.UtcNow,
+                    });
+                }
+                var form = EnrollmentFormMapping.ToEntity(answer.Form, applicationId);
                 _context.EnrollmentForms.Add(form);
                 foreach (var c in answer.Contacts) _context.Contacts.Add(EnrollmentFormMapping.ToEntity(c, form.EnrollmentID));
             }

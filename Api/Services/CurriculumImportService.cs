@@ -46,7 +46,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = $"File size ({fileLength} bytes) exceeds maximum limit of 1 MB."
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         if (string.IsNullOrWhiteSpace(fileName) || !fileName.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
@@ -57,7 +57,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = "File must have a .csv extension."
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         // ── 2. Parse CSV with TextFieldParser ───────────────────────────────────────
@@ -76,7 +76,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = "CSV file is empty."
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         string[]? rawHeaders;
@@ -92,7 +92,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = $"Malformed CSV header: {ex.Message}"
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         if (rawHeaders == null || rawHeaders.Length == 0)
@@ -103,7 +103,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = "CSV header row is missing or empty."
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         var headerMap = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
@@ -125,7 +125,7 @@ public class CurriculumImportService : ICurriculumImportService
                 Code = "",
                 Message = $"Missing required CSV header(s): {string.Join(", ", missingHeaders)}."
             });
-            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, warnings, errors);
+            return BuildResponse(dryRun, "", 0, 0, 0, 0, 0, 0, 0, 0, warnings, errors);
         }
 
         // ── 3. Parse and Validate Data Rows ─────────────────────────────────────────
@@ -466,6 +466,18 @@ public class CurriculumImportService : ICurriculumImportService
             }
         }
 
+        // A prerequisite the file turns into a corequisite stops being one, so it cannot be part of a circle.
+        if (updateExisting)
+        {
+            foreach (var row in parsedRows)
+            {
+                if (prereqGraph.TryGetValue(row.NormalizedCode, out var saved))
+                {
+                    saved.ExceptWith(row.Corequisites.Except(row.Prerequisites, StringComparer.OrdinalIgnoreCase));
+                }
+            }
+        }
+
         foreach (var row in parsedRows)
         {
             var pSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -705,8 +717,26 @@ public class CurriculumImportService : ICurriculumImportService
             }
         }
 
+        static int OtherKind(int type) => type == RequisiteTypeConstants.Prerequisite
+            ? RequisiteTypeConstants.Corequisite
+            : RequisiteTypeConstants.Prerequisite;
+        static string KindName(int type) => type == RequisiteTypeConstants.Prerequisite ? "prerequisite" : "corequisite";
+
+        // The same two subjects, saved as the other kind. Adding the file's kind beside it would leave
+        // the old one in force, so the saved one is changed instead (or left, without updateExisting).
+        var kindChanges = csvLinks.Where(l => dbLinksSet.Contains((l.S, l.P, OtherKind(l.Type)))).ToHashSet();
+        // First, so they are not lost below a long list of other notes.
+        warnings.InsertRange(0, kindChanges.Select(l => new CurriculumImportFindingDto
+        {
+            Row = parsedRows.First(r => r.NormalizedCode == l.S).RowNumber,
+            Code = l.S,
+            Message = $"'{l.P}' is saved as a {KindName(OtherKind(l.Type))} of '{l.S}' but is a {KindName(l.Type)} in the file. " +
+                (updateExisting ? "It will be changed." : "It is left as it is; choose to update existing subjects to change it.")
+        }));
+
         foreach (var link in csvLinks)
         {
+            if (kindChanges.Contains(link)) continue;
             if (dbLinksSet.Contains(link))
             {
                 alreadyExist++;
@@ -728,7 +758,8 @@ public class CurriculumImportService : ICurriculumImportService
         var csvLinksSet = new HashSet<(string S, string P, int Type)>(csvLinks);
         foreach (var link in dbLinksSet)
         {
-            if (csvCodesSet.Contains(link.S) && !csvLinksSet.Contains(link))
+            if (csvCodesSet.Contains(link.S) && !csvLinksSet.Contains(link) &&
+                !kindChanges.Contains((link.S, link.P, OtherKind(link.Type))))
             {
                 extrasInDb++;
             }
@@ -795,9 +826,26 @@ public class CurriculumImportService : ICurriculumImportService
 
                 await _context.SaveChangesAsync();
 
-                // 2. Insert new requisite links
+                // 2. Change the requisites whose kind is different in the file
+                if (updateExisting)
+                {
+                    foreach (var link in kindChanges)
+                    {
+                        var saved = allDbLinks.Where(l => l.Subject != null && l.PrerequisiteSubject != null &&
+                            SubjectService.NormalizeSubjectCode(l.Subject.SubjectCode) == link.S &&
+                            SubjectService.NormalizeSubjectCode(l.PrerequisiteSubject.SubjectCode) == link.P).ToList();
+                        // An earlier import could leave both kinds; one row is kept.
+                        var keep = saved.FirstOrDefault(l => l.RequisiteType == link.Type) ?? saved[0];
+                        keep.RequisiteType = link.Type;
+                        _context.SubjectPrerequisites.RemoveRange(saved.Where(l => l != keep));
+                        dbLinksSet.Add(link);
+                    }
+                }
+
+                // 3. Insert new requisite links
                 foreach (var link in csvLinks)
                 {
+                    if (kindChanges.Contains(link)) continue;
                     if (!dbLinksSet.Contains(link))
                     {
                         var subj = entityMap[link.S];
@@ -833,6 +881,7 @@ public class CurriculumImportService : ICurriculumImportService
             unchangedCount,
             prereqsToAdd,
             coreqsToAdd,
+            kindChanges.Count,
             alreadyExist,
             extrasInDb,
             warnings,
@@ -877,6 +926,7 @@ public class CurriculumImportService : ICurriculumImportService
         int unchanged,
         int prereqsToAdd,
         int coreqsToAdd,
+        int kindsToChange,
         int alreadyExist,
         int extrasInDb,
         List<CurriculumImportFindingDto> warnings,
@@ -896,6 +946,7 @@ public class CurriculumImportService : ICurriculumImportService
             {
                 PrerequisitesToAdd = prereqsToAdd,
                 CorequisitesToAdd = coreqsToAdd,
+                KindsToChange = kindsToChange,
                 AlreadyExist = alreadyExist,
                 ExtrasInDatabase = extrasInDb
             },

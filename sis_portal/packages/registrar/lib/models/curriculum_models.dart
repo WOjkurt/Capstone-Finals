@@ -76,6 +76,9 @@ class CurriculumImportResult {
   final int unchanged;
   final int prerequisitesToAdd;
   final int corequisitesToAdd;
+
+  /// Saved as a prerequisite but a corequisite in the file, or the other way round.
+  final int kindsToChange;
   final List<CurriculumImportFinding> warnings;
   final List<CurriculumImportFinding> errors;
 
@@ -87,6 +90,7 @@ class CurriculumImportResult {
     this.unchanged = 0,
     this.prerequisitesToAdd = 0,
     this.corequisitesToAdd = 0,
+    this.kindsToChange = 0,
     this.warnings = const [],
     this.errors = const [],
   });
@@ -106,6 +110,7 @@ class CurriculumImportResult {
       unchanged: n(s, 'unchanged'),
       prerequisitesToAdd: n(r, 'prerequisitesToAdd'),
       corequisitesToAdd: n(r, 'corequisitesToAdd'),
+      kindsToChange: n(r, 'kindsToChange'),
       warnings: list('warnings'),
       errors: list('errors'),
     );

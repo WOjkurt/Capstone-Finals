@@ -76,6 +76,7 @@ public static class XlsxReader
                 {
                     "s" => int.TryParse(c.Element(Main + "v")?.Value, out var i) && i < shared.Count ? shared[i] : "",
                     "inlineStr" => string.Concat(c.Descendants(Main + "t").Select(t => t.Value)),
+                    null or "n" => WithoutRoundingNoise(c.Element(Main + "v")?.Value ?? ""),
                     _ => c.Element(Main + "v")?.Value ?? "",
                 };
                 cells[col] = value.Trim();
@@ -87,6 +88,19 @@ public static class XlsxReader
             rows.Add(new Row(number, list));
         }
         return rows;
+    }
+
+    /// <summary>
+    /// Desktop Excel writes a number with up to 17 digits, so a cell showing 2.3 is stored as
+    /// 2.2999999999999998. Excel itself shows 15 digits; when those make a short number, that is
+    /// the one that was typed. Anything else (a date and time, an average) is returned as stored.
+    /// </summary>
+    private static string WithoutRoundingNoise(string stored)
+    {
+        static int Digits(string s) => s.TakeWhile(c => c is not ('E' or 'e')).Count(char.IsAsciiDigit);
+        if (Digits(stored) <= 15 || !double.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)) return stored;
+        var shown = value.ToString("G15", CultureInfo.InvariantCulture);
+        return Digits(shown) <= 12 ? shown : stored;
     }
 
     /// <summary>"C12" → 2 (zero-based).</summary>

@@ -82,17 +82,9 @@ class GradesLoaded extends GradesState {
 
   int get totalSubjects => grades.length;
 
-  int get passedCount => grades.where((g) {
-        if (g.remarks == 1) return true;
-        if (g.finalGrade != null && g.finalGrade! <= 3.0) return true;
-        return false;
-      }).length;
+  int get passedCount => grades.where((g) => g.verdict == 1).length;
 
-  int get failedCount => grades.where((g) {
-        if (g.remarks == 2) return true;
-        if (g.finalGrade != null && g.finalGrade! > 3.0) return true;
-        return false;
-      }).length;
+  int get failedCount => grades.where((g) => g.verdict == 2).length;
 
   int get pendingFinalCount => grades.where((g) => g.finalGrade == null).length;
 

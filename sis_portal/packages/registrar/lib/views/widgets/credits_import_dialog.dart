@@ -6,6 +6,7 @@ import '../../repositories/records_import_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/file_pick.dart';
+import 'import_window_parts.dart';
 
 /// Students → Import credited subjects: credits many subjects at once from the registrar's list
 /// (transferees, shiftees, cross-enrollment). Every row is checked first; nothing is saved until Import.
@@ -78,47 +79,38 @@ class _CreditsImportDialogState extends State<CreditsImportDialog> {
     final canImport = !_busy && p != null && p.credits > 0;
     return AlertDialog(
       title: const Text('Import credited subjects'),
-      content: SizedBox(
+      content: ImportWindowBody(
         width: 720,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'One row per credited subject. Columns: Student ID, DBTC Subject Code, School, and optionally '
-                'Their Subject Code, Grade, School Year, Units Credited (blank = full units), Type '
-                '(Transfer or Cross-enrollment) and DBTC Term (for cross-enrollment, e.g. "1st Sem 2024-2025"). '
-                'Subjects already credited are skipped, so importing again never makes duplicates.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Row(children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('choose_credits_file'),
-                  onPressed: _busy ? null : _choose,
-                  icon: const Icon(Icons.table_view_outlined, size: 18),
-                  label: Text(_file == null ? 'Choose file' : 'Change'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(_file?.name ?? 'Excel (.xlsx) or CSV file',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
-                          color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
-                ),
-              ]),
-              if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, key: const ValueKey('credits_import_error'), style: const TextStyle(color: AppColors.error)),
-                ),
-              if (p != null && !_busy) _summary(p),
-            ],
+        error: _error,
+        errorKey: const ValueKey('credits_import_error'),
+        children: [
+          const Text(
+            'One row per credited subject. Columns: Student ID, DBTC Subject Code, School, and optionally '
+            'Their Subject Code, Grade, School Year, Units Credited (blank = full units), Type '
+            '(Transfer or Cross-enrollment) and DBTC Term (for cross-enrollment, e.g. "1st Sem 2024-2025"). '
+            'Subjects already credited are skipped, so importing again never makes duplicates.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
-        ),
+          const SizedBox(height: 14),
+          Row(children: [
+            OutlinedButton.icon(
+              key: const ValueKey('choose_credits_file'),
+              onPressed: _busy ? null : _choose,
+              icon: const Icon(Icons.table_view_outlined, size: 18),
+              label: Text(_file == null ? 'Choose file' : 'Change'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(_file?.name ?? 'Excel (.xlsx) or CSV file',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
+                      color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
+            ),
+          ]),
+          if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+          if (p != null && !_busy) _summary(p),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -174,12 +166,7 @@ class _CreditsImportDialogState extends State<CreditsImportDialog> {
             ),
             if (p.rows.length < p.credits) line('…and ${p.credits - p.rows.length} more.', color: AppColors.textSecondary),
           ],
-          if (p.totalProblems > 0) ...[
-            const SizedBox(height: 8),
-            line('${p.totalProblems} row(s) will be skipped:', color: AppColors.error, bold: true),
-            for (final problem in p.problems.take(20)) line('• ${problem.label}', color: AppColors.error),
-            if (p.totalProblems > 20) line('…and more.', color: AppColors.error),
-          ],
+          if (p.totalProblems > 0) SkippedRows(title: '${p.totalProblems} row(s) will be skipped:', problems: p.problems),
         ],
       ),
     );

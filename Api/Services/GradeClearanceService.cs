@@ -81,17 +81,16 @@ public class GradeClearanceService : IGradeClearanceService
             throw new InvalidOperationException("A grade clearance record already exists for this student and academic term.");
         }
 
-        DateTime? clearedAt = isCleared ? DateTime.UtcNow : null;
-        Guid? clearedBy = isCleared ? creatorUserId : null;
-
+        // Who and when are kept for "not cleared" too, as SetClearanceAsync does: they tell a
+        // decision apart from the row EnsureClearanceAsync makes, which an import may clear.
         var clearance = new GradeClearance
         {
             ClearanceID = Guid.NewGuid(),
             UserID = userId,
             TermID = termId,
             IsCleared = isCleared,
-            ClearedByUserID = clearedBy,
-            ClearedAt = clearedAt
+            ClearedByUserID = creatorUserId,
+            ClearedAt = DateTime.UtcNow
         };
 
         await _clearanceRepository.AddAsync(clearance);

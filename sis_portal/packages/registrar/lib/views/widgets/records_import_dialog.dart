@@ -8,6 +8,7 @@ import '../../utils/error_handler.dart';
 import '../../utils/file_download.dart';
 import '../../utils/file_pick.dart';
 import '../../utils/import_templates.dart';
+import 'import_window_parts.dart';
 
 /// Students → Import from Excel: loads old students and their grades from the registrar's files.
 /// Nothing is saved until the preview has been checked and Import is pressed.
@@ -124,147 +125,138 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
     final canImport = !_busy && p != null && p.hasWork && _years.isNotEmpty;
     return AlertDialog(
       title: const Text('Import students and grades from Excel'),
-      content: SizedBox(
+      content: ImportWindowBody(
         width: 640,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Use the registrar\'s files: the grades file has one sheet per term (for example "1ST SEM_2025-2026"). '
-                'Students are matched by Student ID, so importing again never makes duplicates.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              // Midterm-only files are the common case mid-semester, and the one
-              // mistake that loses a whole sheet is deleting the empty FG column.
-              const Text(
-                'Midterms on their own: fill the MG column and leave FG empty, but keep the FG column header. '
-                'A sheet without an FG column is skipped. Those rows are counted as "without a final grade", '
-                'which is expected, and the final grade can be imported later onto the same row.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 10),
-              // For when there is no export to start from. The incumbent system's masterlist has
-              // no download we can use yet, so this is the shape to type it into -- the same
-              // columns the importer already reads, not a second format to keep in step.
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
+        error: _error,
+        errorKey: const ValueKey('import_error'),
+        children: [
+          const Text(
+            'Use the registrar\'s files: the grades file has one sheet per term (for example "1ST SEM_2025-2026"). '
+            'Students are matched by Student ID, so importing again never makes duplicates.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 8),
+          // Midterm-only files are the common case mid-semester, and the one
+          // mistake that loses a whole sheet is deleting the empty FG column.
+          const Text(
+            'Midterms on their own: fill the MG column and leave FG empty, but keep the FG column header. '
+            'A sheet without an FG column is skipped. Those rows are counted as "without a final grade", '
+            'which is expected, and the final grade can be imported later onto the same row.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          // For when there is no export to start from. The incumbent system's masterlist has
+          // no download we can use yet, so this is the shape to type it into -- the same
+          // columns the importer already reads, not a second format to keep in step.
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.primaryLight,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('No file to start from?',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                const SizedBox(height: 4),
+                const Text(
+                  'Download a blank template, fill it in Excel, then save it again as .xlsx '
+                  'before choosing it below. Keep the file name: Excel names the sheet after '
+                  'it, and the sheet name is how the term is read.',
+                  style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
                 ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('No file to start from?',
-                        style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Download a blank template, fill it in Excel, then save it again as .xlsx '
-                      'before choosing it below. Keep the file name: Excel names the sheet after '
-                      'it, and the sheet name is how the term is read.',
-                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(spacing: 8, runSpacing: 8, children: [
-                      OutlinedButton.icon(
-                        key: const ValueKey('download_students_template'),
-                        onPressed: () => downloadFile(
-                            buildStudentsTemplate(), studentsTemplateFileName, 'text/csv'),
-                        icon: const Icon(Icons.download_outlined, size: 16),
-                        label: const Text('Students template'),
-                      ),
-                      OutlinedButton.icon(
-                        key: const ValueKey('download_grades_template'),
-                        onPressed: () => downloadFile(
-                            buildGradesTemplate(), gradesTemplateFileName, 'text/csv'),
-                        icon: const Icon(Icons.download_outlined, size: 16),
-                        label: const Text('Grades template'),
-                      ),
-                    ]),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              _fileRow(
-                key: const ValueKey('choose_grades_file'),
-                label: 'Grades file',
-                file: _grades,
-                onPressed: _chooseGrades,
-                required: true,
-              ),
-              const SizedBox(height: 8),
-              _fileRow(
-                key: const ValueKey('choose_students_file'),
-                label: 'Students file (optional)',
-                file: _students,
-                onPressed: _chooseStudents,
-                hint: 'Gives current year levels and regular/irregular status.',
-              ),
-              if (_yearsFound.isNotEmpty) ...[
-                const SizedBox(height: 14),
-                const Text('School years to import', style: TextStyle(fontWeight: FontWeight.w700)),
-                const SizedBox(height: 6),
-                Wrap(spacing: 8, runSpacing: 6, children: [
-                  for (final y in _yearsFound)
-                    FilterChip(
-                      key: ValueKey('year_$y'),
-                      label: Text('SY $y'),
-                      selected: _years.contains(y),
-                      onSelected: _busy
-                          ? null
-                          : (on) {
-                              setState(() {
-                                on ? _years.add(y) : _years.remove(y);
-                                _onlyExisting = _years.isNotEmpty && !_years.contains(_yearsFound.first);
-                              });
-                              if (_years.isNotEmpty) {
-                                _check();
-                              } else {
-                                setState(() => _preview = null);
-                              }
-                            },
-                    ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  OutlinedButton.icon(
+                    key: const ValueKey('download_students_template'),
+                    onPressed: () => downloadFile(
+                        buildStudentsTemplate(), studentsTemplateFileName, 'text/csv'),
+                    icon: const Icon(Icons.download_outlined, size: 16),
+                    label: const Text('Students template'),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('download_grades_template'),
+                    onPressed: () => downloadFile(
+                        buildGradesTemplate(), gradesTemplateFileName, 'text/csv'),
+                    icon: const Icon(Icons.download_outlined, size: 16),
+                    label: const Text('Grades template'),
+                  ),
                 ]),
-                CheckboxListTile(
-                  key: const ValueKey('release_grades_checkbox'),
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _release,
-                  title: const Text('Release these grades to the students'),
-                  subtitle: const Text('Released terms count as cleared, so old students can enroll online.',
-                      style: TextStyle(fontSize: 12)),
-                  onChanged: _busy ? null : (v) => setState(() => _release = v ?? true),
-                ),
-                CheckboxListTile(
-                  key: const ValueKey('only_existing_checkbox'),
-                  contentPadding: EdgeInsets.zero,
-                  controlAffinity: ListTileControlAffinity.leading,
-                  value: _onlyExisting,
-                  title: const Text('Only add grades for students already in the system'),
-                  subtitle: const Text(
-                      'Use this for older school years, so students who have graduated or left are not added.',
-                      style: TextStyle(fontSize: 12)),
-                  onChanged: _busy
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          _fileRow(
+            key: const ValueKey('choose_grades_file'),
+            label: 'Grades file',
+            file: _grades,
+            onPressed: _chooseGrades,
+            required: true,
+          ),
+          const SizedBox(height: 8),
+          _fileRow(
+            key: const ValueKey('choose_students_file'),
+            label: 'Students file (optional)',
+            file: _students,
+            onPressed: _chooseStudents,
+            hint: 'Gives current year levels and regular/irregular status.',
+          ),
+          if (_yearsFound.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            const Text('School years to import', style: TextStyle(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, runSpacing: 6, children: [
+              for (final y in _yearsFound)
+                FilterChip(
+                  key: ValueKey('year_$y'),
+                  label: Text('SY $y'),
+                  selected: _years.contains(y),
+                  onSelected: _busy
                       ? null
-                      : (v) {
-                          setState(() => _onlyExisting = v ?? false);
-                          if (_years.isNotEmpty) _check();
+                      : (on) {
+                          setState(() {
+                            on ? _years.add(y) : _years.remove(y);
+                            _onlyExisting = _years.isNotEmpty && !_years.contains(_yearsFound.first);
+                          });
+                          if (_years.isNotEmpty) {
+                            _check();
+                          } else {
+                            setState(() => _preview = null);
+                          }
                         },
                 ),
-              ],
-              if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, key: const ValueKey('import_error'), style: const TextStyle(color: AppColors.error)),
-                ),
-              if (p != null && !_busy && _years.isNotEmpty) _summary(p),
-            ],
-          ),
-        ),
+            ]),
+            CheckboxListTile(
+              key: const ValueKey('release_grades_checkbox'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _release,
+              title: const Text('Release these grades to the students'),
+              subtitle: const Text('Released terms count as cleared, so old students can enroll online.',
+                  style: TextStyle(fontSize: 12)),
+              onChanged: _busy ? null : (v) => setState(() => _release = v ?? true),
+            ),
+            CheckboxListTile(
+              key: const ValueKey('only_existing_checkbox'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _onlyExisting,
+              title: const Text('Only add grades for students already in the system'),
+              subtitle: const Text(
+                  'Use this for older school years, so students who have graduated or left are not added.',
+                  style: TextStyle(fontSize: 12)),
+              onChanged: _busy
+                  ? null
+                  : (v) {
+                      setState(() => _onlyExisting = v ?? false);
+                      if (_years.isNotEmpty) _check();
+                    },
+            ),
+          ],
+          if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+          if (p != null && !_busy && _years.isNotEmpty) _summary(p),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -340,16 +332,11 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
                 color: AppColors.textSecondary),
           if (p.alreadyImported > 0) line('${p.alreadyImported} subject record(s) are already in the system and will be skipped'),
           if (p.termsCreated.isNotEmpty) line('Terms that will be added: ${p.termsCreated.join(', ')}'),
-          if (p.totalProblems > 0) ...[
-            const SizedBox(height: 8),
-            line('${p.totalProblems} row(s) will be skipped:', color: AppColors.error, bold: true),
-            for (final problem in p.problems.take(15)) line('• ${problem.label}', color: AppColors.error),
-            if (p.problems.length > 15) line('…and more.', color: AppColors.error),
-          ],
           if (p.notes.isNotEmpty) ...[
             const SizedBox(height: 8),
             for (final n in p.notes) line('Note: $n', color: AppColors.textSecondary),
           ],
+          if (p.totalProblems > 0) SkippedRows(title: '${p.totalProblems} row(s) will be skipped:', problems: p.problems),
         ],
       ),
     );

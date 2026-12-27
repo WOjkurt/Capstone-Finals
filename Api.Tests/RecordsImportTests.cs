@@ -583,6 +583,268 @@ public class RecordsImportTests : IDisposable
 
         var grade = await _context.Grades.SingleAsync();
         Assert.Equal(1.75m, grade.MidtermGrade);     // the first row wins
-        Assert.Equal(1, result.AlreadyImported);
+        // The rows disagree, so the one left out is reported, not counted as "already in the system".
+        Assert.Contains("row 3", Assert.Single(result.Problems).Message + $" row {result.Problems[0].Row}");
+        Assert.Contains("row 2", result.Problems[0].Message);
+        Assert.Equal(0, result.AlreadyImported);
+    }
+
+    // ── Numbers as desktop Excel stores them ───────────────────────────
+    // Excel shows 2.3 but writes 2.2999999999999998 in the file.
+
+    [Fact]
+    public async Task NumbersAsDesktopExcelStoresThem_AreReadAsShown()
+    {
+        var result = await RunOne("2.2999999999999998", "1.1000000000000001");
+
+        var grade = await _context.Grades.SingleAsync();
+        Assert.Equal(2.3m, grade.MidtermGrade);
+        Assert.Equal(1.1m, grade.FinalGrade);
+        Assert.Equal(0, result.TotalProblems);
+        Assert.DoesNotContain(result.Notes, n => n.Contains("typing slip"));
+    }
+
+    [Theory]
+    [InlineData("2.2999999999999998", "2.3")]
+    [InlineData("2.9999999999999996", "3")]
+    [InlineData("2.0", "2.0")]                                    // short numbers are left exactly as written
+    [InlineData("2.5060208E7", "2.5060208E7")]
+    [InlineData("123456789012", "123456789012")]                 // an LRN
+    [InlineData("45841.439583333333", "45841.439583333333")]     // a form's timestamp must keep matching
+    [InlineData("1.8333333333333333", "1.8333333333333333")]     // an average, not a grade with noise
+    public void XlsxReader_RemovesOnlyExcelsRoundingNoise(string stored, string read) =>
+        Assert.Equal(read, XlsxReader.Read(Workbook(("S", new[] { new[] { stored } })))[0].Rows[0][0]);
+
+    [Fact]
+    public async Task AMidtermThatCannotBeRead_IsListed_NotSilentlyLeftBlank()
+    {
+        var result = await RunOne("7.5", "2.0");
+
+        Assert.Null((await _context.Grades.SingleAsync()).MidtermGrade);
+        Assert.Contains(result.Notes, n => n.Contains("midterm") && n.Contains("7.5") && n.Contains("row 2"));
+
+        // Marks that mean "no midterm" are not mistakes.
+        Assert.DoesNotContain((await RunOne("NA", "2.0")).Notes, n => n.Contains("could not be read"));
+    }
+
+    // ── Which of the student's records the grade lands on ──────────────
+
+    /// <summary>A current student with one load of MT 101A in 2025-2026 1st Sem for each status given, oldest first.</summary>
+    private async Task<(Guid Student, Guid Term, List<Guid> Loads)> StudentWithLoads(params int[] statuses)
+    {
+        var student = Guid.NewGuid();
+        var term = new AcademicTerm { TermID = Guid.NewGuid(), SchoolYear = "2025-2026", Semester = 1 };
+        var subject = await _context.Subjects.SingleAsync(x => x.SubjectCode == "MT 101A");
+        _context.AcademicTerms.Add(term);
+        _context.Users.Add(new User { UserID = student, FirebaseUID = "u-" + student, Email = "ana@dbtc-cebu.edu.ph", Role = RoleUtils.Student, IsActive = true });
+        _context.UserDetails.Add(new UserDetails
+        {
+            UserDetailID = Guid.NewGuid(), UserID = student, Firstname = "Ana Marie", Lastname = "Dela Cruz", StudentID = "25060208",
+            ProgramID = 1, CurriculumID = _mt2021, YearLevel = 1,
+        });
+        var loads = new List<Guid>();
+        for (int i = 0; i < statuses.Length; i++)
+        {
+            var section = new Class { ClassID = Guid.NewGuid(), SubjectID = subject.SubjectID, TermID = term.TermID, ClassName = "Section " + i };
+            var load = new StudyLoad { StudyLoadID = Guid.NewGuid(), UserID = student, ClassID = section.ClassID, LoadStatus = statuses[i], CreatedAt = new DateTime(2025, 8, 1 + i, 0, 0, 0, DateTimeKind.Utc) };
+            _context.Classes.Add(section);
+            _context.StudyLoads.Add(load);
+            loads.Add(load.StudyLoadID);
+        }
+        await _context.SaveChangesAsync();
+        return (student, term.TermID, loads);
+    }
+
+    [Theory]
+    [InlineData(StudyLoadStatus.Rejected)]
+    [InlineData(StudyLoadStatus.Dropped)]
+    [InlineData(StudyLoadStatus.Withdrawn)]
+    [InlineData(StudyLoadStatus.Pending)]
+    public async Task AGrade_GoesToTheEnrolledRecord_NotAnOldOne(int other)
+    {
+        var (_, _, loads) = await StudentWithLoads(other, StudyLoadStatus.Enrolled, other);
+        await RunOne("1.75", "1.5");
+        Assert.Equal(loads[1], (await _context.Grades.SingleAsync()).StudyLoadID);
+        Assert.Equal(3, await _context.StudyLoads.CountAsync());
+    }
+
+    [Theory]
+    [InlineData(StudyLoadStatus.Dropped, "Dropped")]
+    [InlineData(StudyLoadStatus.Withdrawn, "Withdrawn")]
+    [InlineData(StudyLoadStatus.Pending, "Pending")]
+    public async Task AGradeForASubjectThatIsNotEnrolled_IsReported_NotHidden(int status, string word)
+    {
+        await StudentWithLoads(status);
+        foreach (var dryRun in new[] { true, false })
+        {
+            var result = await RunOne("", "1.5", dryRun);
+            Assert.Contains(word, Assert.Single(result.Problems).Message);
+            Assert.Equal(0, result.GradesPassed);
+        }
+        Assert.Empty(await _context.Grades.ToListAsync());
+        Assert.Empty(await _context.GradeClearances.ToListAsync());
+        Assert.Equal(status, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+    }
+
+    [Fact]
+    public async Task AGradeForARejectedSubject_IsKeptAsItsOwnEnrolledRecord_AndSaysSo()
+    {
+        var (_, _, loads) = await StudentWithLoads(StudyLoadStatus.Rejected);
+        var result = await RunOne("", "1.5");
+
+        var grade = await _context.Grades.SingleAsync();
+        Assert.NotEqual(loads[0], grade.StudyLoadID);
+        Assert.Equal(StudyLoadStatus.Enrolled, (await _context.StudyLoads.SingleAsync(l => l.StudyLoadID == grade.StudyLoadID)).LoadStatus);
+        Assert.Contains(result.Notes, n => n.Contains("rejected") && n.Contains("MT 101A"));
+
+        var again = await RunOne("", "1.5");
+        Assert.Equal(1, again.AlreadyImported);
+        Assert.Equal(2, await _context.StudyLoads.CountAsync());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("DR")]
+    public async Task ARejectedSubjectWithNoGrade_IsNotPutBack(string final)
+    {
+        await StudentWithLoads(StudyLoadStatus.Rejected);
+        var result = await RunOne("", final);
+        Assert.Contains("rejected", Assert.Single(result.Problems).Message);
+        Assert.Equal(StudyLoadStatus.Rejected, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+    }
+
+    // ── "DR" and "W" for a subject the student is enrolled in ──────────
+
+    [Theory]
+    [InlineData("DR", StudyLoadStatus.Dropped, StudyLoadChangeKinds.Dropped)]
+    [InlineData("W", StudyLoadStatus.Withdrawn, StudyLoadChangeKinds.Withdrawn)]
+    public async Task ADropInTheFile_DropsTheEnrolledSubject(string mark, int status, string kind)
+    {
+        var (student, term, loads) = await StudentWithLoads(StudyLoadStatus.Enrolled);
+        _context.StudyLoadChanges.Add(new StudyLoadChange
+        {
+            ChangeID = Guid.NewGuid(), StudyLoadID = loads[0], UserID = student, TermID = term, Kind = StudyLoadChangeKinds.DropAdvised, ChangedAt = DateTime.UtcNow
+        });
+        await _context.SaveChangesAsync();
+
+        var preview = await RunOne("", mark, dryRun: true);
+        Assert.Equal(1, preview.Dropped);
+        Assert.Equal(StudyLoadStatus.Enrolled, (await _context.StudyLoads.AsNoTracking().SingleAsync()).LoadStatus);
+
+        var result = await RunOne("", mark);
+        Assert.Equal(1, result.Dropped);
+        Assert.Equal(0, result.AlreadyImported);
+        Assert.Equal(status, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+        // On the Adding/Dropping form like any other drop; the advice to drop it is settled.
+        var change = await _context.StudyLoadChanges.SingleAsync();
+        Assert.Equal(kind, change.Kind);
+        Assert.Equal((student, term, (Guid?)_registrar), (change.UserID, change.TermID, change.ChangedByUserID));
+        Assert.Contains(mark, change.Reason);
+
+        var again = await RunOne("", mark);
+        Assert.Equal((0, 1), (again.Dropped, again.AlreadyImported));
+        Assert.Single(await _context.StudyLoadChanges.ToListAsync());
+    }
+
+    [Fact]
+    public async Task ADropInTheFile_DoesNotTouchASubjectWithAFinalGrade()
+    {
+        await StudentWithLoads(StudyLoadStatus.Enrolled);
+        await RunOne("", "2.0");
+        var result = await RunOne("", "DR");
+
+        Assert.Contains("final grade", Assert.Single(result.Problems).Message);
+        Assert.Equal(StudyLoadStatus.Enrolled, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+        Assert.Equal(2.0m, (await _context.Grades.SingleAsync()).FinalGrade);
+    }
+
+    [Fact]
+    public async Task AWithdrawnSubject_IsSavedAsWithdrawn_NotDropped()
+    {
+        await RunOne("", "W");
+        Assert.Equal(StudyLoadStatus.Withdrawn, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+    }
+
+    // ── The same subject on two rows ───────────────────────────────────
+
+    private Task<Api.DTOs.Records.RecordsImportResultDto> RunRows(params (string Mg, string Fg)[] rows) =>
+        new RecordsImportService(_context).ImportAsync(Workbook(("1ST SEM_2025-2026",
+                new[] { GradesHeader }.Concat(rows.Select(r => G("2.5060208E7", "DELA CRUZ", "BTVTEd /MT", "MT 101A", r.Mg, r.Fg))).ToArray())),
+            null, ["2025-2026"], false, true, _registrar);
+
+    [Fact]
+    public async Task ASecondRowThatHasTheFinal_FillsInTheFirst()
+    {
+        var result = await RunRows(("1.75", ""), ("1.75", "2.0"));
+
+        var grade = await _context.Grades.SingleAsync();
+        Assert.Equal((1.75m, 2.0m), (grade.MidtermGrade!.Value, grade.FinalGrade!.Value));
+        Assert.Equal((1, 0, 0, 0), (result.GradesPassed, result.NoGradeYet, result.MidtermsRecorded, result.TotalProblems));
+    }
+
+    [Fact]
+    public async Task ASecondRowThatIsDropped_DropsTheSubject()
+    {
+        var result = await RunRows(("1.75", ""), ("", "DR"));
+        Assert.Equal(1, result.Dropped);
+        Assert.Equal(StudyLoadStatus.Dropped, (await _context.StudyLoads.SingleAsync()).LoadStatus);
+        Assert.Empty(await _context.Grades.ToListAsync());
+    }
+
+    [Fact]
+    public async Task TwoRowsWithDifferentFinals_UseTheFirst_AndReportTheOther()
+    {
+        var result = await RunRows(("", "2.0"), ("", "5.0"));
+        Assert.Equal(2.0m, (await _context.Grades.SingleAsync()).FinalGrade);
+        var problem = Assert.Single(result.Problems);
+        Assert.Equal(3, problem.Row);
+        Assert.Contains("5.0", problem.Message);
+        Assert.Contains("row 2", problem.Message);
+    }
+
+    // ── Releasing, and the passing mark ────────────────────────────────
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task AStudentMarkedNotCleared_StaysNotCleared(bool startedThatWay)
+    {
+        var (student, term, _) = await StudentWithLoads(StudyLoadStatus.Enrolled);
+        var clearances = new GradeClearanceService(_context, new GradeClearanceRepository(_context));
+        // Either switched off on the profile, or added there as "not cleared".
+        if (startedThatWay) await clearances.CreateClearanceAsync(student, term, false, _registrar);
+        else await clearances.SetClearanceAsync(student, term, false, _registrar);
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var result = await RunOne("", "1.5", dryRun);
+            Assert.Contains(result.Notes, n => n.Contains("not cleared") && n.Contains("25060208"));
+        }
+        Assert.False((await _context.GradeClearances.SingleAsync()).IsCleared);
+        Assert.Equal(1.5m, (await _context.Grades.SingleAsync()).FinalGrade);
+    }
+
+    [Fact]
+    public async Task AClearanceNobodyDecidedYet_IsClearedByReleasing()
+    {
+        // Building a study load makes this row; it is not anybody's decision.
+        var (student, term, _) = await StudentWithLoads(StudyLoadStatus.Enrolled);
+        await new GradeClearanceService(_context, new GradeClearanceRepository(_context)).EnsureClearanceAsync(student, term);
+        await RunOne("", "1.5");
+        Assert.True((await _context.GradeClearances.SingleAsync()).IsCleared);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheSchoolsPassingMark_IsUsed(bool midtermFirst)
+    {
+        _context.SchoolSettings.Add(new SchoolSettings { SettingsID = SchoolSettings.SingleId, PassingGrade = 2.5m });
+        await _context.SaveChangesAsync();
+        if (midtermFirst) await RunOne("2.0", "");
+        var result = await RunOne("2.0", "2.75");
+
+        Assert.Equal((0, 1), (result.GradesPassed, result.GradesFailed));
+        Assert.Equal(2, (await _context.Grades.SingleAsync()).Remarks);
     }
 }

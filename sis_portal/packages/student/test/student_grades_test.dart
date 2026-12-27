@@ -73,6 +73,24 @@ class MockStudentRepository implements StudentRepository {
 }
 
 void main() {
+  test('passed and failed follow the school\'s passing mark, not 3.0', () {
+    GradeModel grade(double? finalGrade, int? remarks) =>
+        GradeModel(gradeId: 'g', studyLoadId: 's', finalGrade: finalGrade, remarks: remarks);
+    final state = GradesLoaded(
+      terms: const [], selectedTerm: null, activeTerm: null, clearances: const [],
+      grades: [
+        grade(2.75, 2), // the school passes 2.5 and better
+        grade(3.25, 1), // or it passes 3.25
+        grade(2.0, null),
+        grade(null, null),
+      ],
+    );
+    expect(state.passedCount, 2);
+    expect(state.failedCount, 1);
+    // The badge's colour follows the same rule.
+    expect(state.grades.map((g) => g.verdict), [2, 1, 1, null]);
+  });
+
   // Released, because these tests are about what a student sees once results are out.
   // The withheld case has its own tests below.
   final term1 = const AcademicTermModel(

@@ -44,6 +44,20 @@ public partial class RecordsImportService : IRecordsImportService
     private sealed record GradeRow(string Sheet, int Row, string SchoolYear, int Semester, string StudentId, string Code,
         string Midterm, string Final, int? Year, string? Program);
 
+    /// <summary>What the file says about one subject of one student in one term, after joining its rows.</summary>
+    private sealed class SubjectResult
+    {
+        public required GradeRow Row { get; init; }
+        public required Subject Subject { get; init; }
+        public required AcademicTerm Term { get; init; }
+        public decimal? Midterm, Final;
+        /// <summary>Dropped or Withdrawn when the file says so; <see cref="FinalText"/> is the mark as written.</summary>
+        public int? LeftAs;
+        public string FinalText = "";
+        public int MidtermRow, FinalRow;
+        public bool HasOutcome => Final != null || LeftAs != null;
+    }
+
     private sealed class StudentInfo
     {
         public required string StudentId { get; init; }
@@ -131,6 +145,28 @@ public partial class RecordsImportService : IRecordsImportService
         if (!Regex.IsMatch(t, @"^\d(\.\d{1,2})?$")) return null;
         return decimal.TryParse(t, NumberStyles.Number, CultureInfo.InvariantCulture, out var v) && GradeScale.IsValid(v) ? v : null;
     }
+
+    private static int? LeftAsOf(string final) => final switch
+    {
+        "DR" or "DRP" or "DROPPED" => StudyLoadStatus.Dropped,
+        "W" or "WITHDRAWN" => StudyLoadStatus.Withdrawn,
+        _ => null,
+    };
+
+    /// <summary>A blank or a mark that means there is no grade (yet).</summary>
+    private static bool MeansNoGrade(string mark) => mark is "" or "NA" or "N/A" or "NG" or "INC";
+
+    /// <summary>
+    /// Which of a student's records of one subject in one term a grade belongs to: the enrolled one,
+    /// and only without it a pending, a dropped or withdrawn, or last a rejected one.
+    /// </summary>
+    private static int LoadOrder(int status) => status switch
+    {
+        StudyLoadStatus.Enrolled => 0,
+        StudyLoadStatus.Pending => 1,
+        StudyLoadStatus.Dropped or StudyLoadStatus.Withdrawn => 2,
+        _ => 3,
+    };
 
     private static int? YearOf(string raw) =>
         double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var y) && y is >= 1 and <= 5 ? (int)y : null;
@@ -333,20 +369,24 @@ public partial class RecordsImportService : IRecordsImportService
         // skipped on a re-run, but one whose other grade has arrived since (midterms imported
         // mid-semester, finals added at the end) is filled in rather than skipped.
         var studentUserIds = existing.Values.Select(u => u.UserID).ToList();
-        var loadIdByKey = (await _context.StudyLoads.AsNoTracking()
-                .Where(sl => studentUserIds.Contains(sl.UserID) && sl.Class != null)
-                .Select(sl => new { sl.StudyLoadID, sl.UserID, sl.Class!.SubjectID, sl.Class.TermID })
-                .ToListAsync())
-            .GroupBy(x => (x.UserID, x.SubjectID, x.TermID))
-            .ToDictionary(x => x.Key, x => x.First().StudyLoadID);
+        var knownLoads = await _context.StudyLoads.AsNoTracking()
+            .Where(sl => studentUserIds.Contains(sl.UserID) && sl.Class != null)
+            .Select(sl => new { sl.StudyLoadID, sl.UserID, sl.LoadStatus, sl.CreatedAt, sl.Class!.SubjectID, sl.Class.TermID })
+            .ToListAsync();
         // Tracked, so a grade filled in below is saved.
-        var knownLoadIds = loadIdByKey.Values.ToList();
+        var knownLoadIds = knownLoads.Select(l => l.StudyLoadID).ToList();
         var gradeByLoadId = knownLoadIds.Count == 0
             ? new Dictionary<Guid, Grade>()
             : await _context.Grades.Where(gr => knownLoadIds.Contains(gr.StudyLoadID))
                 .ToDictionaryAsync(gr => gr.StudyLoadID);
-        // The same subject twice in one file: the second row is a duplicate, not an update.
-        var seenThisRun = new HashSet<(Guid, Guid, Guid)>();
+        // A subject dropped, rejected or moved to another section has more than one record in the term.
+        var loadByKey = knownLoads
+            .GroupBy(l => (l.UserID, l.SubjectID, l.TermID))
+            .ToDictionary(g => g.Key, g => g.OrderBy(l => LoadOrder(l.LoadStatus))
+                .ThenByDescending(l => gradeByLoadId.ContainsKey(l.StudyLoadID))
+                .ThenByDescending(l => l.CreatedAt).First());
+        // Enrolled subjects the file marks as dropped or withdrawn, and the mark it uses.
+        var toLeave = new Dictionary<Guid, (int Status, string Mark)>();
 
         // 6. Terms (created when missing) and the classes that hold imported grades.
         var terms = await _context.AcademicTerms.ToListAsync();
@@ -379,6 +419,8 @@ public partial class RecordsImportService : IRecordsImportService
                               ?? gradeSheets.Max(x => x.Term!.StartYear);
         var unknownSubjects = new Dictionary<(string Program, string Code), int>();
         var typoFixes = new List<string>();
+        var unreadMidterms = new List<string>();
+        var putBack = new List<string>();
         var namesToCheck = 0;
         var clearances = new HashSet<(Guid UserId, Guid TermId)>();
 
@@ -460,6 +502,9 @@ public partial class RecordsImportService : IRecordsImportService
 
             var mySubjects = curriculumId is { } cid && subjectsByCurriculum.TryGetValue(cid, out var dict) ? dict : new();
             var programSubjects = subjectsByProgram.GetValueOrDefault(program.ProgramID) ?? new();
+            // The rows of one subject in one term are joined first: a second row can hold the grade
+            // the first one is missing.
+            var results = new Dictionary<(Guid SubjectId, Guid TermId), SubjectResult>();
             foreach (var g in s.Grades)
             {
                 // The student's curriculum, then their program, then the program written on that row
@@ -481,9 +526,8 @@ public partial class RecordsImportService : IRecordsImportService
 
                 var final = g.Final.Trim().ToUpperInvariant();
                 decimal? finalGrade = null;
-                bool dropped = final is "DR" or "DRP" or "DROPPED" or "W" or "WITHDRAWN";
-                bool noGrade = final is "" or "NA" or "N/A" or "NG" or "INC";
-                if (!dropped && !noGrade)
+                var leftAs = LeftAsOf(final);
+                if (leftAs == null && !MeansNoGrade(final))
                 {
                     if (!decimal.TryParse(final, NumberStyles.Number, CultureInfo.InvariantCulture, out var fg) || !GradeScale.IsValid(fg))
                     {
@@ -499,71 +543,149 @@ public partial class RecordsImportService : IRecordsImportService
                     finalGrade = fg;
                 }
 
-                var term = TermFor(g.SchoolYear, g.Semester);
-                var loadKey = (userId, subject.SubjectID, term.TermID);
-
                 // Read on its own: mid-semester the midterm is the only grade there is.
                 decimal? midtermGrade = decimal.TryParse(g.Midterm, NumberStyles.Number, CultureInfo.InvariantCulture, out var mg) && GradeScale.IsValid(mg)
                     ? mg : FixGradeTypo(g.Midterm);
+                var midtermText = g.Midterm.Trim().ToUpperInvariant();
+                if (midtermGrade == null && leftAs == null && !MeansNoGrade(midtermText) && LeftAsOf(midtermText) == null)
+                    unreadMidterms.Add($"{g.Sheet}, row {g.Row}: \"{g.Midterm.Trim()}\"");
 
-                if (!seenThisRun.Add(loadKey))
+                var term = TermFor(g.SchoolYear, g.Semester);
+                if (!results.TryGetValue((subject.SubjectID, term.TermID), out var known))
                 {
-                    result.AlreadyImported++;
+                    results[(subject.SubjectID, term.TermID)] = new SubjectResult
+                    {
+                        Row = g, Subject = subject, Term = term, Midterm = midtermGrade, Final = finalGrade, LeftAs = leftAs,
+                        FinalText = g.Final.Trim(), MidtermRow = g.Row, FinalRow = g.Row,
+                    };
                     continue;
                 }
 
-                if (loadIdByKey.TryGetValue(loadKey, out var knownLoadId))
+                // The same subject again: it only adds what is missing. Where the two disagree, the
+                // first is used and the Registrar is told.
+                bool added = false;
+                var differs = new List<string>();
+                if (finalGrade != null || leftAs != null)
                 {
+                    if (!known.HasOutcome)
+                    {
+                        (known.Final, known.LeftAs, known.FinalText, known.FinalRow) = (finalGrade, leftAs, g.Final.Trim(), g.Row);
+                        added = true;
+                    }
+                    else if (known.Final != finalGrade || known.LeftAs != leftAs)
+                    {
+                        differs.Add($"final grade {g.Final.Trim()} was not used, because row {known.FinalRow} has {known.FinalText}");
+                    }
+                }
+                if (midtermGrade != null)
+                {
+                    if (known.Midterm == null)
+                    {
+                        (known.Midterm, known.MidtermRow) = (midtermGrade, g.Row);
+                        added = true;
+                    }
+                    else if (known.Midterm != midtermGrade)
+                    {
+                        differs.Add($"midterm grade {midtermGrade:0.0#} was not used, because row {known.MidtermRow} has {known.Midterm:0.0#}");
+                    }
+                }
+                if (differs.Count > 0)
+                    Problem("Grades", g.Sheet, g.Row, $"{g.Code} of Student ID {g.StudentId} is listed twice: {string.Join("; ", differs)}.");
+                else if (!added) result.AlreadyImported++;
+            }
+
+            foreach (var r in results.Values)
+            {
+                var (g, subject, term) = (r.Row, r.Subject, r.Term);
+                var (midtermGrade, finalGrade) = (r.Midterm, r.Final);
+                bool dropped = r.LeftAs != null;
+                var what = $"{g.Code} of Student ID {g.StudentId}";
+
+                if (loadByKey.TryGetValue((userId, subject.SubjectID, term.TermID), out var load))
+                {
+                    var recorded = gradeByLoadId.GetValueOrDefault(load.StudyLoadID);
                     // Already imported: add a grade that has arrived since, but never change one
                     // that is already recorded — that is what a grade correction is for.
-                    var recorded = gradeByLoadId.GetValueOrDefault(knownLoadId);
                     bool addMidterm = !dropped && midtermGrade != null && recorded?.MidtermGrade == null;
                     bool addFinal = finalGrade != null && recorded?.FinalGrade == null;
-                    if (!addMidterm && !addFinal)
+
+                    if (load.LoadStatus == StudyLoadStatus.Rejected)
                     {
-                        result.AlreadyImported++;
+                        // Never on the student's load, so a grade saved on it is seen by nobody. With a
+                        // grade the subject was taken after all, and gets a record of its own below.
+                        if (dropped || (midtermGrade == null && finalGrade == null))
+                        {
+                            Problem("Grades", g.Sheet, g.Row, $"{what} was rejected in the system and has no grade in the file; row skipped.");
+                            continue;
+                        }
+                        putBack.Add(what);
+                    }
+                    else if (load.LoadStatus == StudyLoadStatus.Enrolled && r.LeftAs is { } leftAs)
+                    {
+                        if (recorded?.FinalGrade != null)
+                        {
+                            Problem("Grades", g.Sheet, r.FinalRow, $"{what} is \"{r.FinalText}\" in the file but already has the final grade {recorded.FinalGrade:0.0#} in the system; nothing was changed.");
+                            continue;
+                        }
+                        result.Dropped++;
+                        toLeave[load.StudyLoadID] = (leftAs, r.FinalText);
                         continue;
                     }
-
-                    if (addFinal)
+                    else if (load.LoadStatus != StudyLoadStatus.Enrolled && (addMidterm || addFinal || (dropped && load.LoadStatus == StudyLoadStatus.Pending)))
                     {
-                        if (GradeScale.Remarks(finalGrade!.Value, passingGrade) == 1) result.GradesPassed++;
-                        else result.GradesFailed++;
-                        clearances.Add((userId, term.TermID));
-                    }
-                    if (addMidterm && !addFinal && recorded?.FinalGrade == null) result.MidtermsRecorded++;
-
-                    if (dryRun) continue;
-                    if (recorded == null)
-                    {
-                        _context.Grades.Add(new Grade
-                        {
-                            GradeID = Guid.NewGuid(),
-                            StudyLoadID = knownLoadId,
-                            MidtermGrade = midtermGrade,
-                            FinalGrade = finalGrade,
-                            Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value, passingGrade) : null,
-                            SubmittedByUserID = callerUserId,
-                            DateSubmitted = DateTime.UtcNow,
-                        });
+                        // Only an enrolled subject's grade is shown on the student's records.
+                        Problem("Grades", g.Sheet, g.Row, $"{what} is {StudyLoadStatus.GetDisplayText(load.LoadStatus)} in the system; row skipped. " +
+                            (load.LoadStatus == StudyLoadStatus.Pending ? "Finalize the subject first." : "If the grade is right, re-enroll the subject first."));
+                        continue;
                     }
                     else
                     {
-                        if (addMidterm) recorded.MidtermGrade = midtermGrade;
+                        if (!addMidterm && !addFinal)
+                        {
+                            result.AlreadyImported++;
+                            continue;
+                        }
+
                         if (addFinal)
                         {
-                            recorded.FinalGrade = finalGrade;
-                            recorded.Remarks = GradeScale.Remarks(finalGrade!.Value);
+                            if (GradeScale.Remarks(finalGrade!.Value, passingGrade) == 1) result.GradesPassed++;
+                            else result.GradesFailed++;
+                            clearances.Add((userId, term.TermID));
                         }
-                        recorded.SubmittedByUserID = callerUserId;
-                        recorded.DateSubmitted = DateTime.UtcNow;
+                        if (addMidterm && !addFinal && recorded?.FinalGrade == null) result.MidtermsRecorded++;
+
+                        if (dryRun) continue;
+                        if (recorded == null)
+                        {
+                            _context.Grades.Add(new Grade
+                            {
+                                GradeID = Guid.NewGuid(),
+                                StudyLoadID = load.StudyLoadID,
+                                MidtermGrade = midtermGrade,
+                                FinalGrade = finalGrade,
+                                Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value, passingGrade) : null,
+                                SubmittedByUserID = callerUserId,
+                                DateSubmitted = DateTime.UtcNow,
+                            });
+                        }
+                        else
+                        {
+                            if (addMidterm) recorded.MidtermGrade = midtermGrade;
+                            if (addFinal)
+                            {
+                                recorded.FinalGrade = finalGrade;
+                                recorded.Remarks = GradeScale.Remarks(finalGrade!.Value, passingGrade);
+                            }
+                            recorded.SubmittedByUserID = callerUserId;
+                            recorded.DateSubmitted = DateTime.UtcNow;
+                        }
+                        continue;
                     }
-                    continue;
                 }
 
                 if (dropped) result.Dropped++;
                 else if (finalGrade == null) result.NoGradeYet++;
-                else if (GradeScale.Remarks(finalGrade.Value) == 1) result.GradesPassed++;
+                else if (GradeScale.Remarks(finalGrade.Value, passingGrade) == 1) result.GradesPassed++;
                 else result.GradesFailed++;
                 if (!dropped && midtermGrade != null && finalGrade == null) result.MidtermsRecorded++;
                 if (finalGrade != null) clearances.Add((userId, term.TermID));
@@ -574,26 +696,26 @@ public partial class RecordsImportService : IRecordsImportService
                 // for the whole import, so stamping it would mark a term from three years ago
                 // with the year they are in now -- the exact confusion the field exists to
                 // prevent. A null is read back off the subjects instead; see TermYearLevel.
-                var load = new StudyLoad
+                var newLoad = new StudyLoad
                 {
                     StudyLoadID = Guid.NewGuid(),
                     UserID = userId,
                     ClassID = ClassFor(subject, term).ClassID,
-                    LoadStatus = dropped ? StudyLoadStatus.Dropped : StudyLoadStatus.Enrolled,
+                    LoadStatus = r.LeftAs ?? StudyLoadStatus.Enrolled,
                     CreatedAt = DateTime.UtcNow,
                     CreatedByUserID = callerUserId,
                 };
-                _context.StudyLoads.Add(load);
+                _context.StudyLoads.Add(newLoad);
                 // A dropped subject keeps no grade; otherwise either grade on its own is worth keeping.
                 if (!dropped && (midtermGrade != null || finalGrade != null))
                 {
                     _context.Grades.Add(new Grade
                     {
                         GradeID = Guid.NewGuid(),
-                        StudyLoadID = load.StudyLoadID,
+                        StudyLoadID = newLoad.StudyLoadID,
                         MidtermGrade = midtermGrade,
                         FinalGrade = finalGrade,
-                        Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value) : null,
+                        Remarks = finalGrade != null ? GradeScale.Remarks(finalGrade.Value, passingGrade) : null,
                         SubmittedByUserID = callerUserId,
                         DateSubmitted = DateTime.UtcNow,
                     });
@@ -601,9 +723,42 @@ public partial class RecordsImportService : IRecordsImportService
             }
         }
 
+        // The same as dropping it on the student's Study Load: the status, a line on the
+        // Adding/Dropping form, and the College Head's advice on it is settled.
+        if (!dryRun && toLeave.Count > 0)
+        {
+            var leaving = toLeave.Keys.ToList();
+            foreach (var load in await _context.StudyLoads.Include(l => l.Class).Where(l => leaving.Contains(l.StudyLoadID)).ToListAsync())
+            {
+                var (status, mark) = toLeave[load.StudyLoadID];
+                load.LoadStatus = status;
+                _context.StudyLoadChanges.Add(new StudyLoadChange
+                {
+                    ChangeID = Guid.NewGuid(),
+                    StudyLoadID = load.StudyLoadID,
+                    UserID = load.UserID,
+                    TermID = load.Class!.TermID,
+                    Kind = status == StudyLoadStatus.Dropped ? StudyLoadChangeKinds.Dropped : StudyLoadChangeKinds.Withdrawn,
+                    Reason = $"\"{mark}\" in the imported grades file",
+                    ChangedByUserID = callerUserId,
+                    ChangedAt = DateTime.UtcNow,
+                });
+            }
+            _context.StudyLoadChanges.RemoveRange(await _context.StudyLoadChanges
+                .Where(c => leaving.Contains(c.StudyLoadID) &&
+                            (c.Kind == StudyLoadChangeKinds.DropAdvised || c.Kind == StudyLoadChangeKinds.WithdrawAdvised))
+                .ToListAsync());
+        }
+
+        static string Listed(List<string> items) =>
+            string.Join("; ", items.Take(10)) + (items.Count > 10 ? $"; and {items.Count - 10} more." : ".");
         if (typoFixes.Count > 0)
             result.Notes.Add($"{typoFixes.Count} final grade(s) had a typing slip and were corrected; please check them: " +
-                string.Join("; ", typoFixes.Take(10)) + (typoFixes.Count > 10 ? $"; and {typoFixes.Count - 10} more." : "."));
+                Listed(typoFixes));
+        if (unreadMidterms.Count > 0)
+            result.Notes.Add($"{unreadMidterms.Count} midterm grade(s) could not be read and are left blank: " + Listed(unreadMidterms));
+        if (putBack.Count > 0)
+            result.Notes.Add($"{putBack.Count} subject(s) were rejected in the system but have a grade in the file, so they are added as enrolled: " + Listed(putBack));
         // Listed once per code; every skipped row still counts as a problem.
         foreach (var ((program, code), count) in unknownSubjects.OrderBy(x => x.Key.Program).ThenBy(x => x.Key.Code))
         {
@@ -620,14 +775,30 @@ public partial class RecordsImportService : IRecordsImportService
         }
 
         // 7. Release the imported grades (needed for online enrollment, which requires the last term to be cleared).
-        if (releaseGrades && clearances.Count > 0 && !dryRun)
+        if (releaseGrades && clearances.Count > 0)
         {
             var termIds = clearances.Select(c => c.TermId).Distinct().ToList();
             var userIds = clearances.Select(c => c.UserId).Distinct().ToList();
             var current = await _context.GradeClearances
                 .Where(c => termIds.Contains(c.TermID) && userIds.Contains(c.UserID))
                 .ToListAsync();
-            foreach (var (u, t) in clearances)
+            // "Not cleared" with a name on it is somebody's decision and stays. Without one it is only
+            // the row made when the study load was built, which nobody has looked at yet.
+            var withheld = current.Where(c => !c.IsCleared && c.ClearedByUserID != null && clearances.Contains((c.UserID, c.TermID)))
+                .Select(c => (c.UserID, c.TermID)).ToHashSet();
+            if (withheld.Count > 0)
+            {
+                var studentIds = existing.Values.ToDictionary(d => d.UserID, d => d.StudentID);
+                result.Notes.Add($"{withheld.Count} student record(s) were marked not cleared and stay not cleared; the grades are saved but not shown to the student: " +
+                    Listed(withheld.Select(w =>
+                    {
+                        var t = terms.First(x => x.TermID == w.TermID);
+                        return $"Student ID {studentIds.GetValueOrDefault(w.UserID)}, {TermLabel.Format(t.SchoolYear, t.Semester)}";
+                    }).ToList()));
+            }
+            if (dryRun) return result;
+
+            foreach (var (u, t) in clearances.Where(c => !withheld.Contains(c)))
             {
                 var row = current.FirstOrDefault(c => c.UserID == u && c.TermID == t);
                 if (row == null)

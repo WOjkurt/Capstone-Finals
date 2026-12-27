@@ -6,6 +6,7 @@ import '../../repositories/records_import_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/file_pick.dart';
+import 'import_window_parts.dart';
 
 /// Students → Import → Enrollment forms: saves the Google Form's answers as the enrollment forms of students
 /// already in the system, so their Details tab and online re-enrollment are filled in.
@@ -77,47 +78,38 @@ class _FormsImportDialogState extends State<FormsImportDialog> {
     final canImport = !_busy && p != null && p.forms > 0;
     return AlertDialog(
       title: const Text('Import enrollment forms (Google Form)'),
-      content: SizedBox(
+      content: ImportWindowBody(
         width: 640,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'In Google Sheets, open the form\'s responses and use File → Download → Microsoft Excel (.xlsx). '
-                'Each answer is saved as the enrollment form of the student it belongs to (matched by school email, '
-                'otherwise by first and last name). Students not in the system are left out; new applicants are '
-                'still reviewed in Form responses.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Row(children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('choose_forms_file'),
-                  onPressed: _busy ? null : _choose,
-                  icon: const Icon(Icons.table_view_outlined, size: 18),
-                  label: Text(_file == null ? 'Choose file' : 'Change'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(_file?.name ?? 'Form responses (.xlsx)',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
-                          color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
-                ),
-              ]),
-              if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, key: const ValueKey('forms_import_error'), style: const TextStyle(color: AppColors.error)),
-                ),
-              if (p != null && !_busy) _summary(p),
-            ],
+        error: _error,
+        errorKey: const ValueKey('forms_import_error'),
+        children: [
+          const Text(
+            'In Google Sheets, open the form\'s responses and use File → Download → Microsoft Excel (.xlsx). '
+            'Each answer is saved as the enrollment form of the student it belongs to (matched by school email, '
+            'otherwise by first and last name). Students not in the system are left out; new applicants are '
+            'still reviewed in Form responses.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
-        ),
+          const SizedBox(height: 14),
+          Row(children: [
+            OutlinedButton.icon(
+              key: const ValueKey('choose_forms_file'),
+              onPressed: _busy ? null : _choose,
+              icon: const Icon(Icons.table_view_outlined, size: 18),
+              label: Text(_file == null ? 'Choose file' : 'Change'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(_file?.name ?? 'Form responses (.xlsx)',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
+                      color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
+            ),
+          ]),
+          if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+          if (p != null && !_busy) _summary(p),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -157,12 +149,7 @@ class _FormsImportDialogState extends State<FormsImportDialog> {
             line('• ${r.studentName}${r.studentId.isNotEmpty ? ' (${r.studentId})' : ''} — matched by ${r.matchedBy}'
                 '${r.contacts > 0 ? ', ${r.contacts} parent/guardian' : ''}'),
           if (p.rows.length > 50) line('…and ${p.rows.length - 50} more.', color: AppColors.textSecondary),
-          if (p.totalProblems > 0) ...[
-            const SizedBox(height: 8),
-            line('${p.totalProblems} answer(s) left out:', color: AppColors.error, bold: true),
-            for (final problem in p.problems.take(20)) line('• ${problem.label}', color: AppColors.error),
-            if (p.totalProblems > 20) line('…and more.', color: AppColors.error),
-          ],
+          if (p.totalProblems > 0) SkippedRows(title: '${p.totalProblems} answer(s) left out:', problems: p.problems),
         ],
       ),
     );

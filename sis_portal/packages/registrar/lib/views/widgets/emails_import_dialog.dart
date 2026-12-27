@@ -6,6 +6,7 @@ import '../../repositories/records_import_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/file_pick.dart';
+import 'import_window_parts.dart';
 
 /// Students → Import → School emails: adds the IT department's school emails to imported students who haven't
 /// signed in yet, so they can sign in. Every row is checked first; nothing is saved until Import.
@@ -77,46 +78,37 @@ class _EmailsImportDialogState extends State<EmailsImportDialog> {
     final canImport = !_busy && p != null && p.emails > 0;
     return AlertDialog(
       title: const Text('Import school emails'),
-      content: SizedBox(
+      content: ImportWindowBody(
         width: 680,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const Text(
-                'Use the IT department\'s list as Excel (.xlsx) or CSV. It needs an Email column, and a Student ID '
-                'column (best) or the student\'s name (Last Name and First Name, or "LAST, FIRST"). Only students who '
-                'haven\'t signed in yet get their email; their first sign-in with it makes the account theirs.',
-                style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              Row(children: [
-                OutlinedButton.icon(
-                  key: const ValueKey('choose_emails_file'),
-                  onPressed: _busy ? null : _choose,
-                  icon: const Icon(Icons.table_view_outlined, size: 18),
-                  label: Text(_file == null ? 'Choose file' : 'Change'),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(_file?.name ?? 'Excel (.xlsx) or CSV file',
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
-                          color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
-                ),
-              ]),
-              if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
-              if (_error != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(_error!, key: const ValueKey('emails_import_error'), style: const TextStyle(color: AppColors.error)),
-                ),
-              if (p != null && !_busy) _summary(p),
-            ],
+        error: _error,
+        errorKey: const ValueKey('emails_import_error'),
+        children: [
+          const Text(
+            'Use the IT department\'s list as Excel (.xlsx) or CSV. It needs an Email column, and a Student ID '
+            'column (best) or the student\'s name (Last Name and First Name, or "LAST, FIRST"). Only students who '
+            'haven\'t signed in yet get their email; their first sign-in with it makes the account theirs.',
+            style: TextStyle(fontSize: 13, color: AppColors.textSecondary),
           ),
-        ),
+          const SizedBox(height: 14),
+          Row(children: [
+            OutlinedButton.icon(
+              key: const ValueKey('choose_emails_file'),
+              onPressed: _busy ? null : _choose,
+              icon: const Icon(Icons.table_view_outlined, size: 18),
+              label: Text(_file == null ? 'Choose file' : 'Change'),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(_file?.name ?? 'Excel (.xlsx) or CSV file',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontWeight: _file != null ? FontWeight.w600 : FontWeight.normal,
+                      color: _file != null ? AppColors.textPrimary : AppColors.textSecondary)),
+            ),
+          ]),
+          if (_busy) const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator())),
+          if (p != null && !_busy) _summary(p),
+        ],
       ),
       actions: [
         TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: const Text('Cancel')),
@@ -166,12 +158,7 @@ class _EmailsImportDialogState extends State<EmailsImportDialog> {
             ),
             if (p.rows.length < p.emails) line('…and ${p.emails - p.rows.length} more.', color: AppColors.textSecondary),
           ],
-          if (p.totalProblems > 0) ...[
-            const SizedBox(height: 8),
-            line('${p.totalProblems} row(s) will be skipped:', color: AppColors.error, bold: true),
-            for (final problem in p.problems.take(20)) line('• ${problem.label}', color: AppColors.error),
-            if (p.totalProblems > 20) line('…and more.', color: AppColors.error),
-          ],
+          if (p.totalProblems > 0) SkippedRows(title: '${p.totalProblems} row(s) will be skipped:', problems: p.problems),
         ],
       ),
     );

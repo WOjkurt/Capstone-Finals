@@ -197,6 +197,66 @@ public class EnrollmentFormsImportTests : IDisposable
         Assert.Equal(1, await _context.EnrollmentForms.CountAsync());
     }
 
+    // The database allows one live application per student per term. InMemory does not check it, so
+    // these look at the rows; EnrollmentFormsImportPostgresTests runs the same on a real database.
+
+    [Fact]
+    public async Task AStudentWhoAlreadyHasAnApplicationThatTerm_IsLeftOut_AndTheOthersAreSaved()
+    {
+        var response = new EnrollmentResponse { ResponseID = Guid.NewGuid(), EmailAddress = "a@x.com", IsProcessed = true, Timestamp = DateTime.UtcNow };
+        _context.EnrollmentResponses.Add(response);
+        _context.EnrollmentApplications.Add(new EnrollmentApplication
+        {
+            ApplicationID = Guid.NewGuid(), ResponseID = response.ResponseID, ProgramID = 1, TermID = _old, StudentUserID = _ana,
+            Status = EnrollmentApplicationStatus.Active, IsReturning = true, CreatedAt = DateTime.UtcNow,
+        });
+        await _context.SaveChangesAsync();
+
+        foreach (var dryRun in new[] { true, false })
+        {
+            var r = await Run(dryRun,
+                Answer("46000.5", "Old Student", "ana.cruz@dbtc-cebu.edu.ph", "Ana Marie", "Cruz"),
+                Answer("46001.5", "Old Student", "ben@gmail.com", "Ben", "Dela Reyes"));
+            Assert.Equal(1, r.Forms);
+            var problem = Assert.Single(r.Problems);
+            Assert.Equal(2, problem.Row);
+            Assert.Contains("Cruz, Ana Marie", problem.Message);
+            Assert.Contains("2025-2026", problem.Message);
+        }
+        Assert.Equal(_ben, (await _context.EnrollmentForms.Include(f => f.Application).SingleAsync()).Application!.StudentUserID);
+    }
+
+    [Theory]
+    [InlineData(EnrollmentApplicationStatus.Rejected)]
+    [InlineData(EnrollmentApplicationStatus.Withdrawn)]
+    public async Task ARejectedOrWithdrawnApplication_DoesNotStopTheImport(int status)
+    {
+        _context.EnrollmentApplications.Add(new EnrollmentApplication
+        {
+            ApplicationID = Guid.NewGuid(), ProgramID = 1, TermID = _old, StudentUserID = _ana, Status = status, CreatedAt = DateTime.UtcNow,
+        });
+        await _context.SaveChangesAsync();
+        Assert.Equal(1, (await Run(false, Answer("46000.5", "Old Student", "ana.cruz@dbtc-cebu.edu.ph", "Ana Marie", "Cruz"))).Forms);
+    }
+
+    [Fact]
+    public async Task ANewerAnswerImportedLater_ReplacesTheEarlierOne_AndAnOlderOneDoesNot()
+    {
+        var first = Answer("46000.25", "Old Student", "ana.cruz@dbtc-cebu.edu.ph", "Ana Marie", "Cruz", father: "FIRST");
+        var newer = Answer("46010.25", "Old Student", "ana.cruz@dbtc-cebu.edu.ph", "Ana Marie", "Cruz", father: "NEWER");
+        await Run(false, first);
+        Assert.Equal(1, (await Run(false, first, newer)).Forms);
+
+        Assert.Equal(1, await _context.EnrollmentApplications.CountAsync());
+        Assert.Equal(1, await _context.EnrollmentForms.CountAsync());
+        Assert.Equal("Newer", (await _context.Contacts.SingleAsync(c => c.RelationType == 1)).FirstName);
+
+        Assert.Equal(1, (await Run(false, first, newer)).AlreadyImported);
+        var older = await Run(false, first);
+        Assert.Equal((0, 1), (older.Forms, older.OlderAnswersSkipped));
+        Assert.Equal("Newer", (await _context.Contacts.SingleAsync(c => c.RelationType == 1)).FirstName);
+    }
+
     [Fact]
     public async Task TwoStudentsWithTheSameName_AreNotGuessed()
     {

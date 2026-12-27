@@ -497,7 +497,7 @@ class _GradesViewState extends State<GradesView> {
   /// the grades themselves.
   static String _remarksText(GradeModel grade) {
     if (grade.finalGrade == null) return '—';
-    return grade.finalGrade! <= 3.00
+    return grade.verdict == 1
         ? (grade.remarksLabel ?? 'Passed')
         : (grade.remarksLabel ?? 'Failed');
   }
@@ -506,7 +506,7 @@ class _GradesViewState extends State<GradesView> {
     if (grade.finalGrade == null) {
       return StatusBadge.neutral(label: '—');
     }
-    return grade.finalGrade! <= 3.00
+    return grade.verdict == 1
         ? StatusBadge.success(label: grade.remarksLabel ?? 'Passed')
         : StatusBadge.danger(label: grade.remarksLabel ?? 'Failed');
   }

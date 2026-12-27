@@ -411,6 +411,69 @@ BSIT,IT 102,Bad Subject,4,1,1,1,3,1,1,,,
         Assert.Empty(subjectsInDb);
     }
 
+    // ── A requisite whose kind changed ──────────────────────────────────────────
+
+    private static readonly string KindChangedCsv = ValidFixtureCsv
+        .Replace("2,1,IT 104,,\nBSIT,IT 202", "2,1,,IT 104,\nBSIT,IT 202")                     // IT 201: IT 104 is now a corequisite
+        .Replace("2,1,IT 104,,\r\nBSIT,IT 202", "2,1,,IT 104,\r\nBSIT,IT 202");
+
+    private Task<CurriculumImportResponseDto> Import(string csv, bool dryRun, bool updateExisting)
+    {
+        var stream = MakeStream(csv);
+        return _service.ImportAsync(stream, "curriculum_bsit.csv", stream.Length, dryRun, updateExisting, _registrarId);
+    }
+
+    private async Task<List<int>> KindsOf(string code, string requisite) => await _context.SubjectPrerequisites
+        .Where(p => p.Subject!.SubjectCode == code && p.PrerequisiteSubject!.SubjectCode == requisite)
+        .Select(p => p.RequisiteType).ToListAsync();
+
+    [Fact]
+    public async Task APrerequisiteChangedToACorequisite_ReplacesTheOldOne()
+    {
+        Assert.NotEqual(ValidFixtureCsv, KindChangedCsv);
+        await Import(ValidFixtureCsv, dryRun: false, updateExisting: false);
+
+        var preview = await Import(KindChangedCsv, dryRun: true, updateExisting: true);
+        Assert.Equal(1, preview.Requisites.KindsToChange);
+        Assert.Equal((0, 0), (preview.Requisites.PrerequisitesToAdd, preview.Requisites.CorequisitesToAdd));
+        Assert.Contains("IT 104", preview.Warnings[0].Message);
+
+        await Import(KindChangedCsv, dryRun: false, updateExisting: true);
+        Assert.Equal(new[] { RequisiteTypeConstants.Corequisite }, await KindsOf("IT 201", "IT 104"));
+
+        // And back again.
+        await Import(ValidFixtureCsv, dryRun: false, updateExisting: true);
+        Assert.Equal(new[] { RequisiteTypeConstants.Prerequisite }, await KindsOf("IT 201", "IT 104"));
+        Assert.Equal(9, await _context.SubjectPrerequisites.CountAsync());
+    }
+
+    [Fact]
+    public async Task AChangedKind_IsLeftAsItIs_WithoutUpdateExisting()
+    {
+        await Import(ValidFixtureCsv, dryRun: false, updateExisting: false);
+        var r = await Import(KindChangedCsv, dryRun: false, updateExisting: false);
+
+        Assert.Equal(new[] { RequisiteTypeConstants.Prerequisite }, await KindsOf("IT 201", "IT 104"));
+        Assert.Equal((1, 0), (r.Requisites.KindsToChange, r.Requisites.CorequisitesToAdd));
+        Assert.Contains("left as it is", r.Warnings[0].Message);
+    }
+
+    [Fact]
+    public async Task APairSavedAsBothKinds_ByAnEarlierImport_IsRepaired()
+    {
+        await Import(ValidFixtureCsv, dryRun: false, updateExisting: false);
+        var link = await _context.SubjectPrerequisites.SingleAsync(p => p.Subject!.SubjectCode == "IT 201");
+        _context.SubjectPrerequisites.Add(new SubjectPrerequisite
+        {
+            PrerequisiteID = Guid.NewGuid(), SubjectID = link.SubjectID, PrerequisiteSubjectID = link.PrerequisiteSubjectID,
+            RequisiteType = RequisiteTypeConstants.Corequisite
+        });
+        await _context.SaveChangesAsync();
+
+        await Import(KindChangedCsv, dryRun: false, updateExisting: true);
+        Assert.Equal(new[] { RequisiteTypeConstants.Corequisite }, await KindsOf("IT 201", "IT 104"));
+    }
+
     // ── 7. Requisite Cycle Rule Agreement Test ──────────────────────────────────
 
     [Fact]
