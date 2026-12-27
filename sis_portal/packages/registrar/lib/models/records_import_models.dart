@@ -41,6 +41,9 @@ class RecordsImportResult {
 
   /// Subjects whose midterm grade was saved while the final grade is still to come.
   final int midtermsRecorded;
+
+  /// Midterm grades added to subjects whose final grade was already recorded.
+  final int midtermsAdded;
   final int alreadyImported;
   final List<String> termsCreated;
   final bool gradesReleased;
@@ -63,6 +66,7 @@ class RecordsImportResult {
     this.dropped = 0,
     this.noGradeYet = 0,
     this.midtermsRecorded = 0,
+    this.midtermsAdded = 0,
     this.alreadyImported = 0,
     this.termsCreated = const [],
     this.gradesReleased = true,
@@ -72,7 +76,10 @@ class RecordsImportResult {
   });
 
   int get gradeRows => gradesPassed + gradesFailed + dropped + noGradeYet;
-  bool get hasWork => newStudents > 0 || gradeRows > 0;
+  int get midterms => midtermsRecorded + midtermsAdded;
+
+  /// Midterms count on their own: mid-semester the subjects are already on record and only they are new.
+  bool get hasWork => newStudents > 0 || gradeRows > 0 || midterms > 0;
 
   factory RecordsImportResult.fromJson(Map<String, dynamic> j) {
     List<String> strings(String k) => [for (final v in j[k] as List? ?? const []) '$v'];
@@ -94,6 +101,7 @@ class RecordsImportResult {
       dropped: n('dropped'),
       noGradeYet: n('noGradeYet'),
       midtermsRecorded: n('midtermsRecorded'),
+      midtermsAdded: n('midtermsAdded'),
       alreadyImported: n('alreadyImported'),
       termsCreated: strings('termsCreated'),
       gradesReleased: j['gradesReleased'] as bool? ?? true,

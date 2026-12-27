@@ -93,6 +93,37 @@ void main() {
     });
   }
 
+  for (final (count, text) in [
+    ('midtermsRecorded', '30 midterm grade(s) kept while the final grade is still to come'),
+    ('midtermsAdded', '30 midterm grade(s) added to subjects that already have a final grade'),
+  ]) {
+    testWidgets('grades: a file that only brings midterms can be imported ($count)', (tester) async {
+      // Mid-semester: the students are enrolled already, so nothing else in the file is new.
+      final repo = RecordsImportRepository(_FakeAuth(), client: MockClient.streaming((request, body) async {
+        await body.toBytes();
+        return http.StreamedResponse(
+            Stream.value(utf8.encode(jsonEncode({
+              'schoolYearsFound': ['2026-2027'],
+              'schoolYearsImported': ['2026-2027'],
+              'existingStudents': 30,
+              count: 30,
+            }))),
+            200);
+      }));
+      await open(tester, RecordsImportDialog(repository: repo));
+      await tester.tap(find.byKey(const ValueKey('choose_grades_file')));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ready to import:'), findsOneWidget);
+      expect(find.text(text), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('run_records_import')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('with 30 midterm grade(s)'), findsOneWidget);
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('a list cut off by the server says so', (tester) async {
     await open(tester, CreditsImportDialog(repository: _refusing(200)));
     await tester.tap(find.byKey(const ValueKey('choose_credits_file')));

@@ -115,7 +115,7 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
     messenger.showSnackBar(SnackBar(
       backgroundColor: AppColors.success,
       content: Text('Imported SY ${result.schoolYearsImported.join(', ')}: ${result.newStudents} new student(s) and '
-          '${result.gradeRows} subject record(s).'),
+          '${result.gradeRows} subject record(s)${result.midterms > 0 ? ', with ${result.midterms} midterm grade(s)' : ''}.'),
     ));
   }
 
@@ -326,9 +326,11 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
           line('${p.gradesPassed} passed, ${p.gradesFailed} failed, ${p.dropped} dropped, ${p.noGradeYet} without a final grade'),
           if (p.midtermsRecorded > 0)
             line('${p.midtermsRecorded} midterm grade(s) kept while the final grade is still to come'),
+          if (p.midtermsAdded > 0)
+            line('${p.midtermsAdded} midterm grade(s) added to subjects that already have a final grade'),
           // The same row is in both counts; say so, or the larger one reads as a failure.
           if (p.midtermsRecorded > 0 && p.noGradeYet > 0)
-            line('Rows with a midterm but no final grade yet are counted on both lines above.',
+            line('New subjects with a midterm but no final grade yet are counted on both lines above.',
                 color: AppColors.textSecondary),
           if (p.alreadyImported > 0) line('${p.alreadyImported} subject record(s) are already in the system and will be skipped'),
           if (p.termsCreated.isNotEmpty) line('Terms that will be added: ${p.termsCreated.join(', ')}'),

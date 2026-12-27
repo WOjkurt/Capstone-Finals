@@ -27,6 +27,8 @@ public class RecordsImportResultDto
     public int NoGradeYet { get; set; }
     /// <summary>Subjects whose midterm grade was saved while the final grade is still to come.</summary>
     public int MidtermsRecorded { get; set; }
+    /// <summary>Midterm grades added to subjects whose final grade was already recorded.</summary>
+    public int MidtermsAdded { get; set; }
     /// <summary>Rows already in the system from an earlier import; skipped.</summary>
     public int AlreadyImported { get; set; }
 

@@ -12,6 +12,8 @@ using Api.Services;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Api.Tests;
@@ -537,6 +539,59 @@ public class RecordsImportTests : IDisposable
         Assert.Equal(1, result.AlreadyImported);
         Assert.Equal(0, result.GradesPassed);
         Assert.Equal(0, result.GradesFailed);
+    }
+
+    // The import window only offers Import when the preview counts something, so a midterm that is
+    // saved has to be in one of the counts.
+    [Fact]
+    public async Task AMidtermForASubjectAlreadyOnRecord_IsCounted()
+    {
+        await StudentWithLoads(StudyLoadStatus.Enrolled);
+        foreach (var dryRun in new[] { true, false })
+        {
+            var r = await RunOne("1..4", "", dryRun);
+            Assert.Equal((1, 0, 0, 0), (r.MidtermsRecorded, r.MidtermsAdded, r.NoGradeYet, r.AlreadyImported));
+        }
+        Assert.Equal(1.4m, (await _context.Grades.SingleAsync()).MidtermGrade);
+        Assert.Equal((0, 1), await Again(""));
+    }
+
+    [Fact]
+    public async Task AMidtermForASubjectThatAlreadyHasItsFinal_IsCounted()
+    {
+        await RunOne("", "2.0");
+        foreach (var dryRun in new[] { true, false })
+        {
+            var r = await RunOne("1..4", "2.0", dryRun);
+            Assert.Equal((0, 1, 0, 0), (r.MidtermsRecorded, r.MidtermsAdded, r.GradesPassed, r.AlreadyImported));
+        }
+        var grade = await _context.Grades.SingleAsync();
+        Assert.Equal((1.4m, 2.0m), (grade.MidtermGrade!.Value, grade.FinalGrade!.Value));
+        Assert.Equal((0, 1), await Again("2.0"));
+    }
+
+    [Fact]
+    public async Task AnImportOfOnlyMidterms_IsInTheActivityLog()
+    {
+        await StudentWithLoads(StudyLoadStatus.Enrolled);
+        var log = new ActivityLogService(_context, NullLogger<ActivityLogService>.Instance);
+        var http = new DefaultHttpContext { RequestServices = new ServiceCollection().AddSingleton<IActivityLogService>(log).BuildServiceProvider() };
+        http.Items["user_id"] = _registrar;
+        http.Items["role"] = RoleUtils.Registrar;
+        http.Request.ContentType = "multipart/form-data; boundary=x";
+        var bytes = OneSubject("1.75", "").ToArray();
+        http.Request.Form = new FormCollection(new() { ["schoolYears"] = "2025-2026", ["dryRun"] = "false" },
+            new FormFileCollection { new FormFile(new MemoryStream(bytes), 0, bytes.Length, "gradesFile", "GRADES.xlsx") });
+        var controller = new RecordsImportController(new RecordsImportService(_context)) { ControllerContext = new ControllerContext { HttpContext = http } };
+
+        Assert.IsType<OkObjectResult>(await controller.ImportRecords());
+        Assert.Contains("1 midterm(s)", (await _context.ActivityLogs.SingleAsync()).Summary);
+    }
+
+    private async Task<(int Midterms, int Already)> Again(string final)
+    {
+        var r = await RunOne("1..4", final);
+        return (r.MidtermsRecorded + r.MidtermsAdded, r.AlreadyImported);
     }
 
     [Fact]

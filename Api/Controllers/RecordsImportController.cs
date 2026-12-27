@@ -50,11 +50,13 @@ public class RecordsImportController : ControllerBase
             await using var grades = gradesFile.OpenReadStream();
             await using var students = studentsFile is { Length: > 0 } ? studentsFile.OpenReadStream() : null;
             var result = await _service.ImportAsync(grades, students, years, dryRun, releaseGrades, callerId, onlyExisting);
-            if (!dryRun && this.ActivityLog() is { } log && (result.NewStudents > 0 || result.GradesPassed + result.GradesFailed + result.Dropped + result.NoGradeYet > 0))
+            var midterms = result.MidtermsRecorded + result.MidtermsAdded;
+            if (!dryRun && this.ActivityLog() is { } log && (result.NewStudents > 0 || result.GradesPassed + result.GradesFailed + result.Dropped + result.NoGradeYet + midterms > 0))
             {
                 await log.LogAsync(callerId, ActivityActions.RecordsImported,
                     $"Imported SY {string.Join(", ", result.SchoolYearsImported)} from Excel: {result.NewStudents} new student(s), " +
-                    $"{result.GradesPassed + result.GradesFailed} grade(s), {result.Dropped} dropped, {result.NoGradeYet} without a grade");
+                    $"{result.GradesPassed + result.GradesFailed} grade(s), {result.Dropped} dropped, {result.NoGradeYet} without a final grade" +
+                    (midterms > 0 ? $", {midterms} midterm(s)" : ""));
             }
             return Ok(result);
         }

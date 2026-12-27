@@ -652,7 +652,8 @@ public partial class RecordsImportService : IRecordsImportService
                             else result.GradesFailed++;
                             clearances.Add((userId, term.TermID));
                         }
-                        if (addMidterm && !addFinal && recorded?.FinalGrade == null) result.MidtermsRecorded++;
+                        else if (recorded?.FinalGrade == null) result.MidtermsRecorded++;
+                        else result.MidtermsAdded++;
 
                         if (dryRun) continue;
                         if (recorded == null)
