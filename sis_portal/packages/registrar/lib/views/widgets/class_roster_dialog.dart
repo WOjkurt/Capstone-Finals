@@ -7,6 +7,7 @@ import 'status_badge.dart';
 import 'edit_lrn_dialog.dart';
 import 'reason_dialog.dart';
 import 'table_style.dart';
+import '../../utils/error_handler.dart';
 
 class ClassRosterDialog extends StatefulWidget {
   final ClassModel classItem;
@@ -74,7 +75,7 @@ class _ClassRosterDialogState extends State<ClassRosterDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -153,7 +154,7 @@ class _ClassRosterDialogState extends State<ClassRosterDialog> {
         });
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to update status: $e'),
+            content: Text('Failed to update status: ${getFriendlyErrorMessage(e)}'),
             backgroundColor: AppColors.error,
             behavior: SnackBarBehavior.floating,
           ),

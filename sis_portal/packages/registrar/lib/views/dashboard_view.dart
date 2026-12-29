@@ -229,7 +229,7 @@ class _DashboardViewState extends State<DashboardView> {
   /// brand blue, so a big number stands out on its own instead of by colour.
   Widget _buildMetricCard({
     required String title,
-    required int count,
+    required int? count,
     required String subtitle,
     required double width,
     VoidCallback? onTap,
@@ -275,7 +275,7 @@ class _DashboardViewState extends State<DashboardView> {
             ),
             const SizedBox(height: 14),
             Text(
-              count.toString(),
+              count?.toString() ?? '–',
               style: const TextStyle(
                 fontSize: 32,
                 fontWeight: FontWeight.w800,

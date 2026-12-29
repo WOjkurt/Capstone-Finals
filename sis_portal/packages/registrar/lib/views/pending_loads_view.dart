@@ -7,6 +7,7 @@ import '../repositories/class_repository.dart';
 import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/page_header.dart';
 import 'widgets/overload_badge.dart';
 import 'widgets/student_study_load_dialog.dart';
@@ -59,7 +60,7 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
       try {
         await getIt<ClassRepository>().finalizeStudyLoads(userId: s.userId, termId: term.termId);
       } catch (e) {
-        failures.add('${s.fullName}: ${e is ApiException ? e.message : e}');
+        failures.add('${s.fullName}: ${getFriendlyErrorMessage(e)}');
       }
     }
     if (!mounted) return;
@@ -102,6 +103,8 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
   }
 
   Future<void> _fetchPendingStudents() async {
+    // Without a term the server would answer for every term at once.
+    if (_selectedTerm == null) return;
     setState(() {
       _isLoading = true;
       _error = null;
@@ -123,7 +126,7 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -168,7 +171,11 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
           PageHeader(
             title: 'Pending Loads',
             subtitle: 'Study loads built by College Heads, waiting for you to finalize.',
-            onRefresh: _isLoading ? null : _fetchPendingStudents,
+            onRefresh: currentTerm.loadError != null
+                ? _reload
+                : _isLoading
+                ? null
+                : _fetchPendingStudents,
           ),
           Expanded(
             child: _buildBody(),
@@ -184,6 +191,9 @@ class _PendingLoadsViewState extends State<PendingLoadsView> with CurrentTermUse
         child: Text('No academic terms yet. Add one in Setup.',
             style: TextStyle(color: AppColors.textSecondary)),
       );
+    }
+    if (currentTerm.loadError case final error?) {
+      return LoadFailedNote(message: error, onRetry: _reload);
     }
     if (_isLoading) {
       return const Center(

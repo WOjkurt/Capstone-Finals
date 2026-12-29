@@ -38,7 +38,7 @@ class _PromotionViewState extends State<PromotionView> {
     _loadPrograms();
   }
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<void> _loadPrograms() async {
     try {

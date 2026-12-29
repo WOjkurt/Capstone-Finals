@@ -132,7 +132,8 @@ Future<http.Response> _api(http.Request req) async {
           'pageSize': 25,
           'totalCount': 1,
         }),
-        200);
+        200,
+        headers: {'content-type': 'application/json; charset=utf-8'});
   }
   if (path.endsWith('/api/students/search')) {
     return http.Response(

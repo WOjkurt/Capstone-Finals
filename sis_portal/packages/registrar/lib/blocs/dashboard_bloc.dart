@@ -19,7 +19,9 @@ class DashboardLoaded extends DashboardState {
   final int unprocessedResponsesCount;
   final int pendingApplicationsCount;
   final int approvedApplicationsCount;
-  final int pendingLoadsCount;
+
+  /// Null when it could not be read, so the card does not claim there are none.
+  final int? pendingLoadsCount;
 
   DashboardLoaded({
     required this.unprocessedResponsesCount,
@@ -59,10 +61,12 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
       final approvedApps = results[2] as List;
 
       // Pending loads only feed a card and a menu badge; a failure here must not hide the rest.
-      var pendingLoads = 0;
+      int? pendingLoads = 0;
       try {
         pendingLoads = (await _classRepo?.getPendingSummary())?.length ?? 0;
-      } catch (_) {}
+      } catch (_) {
+        pendingLoads = null;
+      }
 
       emit(DashboardLoaded(
         unprocessedResponsesCount: unprocessed.length,

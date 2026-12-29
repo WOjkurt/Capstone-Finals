@@ -271,27 +271,30 @@ public class FirebaseAuthMiddlewareTests : IClassFixture<WebApplicationFactory<P
     }
 
     /// <summary>
-    /// An unexpected (non-Firebase) exception from the verifier — e.g. a transient
-    /// network failure — must fall into the outer catch (Exception) block and still
-    /// return 401 with {"error": "invalid_token"}, never 500 or an unhandled exception.
+    /// When Google cannot be asked, the token was not found to be bad. A 401 would make the portal
+    /// sign the person out, so this is a 503 and never lets the request through.
     /// </summary>
-    [Fact]
-    public async Task Middleware_UnexpectedVerifierException_Returns401NotServerError()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Middleware_TokenCouldNotBeChecked_Returns503(bool fromFirebase)
     {
         var mock = new Mock<IFirebaseAuthVerifier>();
         mock.Setup(v => v.IsInitialized).Returns(true);
         mock.Setup(v => v.VerifyIdTokenAsync(It.IsAny<string>(), true))
-            .ThrowsAsync(new HttpRequestException("Simulated transient network failure."));
+            .ThrowsAsync(fromFirebase
+                ? new TokenVerificationException(default, "Google's certificates could not be fetched.")
+                : new HttpRequestException("Simulated transient network failure."));
 
         var client = MockVerifierFactory(mock).CreateClient();
 
         using var response = await client.SendAsync(AuthRequest(BuildFakeJwt(
             DateTimeOffset.UtcNow.AddHours(1).ToUnixTimeSeconds())));
 
-        // catch (Exception) block → 401, not 500
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         var json = await response.Content.ReadFromJsonAsync<JsonElement>();
-        Assert.Equal("invalid_token", json.GetProperty("error").GetString());
+        Assert.Equal("Sign-in could not be checked right now. Please try again.",
+            json.GetProperty("message").GetString());
     }
 
     /// <summary>

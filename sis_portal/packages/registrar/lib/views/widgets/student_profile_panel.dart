@@ -183,7 +183,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
           backgroundColor: AppColors.error,
         ));
       }
@@ -217,7 +217,7 @@ class _StudentProfilePanelState extends State<StudentProfilePanel>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
           backgroundColor: AppColors.error,
         ));
       }

@@ -7,6 +7,7 @@ import '../models/class_models.dart';
 import '../models/setup_models.dart';
 import '../repositories/class_repository.dart';
 import '../theme/app_theme.dart';
+import '../utils/error_handler.dart';
 import 'widgets/page_header.dart';
 import 'widgets/page_states.dart';
 import 'widgets/status_badge.dart';
@@ -25,6 +26,7 @@ class MyClassesView extends StatefulWidget {
 class _MyClassesViewState extends State<MyClassesView> {
   List<AcademicTermModel> _terms = [];
   String? _selectedTermId;
+  String? _termsError;
 
   @override
   void initState() {
@@ -34,6 +36,7 @@ class _MyClassesViewState extends State<MyClassesView> {
 
   /// Start on the active term rather than every term ever taught.
   Future<void> _initData() async {
+    if (_termsError != null) setState(() => _termsError = null);
     try {
       final terms = await getIt<ClassRepository>().getTerms();
       final active =
@@ -44,8 +47,11 @@ class _MyClassesViewState extends State<MyClassesView> {
           _selectedTermId = active?.termId;
         });
       }
-    } catch (_) {
-      // Without terms the page still works; it just shows every term.
+    } catch (e, st) {
+      // Without the terms the server would answer with every class ever taught, as if they were
+      // this term's.
+      if (mounted) setState(() => _termsError = getFriendlyErrorMessage(e, st));
+      return;
     }
     if (mounted) _loadClasses();
   }
@@ -92,7 +98,7 @@ class _MyClassesViewState extends State<MyClassesView> {
         PageHeader(
           title: 'My Classes',
           subtitle: 'View your assigned subject offerings, weekly schedules, and student rosters.',
-          onRefresh: _loadClasses,
+          onRefresh: _terms.isEmpty ? _initData : _loadClasses,
           action: _terms.isEmpty
               ? null
               : TermDropdown(
@@ -104,6 +110,13 @@ class _MyClassesViewState extends State<MyClassesView> {
         Expanded(
           child: BlocBuilder<ClassesBloc, ClassesState>(
             builder: (context, state) {
+              if (_termsError != null) {
+                return PageError(
+                  title: 'Failed to load terms',
+                  message: _termsError!,
+                  onRetry: _initData,
+                );
+              }
               if (state is ClassesLoading) {
                 return const PageLoading(message: 'Loading assigned classes...');
               }

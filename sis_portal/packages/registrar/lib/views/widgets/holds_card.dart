@@ -41,7 +41,7 @@ class _HoldsCardState extends State<HoldsCard> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -53,7 +53,7 @@ class _HoldsCardState extends State<HoldsCard> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
           backgroundColor: AppColors.error,
         ));
       }

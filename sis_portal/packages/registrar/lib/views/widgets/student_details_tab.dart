@@ -68,7 +68,7 @@ class _StudentDetailsTabState extends State<StudentDetailsTab> {
       final d = await getIt<StudentRecordRepository>().personalDetails(widget.userId);
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -137,7 +137,7 @@ class _StudentDetailsTabState extends State<StudentDetailsTab> {
       if (!mounted) return;
       setState(() => _saving = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e is ApiException ? e.message : e.toString()), backgroundColor: AppColors.error),
+        SnackBar(content: Text(getFriendlyErrorMessage(e)), backgroundColor: AppColors.error),
       );
     }
   }

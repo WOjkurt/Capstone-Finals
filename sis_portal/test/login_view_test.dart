@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,15 @@ import 'package:sis_student_app/theme/app_theme.dart';
 
 /// The sign-in page builds its button from the auth bloc; applying never touches it.
 class FakeAuthService implements AuthService {
+  @override
+  User? get currentUser => null;
+
+  @override
+  Stream<User?> get userStream => const Stream.empty();
+
+  @override
+  Future<String?> getToken() async => 't';
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -68,6 +78,25 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('apply_email')), findsNothing);   // not on the sign-in page
+    });
+
+    /// Firebase refuses fewer than six, and its refusal used to read "Authentication failed".
+    testWidgets('a password too short for a new account is caught before it is sent', (tester) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(signInPage());
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Sign Up').last);
+      await tester.pumpAndSettle();
+      final fields = find.byType(TextFormField);
+      await tester.enterText(fields.at(0), 'juan.delacruz');
+      for (var i = 1; i < fields.evaluate().length; i++) {
+        await tester.enterText(fields.at(i), 'abc12');
+      }
+      await tester.tap(find.byType(ElevatedButton).first);
+      await tester.pumpAndSettle();
+      expect(find.text('Use at least 6 characters'), findsOneWidget);
     });
 
     testWidgets('the Enroll button opens the form', (tester) async {

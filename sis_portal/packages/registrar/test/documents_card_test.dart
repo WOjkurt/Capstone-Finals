@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sis_registrar_app/utils/error_handler.dart' show ApiException;
 import 'package:sis_registrar_app/models/document_models.dart';
 import 'package:sis_registrar_app/repositories/document_repository.dart';
 import 'package:sis_registrar_app/views/widgets/documents_card.dart';
@@ -32,7 +33,7 @@ class FakeDocumentRepository implements DocumentRepository {
     String? releaseNote,
   }) async {
     calls.add('record $documentKind by=${requestedBy ?? '-'} for=${purpose ?? '-'} x$copies released=$releaseNow');
-    if (failWith != null) throw Exception(failWith);
+    if (failWith != null) throw ApiException(statusCode: 400, message: failWith!);
     final row = DocumentRequest(
       requestId: 'r${rows.length + 1}',
       studentUserId: userId,
@@ -206,7 +207,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('save_request_button')));
     await tester.pumpAndSettle();
 
-    expect(find.text('Exception: Student not found.'), findsOneWidget);
+    expect(find.text('Student not found.'), findsOneWidget);
     expect(find.text('No documents requested yet'), findsOneWidget);
   });
 }

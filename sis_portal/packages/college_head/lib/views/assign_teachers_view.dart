@@ -105,6 +105,8 @@ class _AssignTeachersViewState extends State<AssignTeachersView> {
 
   Widget _list(FacultyState state, List<ClassModel> classes) {
     if (state.isLoading) return const Center(child: CircularProgressIndicator());
+    // Nothing to show because it could not be loaded; the reason is above.
+    if (state.errorMessage != null && state.classes.isEmpty) return const SizedBox.shrink();
     if (classes.isEmpty) {
       return EmptyState(
         icon: Icons.class_outlined,

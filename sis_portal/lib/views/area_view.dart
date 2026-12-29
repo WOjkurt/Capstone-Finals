@@ -16,7 +16,10 @@ class AreaView extends StatelessWidget {
   final AuthenticatedState auth;
   final VoidCallback onSignOut;
 
-  const AreaView({super.key, required this.auth, required this.onSignOut});
+  /// Nobody touched the page for this long, so the person must be signed out.
+  final void Function(Duration after) onIdle;
+
+  const AreaView({super.key, required this.auth, required this.onSignOut, required this.onIdle});
 
   static const _teacher = 3, _programHead = 4, _student = 5, _collegeHead = 6;
 
@@ -47,6 +50,7 @@ class AreaView extends StatelessWidget {
         permissions: auth.permissions,
         restored: auth.restored,
         onSignOut: onSignOut,
+        onIdle: onIdle,
       );
 
   Widget _teacherArea() => teacher.TeacherPortal(
@@ -114,7 +118,7 @@ class _LoadedState extends State<_Loaded> {
       builder: (context, snapshot) {
         if (snapshot.hasError) return const _Frame(child: LoadFailed());
         if (snapshot.connectionState != ConnectionState.done) {
-          return const _Frame(child: CircularProgressIndicator(color: AppColors.primary));
+          return const PortalLoading();
         }
         return widget.builder();
       },
@@ -139,6 +143,47 @@ class LoadFailed extends StatelessWidget {
             child: const Text('Refresh'),
           ),
         ],
+      );
+}
+
+/// Shown while the portal finds out who is signed in, and while their pages download.
+class PortalLoading extends StatelessWidget {
+  const PortalLoading({super.key});
+
+  @override
+  Widget build(BuildContext context) =>
+      const _Frame(child: CircularProgressIndicator(color: AppColors.primary));
+}
+
+/// Somebody is signed in, but the API could not be reached to say who. Signing out stays possible,
+/// for a shared computer.
+class CheckFailed extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+  final VoidCallback onSignOut;
+
+  const CheckFailed({super.key, required this.message, required this.onRetry, required this.onSignOut});
+
+  @override
+  Widget build(BuildContext context) => _Frame(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(message, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const ValueKey('check_retry_button'),
+              onPressed: onRetry,
+              child: const Text('Try again'),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              key: const ValueKey('check_sign_out_button'),
+              onPressed: onSignOut,
+              child: const Text('Sign out'),
+            ),
+          ],
+        ),
       );
 }
 

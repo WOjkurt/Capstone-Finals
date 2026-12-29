@@ -90,7 +90,7 @@ class _GradeSheetDialogState extends State<GradeSheetDialog> {
       if (mounted) {
         setState(() => _printing = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error),
         );
       }
     }
@@ -218,7 +218,7 @@ class _TranscriptPrintDialogState extends State<TranscriptPrintDialog> {
       if (mounted) {
         setState(() {
           _printing = false;
-          _error = e is ApiException ? e.message : e.toString();
+          _error = getFriendlyErrorMessage(e);
         });
       }
     }
@@ -554,7 +554,7 @@ class _CertificateDialogState extends State<CertificateDialog> {
       if (mounted) {
         setState(() {
           _printing = false;
-          _error = e is ApiException ? e.message : e.toString();
+          _error = getFriendlyErrorMessage(e);
         });
       }
     }

@@ -15,6 +15,7 @@ import '../utils/report_pdf.dart';
 import '../utils/study_load_pdf.dart' show loadSchoolLogo, printPdf;
 import 'widgets/activity_log_browser.dart';
 import 'widgets/graduation_candidates_report.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/missing_sex_dialog.dart';
 import 'widgets/page_header.dart';
 import '../utils/numbers.dart';
@@ -133,7 +134,7 @@ class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleT
   @override
   void onTermChanged(String termId) => _loadReport();
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<void> _loadReport() async {
     final term = _term;
@@ -681,9 +682,10 @@ class _ReportsViewState extends State<ReportsView> with CurrentTermUser, SingleT
 
   Widget _buildBody() {
     if (_error != null) {
-      return Center(
-        child: Text(_error!, style: const TextStyle(color: AppColors.error)),
-      );
+      return LoadFailedNote(message: _error!, onRetry: _loadReport);
+    }
+    if (currentTerm.loadError case final error?) {
+      return LoadFailedNote(message: error, onRetry: () => currentTerm.load(force: true));
     }
     if (currentTerm.isLoaded && currentTerm.terms.isEmpty) {
       return const Center(
@@ -867,7 +869,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
     _load();
   }
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<void> _load() async {
     setState(() {
@@ -965,9 +967,7 @@ class _TransfereesReportState extends State<TransfereesReport> {
 
   Widget _buildBody() {
     if (_error != null) {
-      return Center(
-        child: Text(_error!, style: const TextStyle(color: AppColors.error)),
-      );
+      return LoadFailedNote(message: _error!, onRetry: _load);
     }
     final rows = _rows;
     if (rows == null) return const Center(child: CircularProgressIndicator());
@@ -1044,7 +1044,7 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
       final rows = await getIt<StudentRecordRepository>().irregularStudents();
       if (mounted) setState(() => _rows = rows);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -1061,7 +1061,7 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(e is ApiException ? e.message : e.toString()),
+            content: Text(getFriendlyErrorMessage(e)),
             backgroundColor: AppColors.error,
           ),
         );
@@ -1102,9 +1102,7 @@ class _IrregularStudentsReportState extends State<IrregularStudentsReport> {
 
   Widget _buildBody() {
     if (_error != null) {
-      return Center(
-        child: Text(_error!, style: const TextStyle(color: AppColors.error)),
-      );
+      return LoadFailedNote(message: _error!, onRetry: _load);
     }
     final rows = _rows;
     if (rows == null) return const Center(child: CircularProgressIndicator());

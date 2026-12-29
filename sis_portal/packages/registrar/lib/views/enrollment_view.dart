@@ -50,10 +50,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   void _refreshApplications() {
     final state = context.read<ApplicationsBloc>().state;
-    context.read<ApplicationsBloc>().add(LoadApplications(
-          statusFilter: state is ApplicationsLoaded ? state.statusFilter : null,
-          filters: state is ApplicationsLoaded ? state.filters : const EnrollmentListFilters(),
-        ));
+    context.read<ApplicationsBloc>().add(ApplicationsView.reload(state));
     context.read<DashboardBloc>().add(LoadDashboardData());
   }
 
@@ -113,6 +110,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                   return BlocBuilder<LinkAccountsBloc, LinkAccountsState>(
                     builder: (context, linkState) => ApplicationsView(
                       pendingResponses: pending,
+                      responsesError:
+                          responsesState is ResponsesError ? responsesState.message : null,
                       onProcessResponse: (r) => openProcessResponseDialog(
                         context,
                         r,

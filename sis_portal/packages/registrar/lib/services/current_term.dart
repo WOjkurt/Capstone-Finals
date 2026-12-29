@@ -3,6 +3,7 @@ import '../injection.dart';
 import '../models/setup_models.dart';
 import '../repositories/enrollment_repository.dart';
 import '../theme/app_theme.dart';
+import '../utils/error_handler.dart';
 
 /// The academic term the Registrar is working in. One choice for the whole app
 /// (Pending loads, Reports, the student Study load tab), starting on the active term.
@@ -11,11 +12,17 @@ class CurrentTerm extends ChangeNotifier {
   String? _termId;
   bool _loading = false;
   bool _loaded = false;
+  bool _disposed = false;
+  String? _error;
 
   List<AcademicTermModel> get terms => _terms;
   String? get termId => _termId;
   bool get isLoading => _loading;
   bool get isLoaded => _loaded;
+
+  /// Why there are no terms to work with, when the list could not be loaded. Null while loading,
+  /// and null when an earlier list is still here to use.
+  String? get loadError => !_loading && _terms.isEmpty ? _error : null;
 
   AcademicTermModel? get term =>
       _terms.where((t) => t.termId == _termId).firstOrNull;
@@ -24,6 +31,7 @@ class CurrentTerm extends ChangeNotifier {
   Future<void> load({bool force = false}) async {
     if (_loading || (_loaded && !force)) return;
     _loading = true;
+    _error = null;
     notifyListeners();
     try {
       _terms = await getIt<AcademicSetupRepository>().getTerms();
@@ -35,12 +43,19 @@ class CurrentTerm extends ChangeNotifier {
                   .termId;
       }
       _loaded = true;
-    } catch (_) {
-      // Pages show their own "no term" message; the next load() tries again.
+    } catch (e, st) {
+      _error = getFriendlyErrorMessage(e, st);
     } finally {
       _loading = false;
-      notifyListeners();
+      // The person may have signed out meanwhile.
+      if (!_disposed) notifyListeners();
     }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 
   void select(String? termId) {
@@ -155,12 +170,25 @@ mixin CurrentTermUser<T extends StatefulWidget> on State<T> {
       _shared = scope;
       currentTerm.addListener(_termListener);
       _attached = true;
-      currentTerm.load();
+      if (scope == null) {
+        currentTerm.load();
+      } else {
+        // Loading tells everything below the scope, which may not happen in the middle of a build.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) scope.load();
+        });
+      }
       _termListener();
     }
   }
 
   void _termListener() {
+    // The app-wide term rebuilds its pages by itself; a private one has nobody else to do it.
+    if (_shared == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
     final id = currentTerm.termId;
     if (id != null && id != _lastTermId) {
       _lastTermId = id;

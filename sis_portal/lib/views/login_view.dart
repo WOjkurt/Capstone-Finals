@@ -48,6 +48,8 @@ class _LoginViewState extends State<LoginView> {
   }
 
   void _submit() {
+    // Enter in the password box comes here too, while the button is still busy.
+    if (context.read<AuthBloc>().state is AuthLoading) return;
     if (_formKey.currentState!.validate()) {
       if (_isSignUp) {
         context.read<AuthBloc>().add(
@@ -180,7 +182,11 @@ class _LoginViewState extends State<LoginView> {
                             ],
                           ),
                         );
-                      } else if (state is AccessDeniedState) {
+                      } else if (state is AccessDeniedState ||
+                          (state is UnauthenticatedState && state.notice != null)) {
+                        final message = state is AccessDeniedState
+                            ? state.message
+                            : (state as UnauthenticatedState).notice!;
                         return Container(
                           padding: const EdgeInsets.all(12),
                           margin: const EdgeInsets.only(bottom: 20),
@@ -199,7 +205,7 @@ class _LoginViewState extends State<LoginView> {
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
-                                  state.message,
+                                  message,
                                   style: const TextStyle(
                                     color: Color(0xFF92400E),
                                     fontSize: 13,
@@ -360,6 +366,10 @@ class _LoginViewState extends State<LoginView> {
                     validator: (val) {
                       if (val == null || val.trim().isEmpty) {
                         return 'Please enter your password';
+                      }
+                      // Firebase refuses a new password shorter than this.
+                      if (_isSignUp && val.length < 6) {
+                        return 'Use at least 6 characters';
                       }
                       return null;
                     },

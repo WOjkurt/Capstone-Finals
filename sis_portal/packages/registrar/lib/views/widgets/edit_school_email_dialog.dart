@@ -121,9 +121,7 @@ class _EditSchoolEmailDialogState extends State<EditSchoolEmailDialog> {
       if (mounted) {
         setState(() {
           _isSaving = false;
-          _serverError = e is ApiException
-              ? e.message
-              : 'Failed to update school email: ${e.toString()}';
+          _serverError = getFriendlyErrorMessage(e);
         });
       }
     }

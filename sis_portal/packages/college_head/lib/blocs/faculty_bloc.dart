@@ -274,7 +274,8 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
   Future<void> _onRefreshRequested(
       FacultyRefreshRequested event, Emitter<FacultyState> emit) async {
     final termId = state.selectedTermId;
-    if (termId == null) return;
+    // The first load failed, so there is no term to refresh: start again.
+    if (termId == null) return _onStarted(FacultyStarted(), emit);
     try {
       final classes = await _classRepo.getClasses(termId: termId);
       if (state.selectedTermId != termId) return;
@@ -338,7 +339,9 @@ class FacultyBloc extends Bloc<FacultyEvent, FacultyState> {
       emit(state.copyWith(classes: classes, isLoading: false));
     } catch (e, st) {
       if (state.selectedTermId != event.termId) return;
-      emit(state.copyWith(isLoading: false, errorMessage: getFriendlyErrorMessage(e, st)));
+      // The classes still here belong to the term chosen before.
+      emit(state.copyWith(
+          classes: const [], isLoading: false, errorMessage: getFriendlyErrorMessage(e, st)));
     }
   }
 

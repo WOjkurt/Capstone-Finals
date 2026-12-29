@@ -52,7 +52,7 @@ class _GraduationCandidatesReportState extends State<GraduationCandidatesReport>
       final d = await (widget.load ?? ((id) => getIt<StudentRecordRepository>().graduationCandidates(programId: id)))(_programId);
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -132,7 +132,7 @@ class _GraduationCandidatesReportState extends State<GraduationCandidatesReport>
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error));
+            .showSnackBar(SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error));
       }
     }
   }

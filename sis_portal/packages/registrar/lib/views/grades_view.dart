@@ -13,6 +13,7 @@ import '../services/current_term.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
 import 'widgets/class_grade_sheet_dialog.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/page_header.dart';
 import 'widgets/student_grades_dialog.dart';
 import 'widgets/table_style.dart';
@@ -207,7 +208,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e is ApiException ? e.message : e.toString();
+        _error = getFriendlyErrorMessage(e);
         _loading = false;
       });
     }
@@ -269,7 +270,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
         SnackBar(
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
         ),
       );
     }
@@ -311,7 +312,7 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
         SnackBar(
           backgroundColor: AppColors.error,
           behavior: SnackBarBehavior.floating,
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
         ),
       );
     } finally {
@@ -329,22 +330,15 @@ class _GradeSheetsTabState extends State<GradeSheetsTab> with CurrentTermUser {
         ),
       );
     }
-    if (_loading && _sheets == null) {
+    if (currentTerm.loadError case final error?) {
+      return LoadFailedNote(message: error, onRetry: () => currentTerm.load(force: true));
+    }
+    // The list is not asked for until the term is known.
+    if (_sheets == null && _error == null) {
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
     }
     if (_error != null) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Icon(Icons.error_outline_rounded, color: AppColors.error, size: 40),
-            const SizedBox(height: 8),
-            Text(_error!, style: const TextStyle(color: AppColors.error)),
-            const SizedBox(height: 12),
-            ElevatedButton(onPressed: _load, child: const Text('Retry')),
-          ],
-        ),
-      );
+      return LoadFailedNote(message: _error!, onRetry: _load);
     }
 
     final all = _sheets ?? const <GradeSheet>[];
@@ -700,7 +694,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
       setState(() => _history = page.items);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _historyError = e is ApiException ? e.message : e.toString());
+      setState(() => _historyError = getFriendlyErrorMessage(e));
     }
   }
 
@@ -728,7 +722,8 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
       if (!mounted) return;
       setState(() {
         _searching = false;
-        _searchError = e is ApiException ? e.message : e.toString();
+        _results = const []; // whoever was found for the last search is not an answer to this one
+        _searchError = getFriendlyErrorMessage(e);
       });
     }
   }
@@ -787,7 +782,7 @@ class _GradeCorrectionsTabState extends State<GradeCorrectionsTab> {
                   const SizedBox(height: 12),
                   Text(_searchError!, style: const TextStyle(color: AppColors.error)),
                 ],
-                if (!_searching && _results.isEmpty && _search.text.trim().isNotEmpty) ...[
+                if (!_searching && _searchError == null && _results.isEmpty && _search.text.trim().isNotEmpty) ...[
                   const SizedBox(height: 12),
                   const Text('No student matched that.', style: TextStyle(color: AppColors.textSecondary)),
                 ],

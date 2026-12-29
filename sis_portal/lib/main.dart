@@ -1,14 +1,28 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:get_it/get_it.dart';
+import 'package:http/http.dart' as http;
 import 'package:sis_student_app/firebase_options.dart';
 import 'package:sis_student_app/services/auth_service.dart';
 
 import 'portal_app.dart';
+import 'session/session_client.dart';
 
-void main() async {
+void main() {
+  final refused = StreamController<SessionRefused>.broadcast();
+
+  // Everything runs inside this, so every page's requests go through the one client.
+  http.runWithClient(
+    () => _start(refused.stream),
+    () => SessionClient(http.Client(), refused.add),
+  );
+}
+
+Future<void> _start(Stream<SessionRefused> refused) async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(
@@ -23,5 +37,5 @@ void main() async {
 
   GetIt.instance.registerLazySingleton<AuthService>(() => AuthService());
 
-  runApp(const PortalApp());
+  runApp(PortalApp(refused: refused));
 }

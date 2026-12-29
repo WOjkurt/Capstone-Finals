@@ -613,4 +613,53 @@ void main() {
       expect(choices.length, 62);
     });
   });
+
+  group('signed out in the middle of the form', () {
+    Future<void> openAs(WidgetTester tester, String userId, Map<String, dynamic> status) async {
+      tester.view.physicalSize = const Size(1280, 2400);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await http.runWithClient(() async {
+        await tester.pumpWidget(MaterialApp(
+          theme: AppTheme.lightTheme,
+          home: EnrollmentView(
+              key: ValueKey(userId), userId: userId, repository: ReenrollmentRepository(FakeAuthService())),
+        ));
+        await tester.pumpAndSettle();
+      }, () => MockClient((_) async => http.Response(jsonEncode(status), 200)));
+    }
+
+    Future<void> typeAndLeave(WidgetTester tester) async {
+      await openAs(tester, 'nobody yet', readyStatus()); // forgets the test before this one
+      await openAs(tester, 'juan', readyStatus());
+      await tester.tap(find.byKey(const ValueKey('start_enrollment_button')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('next_button')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('f:mobileNumber')), '09189999999');
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const MaterialApp(home: SizedBox()));
+    }
+
+    testWidgets('the same student gets their answers back', (tester) async {
+      await typeAndLeave(tester);
+      await openAs(tester, 'juan', readyStatus());
+      expect(find.text('09189999999'), findsOneWidget);
+    });
+
+    testWidgets('somebody else does not, and neither does the student after them', (tester) async {
+      await typeAndLeave(tester);
+      await openAs(tester, 'maria', readyStatus());
+      expect(find.byKey(const ValueKey('start_enrollment_button')), findsOneWidget);
+      expect(find.text('09189999999'), findsNothing);
+      await openAs(tester, 'juan', readyStatus());
+      expect(find.byKey(const ValueKey('start_enrollment_button')), findsOneWidget);
+    });
+
+    testWidgets('answers for another term are not used', (tester) async {
+      await typeAndLeave(tester);
+      await openAs(tester, 'juan', {...readyStatus(), 'termId': 't3'});
+      expect(find.byKey(const ValueKey('start_enrollment_button')), findsOneWidget);
+    });
+  });
 }

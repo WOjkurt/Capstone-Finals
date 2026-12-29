@@ -42,6 +42,10 @@ String getFriendlyErrorMessage(dynamic error, [StackTrace? stackTrace]) {
       if (body.contains('account_inactive')) {
         return 'This account is inactive. Please contact the school administrator.';
       }
+      // The server's own sentence says what is not allowed and who can do it.
+      if (body.contains(' ') && !body.startsWith('Access denied') && !body.contains('{') && !body.contains('<html')) {
+        return body;
+      }
       return 'Access denied — contact your administrator.';
     }
 

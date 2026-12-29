@@ -65,7 +65,12 @@ class _StudentSearchBoxState extends State<StudentSearchBox> {
       if (!mounted) return;
       setState(() => _results = found);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) {
+        setState(() {
+          _results = const [];
+          _error = getFriendlyErrorMessage(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _searching = false);
     }

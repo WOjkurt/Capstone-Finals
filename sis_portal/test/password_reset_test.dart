@@ -13,6 +13,12 @@ class FakeAuthService implements AuthService {
   Object? failWith;
 
   @override
+  User? get currentUser => null;
+
+  @override
+  Stream<User?> get userStream => const Stream.empty();
+
+  @override
   Future<void> sendPasswordReset(String email) async {
     if (failWith != null) throw failWith!;
     sent.add(email);

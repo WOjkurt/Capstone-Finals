@@ -48,7 +48,7 @@ class _StudentEvaluationTabState extends State<StudentEvaluationTab> {
       final data = await getIt<StudentRecordRepository>().evaluation(widget.userId);
       if (mounted) setState(() => _data = data);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -73,7 +73,7 @@ class _StudentEvaluationTabState extends State<StudentEvaluationTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error),
         );
       }
     } finally {

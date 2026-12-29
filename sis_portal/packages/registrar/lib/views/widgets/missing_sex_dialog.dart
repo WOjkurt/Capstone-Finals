@@ -39,7 +39,7 @@ class _MissingSexDialogState extends State<MissingSexDialog> {
       final rows = await getIt<ReportRepository>().studentsMissingSex(widget.termId);
       if (mounted) setState(() => _rows = rows);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -51,7 +51,7 @@ class _MissingSexDialogState extends State<MissingSexDialog> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('Could not save ${r.studentName}: ${e is ApiException ? e.message : e}'),
+          content: Text('Could not save ${r.studentName}: ${getFriendlyErrorMessage(e)}'),
           backgroundColor: AppColors.error,
         ));
       }

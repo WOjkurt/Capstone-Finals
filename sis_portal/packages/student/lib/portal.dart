@@ -23,6 +23,9 @@ class StudentPortal extends StatefulWidget {
   /// Called when the person signs out. The portal does the signing out.
   final VoidCallback onSignOut;
 
+  /// Called instead when nobody has touched the page for this long.
+  final void Function(Duration after)? onIdle;
+
   const StudentPortal({
     super.key,
     required this.email,
@@ -33,6 +36,7 @@ class StudentPortal extends StatefulWidget {
     required this.onSignOut,
     this.fullName,
     this.restored = false,
+    this.onIdle,
   });
 
   @override
@@ -61,7 +65,7 @@ class _StudentPortalState extends State<StudentPortal> {
   Widget build(BuildContext context) {
     return MultiBlocProvider(
       providers: [
-        BlocProvider<AuthBloc>(create: (_) => AuthBloc(auth, onSignOut: widget.onSignOut)),
+        BlocProvider<AuthBloc>(create: (_) => AuthBloc(auth, onSignOut: widget.onSignOut, onIdle: widget.onIdle)),
       ],
       child: MaterialApp(
         title: 'DBTC-Cebu Portal',

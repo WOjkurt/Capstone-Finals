@@ -41,7 +41,7 @@ class _EnrollmentFormSectionState extends State<EnrollmentFormSection> {
             padding: const EdgeInsets.only(top: 16),
             child: Row(children: [
               Expanded(
-                child: Text('Could not load the enrollment form: ${e is ApiException ? e.message : e}',
+                child: Text('Could not load the enrollment form: ${getFriendlyErrorMessage(e)}',
                     style: const TextStyle(fontSize: 12, color: AppColors.error)),
               ),
               TextButton(onPressed: () => setState(() => _future = _fetch()), child: const Text('Retry')),

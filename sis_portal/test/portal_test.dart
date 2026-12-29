@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
@@ -21,6 +22,15 @@ class FakeAuth implements AuthService {
   Map<String, dynamic>? next;
   bool unverified = false;
   int signOuts = 0;
+
+  @override
+  User? get currentUser => null;
+
+  @override
+  Stream<User?> get userStream => const Stream.empty();
+
+  @override
+  Future<String?> getToken() async => 't';
 
   @override
   Future<Map<String, dynamic>?> signInAndVerify(String email, String password) async {

@@ -28,13 +28,31 @@ const _relations = enrollmentRelations;
 class EnrollmentView extends StatefulWidget {
   final ReenrollmentRepository? repository;
 
-  const EnrollmentView({super.key, this.repository});
+  /// Whose form this is. Unsent answers are only ever given back to the same person.
+  final String userId;
+
+  const EnrollmentView({super.key, this.repository, this.userId = ''});
 
   @override
   State<EnrollmentView> createState() => _EnrollmentViewState();
 }
 
+/// Answers that were typed but not sent when the page went away, which is what signing out for
+/// inactivity does. Kept in this tab's memory only, never stored or sent.
+class _Draft {
+  final String userId;
+  final String? termId;
+  final Map<String, dynamic> form;
+  final Map<int, Map<String, dynamic>> contacts;
+  final int? yearLevel;
+  final int step;
+
+  const _Draft(this.userId, this.termId, this.form, this.contacts, this.yearLevel, this.step);
+}
+
 class _EnrollmentViewState extends State<EnrollmentView> {
+  static _Draft? _draft;
+
   late final ReenrollmentRepository _repo = widget.repository ?? getIt<ReenrollmentRepository>();
   final _formKey = GlobalKey<FormState>();
 
@@ -65,7 +83,34 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   @override
   void initState() {
     super.initState();
+    if (_draft?.userId != widget.userId) _draft = null;
     _load();
+  }
+
+  @override
+  void dispose() {
+    if (widget.userId.isNotEmpty && _editing && _changedItems.isNotEmpty) {
+      _draft = _Draft(widget.userId, _status?.termId, _form, _contacts, _yearLevel, _step);
+    }
+    super.dispose();
+  }
+
+  /// Puts back what this student had typed, if the form is still theirs to send.
+  void _restoreDraft(ReenrollmentStatus s) {
+    final draft = _draft;
+    _draft = null;
+    if (draft == null ||
+        draft.userId != widget.userId ||
+        draft.termId != s.termId ||
+        s.state != ReenrollmentStatus.ready) {
+      return;
+    }
+    _form = draft.form;
+    _contacts = draft.contacts;
+    if (s.yearLevelChoices.contains(draft.yearLevel)) _yearLevel = draft.yearLevel;
+    _showProvincial = _provincial.any((f) => _text(_form[f.key]).isNotEmpty);
+    _step = draft.step;
+    _editing = true;
   }
 
   Future<void> _load() async {
@@ -99,9 +144,10 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         _yearLevel = s.yearLevelChoices.contains(s.currentYearLevel)
             ? s.currentYearLevel
             : (s.yearLevelChoices.isEmpty ? null : s.yearLevelChoices.first);
+        _restoreDraft(s);
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : 'Could not load enrollment. $e');
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -183,7 +229,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
       _snack(message);
       await _load();
     } catch (e) {
-      _snack(e is ApiException ? e.message : 'Could not send. $e', error: true);
+      _snack(getFriendlyErrorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _sending = false);
     }

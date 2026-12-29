@@ -50,6 +50,13 @@ void main() {
       expect(getFriendlyErrorMessage(error), 'Please verify your email address, then sign in again.');
     });
 
+    test('a 403 that explains itself is shown as written', () {
+      const why = 'Only the Registrar can finalize a study load.';
+      expect(getFriendlyErrorMessage(ApiException(statusCode: 403, message: why)), why);
+      expect(getFriendlyErrorMessage(ApiException(statusCode: 403, message: 'Access denied. Roles: 2')),
+          'Access denied — contact your administrator.');
+    });
+
     test('returns access denied for generic 403', () {
       final error = ApiException(statusCode: 403, message: 'Forbidden');
       expect(getFriendlyErrorMessage(error), 'Access denied — contact your administrator.');

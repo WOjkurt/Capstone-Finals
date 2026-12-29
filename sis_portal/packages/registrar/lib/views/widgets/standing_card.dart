@@ -89,7 +89,7 @@ class _StandingCardState extends State<StandingCard> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(e is ApiException ? e.message : e.toString()),
+          content: Text(getFriendlyErrorMessage(e)),
           backgroundColor: AppColors.error,
         ));
       }

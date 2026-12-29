@@ -180,12 +180,7 @@ class _EditYearLevelDialogState extends State<EditYearLevelDialog> {
       }
     } catch (e) {
       if (mounted) {
-        String message = e.toString();
-        if (e is ApiException) {
-          message = e.message;
-        } else if (message.startsWith('Exception: ')) {
-          message = message.substring('Exception: '.length);
-        }
+        final message = getFriendlyErrorMessage(e);
         setState(() {
           _isSaving = false;
           _serverError = message;

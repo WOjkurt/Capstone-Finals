@@ -39,7 +39,7 @@ class _FormsImportDialogState extends State<FormsImportDialog> {
     try {
       return await _repo.importEnrollmentForms(fileName: file.name, bytes: file.bytes, dryRun: dryRun);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
       return null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -57,7 +57,7 @@ class _FormsImportDialogState extends State<FormsImportDialog> {
       final result = await _run(dryRun: true);
       if (mounted) setState(() => _preview = result);
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 

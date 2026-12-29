@@ -12,6 +12,7 @@ import '../models/enrollment_models.dart';
 import '../models/setup_models.dart';
 import '../theme/app_theme.dart';
 import 'widgets/enrollment_filter_bar.dart';
+import 'widgets/load_failed.dart';
 import 'widgets/page_header.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/edit_lrn_dialog.dart';
@@ -70,6 +71,9 @@ class ApplicationsView extends StatefulWidget {
   /// Set by the dashboard's cards, which each open this list on one status.
   final EnrollmentLink? link;
 
+  /// Why the new responses could not be loaded, if they could not.
+  final String? responsesError;
+
   const ApplicationsView({
     super.key,
     this.headerTitle = 'Applications',
@@ -80,7 +84,15 @@ class ApplicationsView extends StatefulWidget {
     this.creatingLoginFor,
     this.onOpenStudent,
     this.link,
+    this.responsesError,
   });
+
+  /// Asks again for the list [state] is showing, or failed to show.
+  static LoadApplications reload(ApplicationsState state) => switch (state) {
+        ApplicationsLoaded s => LoadApplications(statusFilter: s.statusFilter, filters: s.filters),
+        ApplicationsError s => LoadApplications(statusFilter: s.statusFilter, filters: s.filters),
+        _ => LoadApplications(),
+      };
 
   @override
   State<ApplicationsView> createState() => _ApplicationsViewState();
@@ -139,10 +151,10 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 behavior: SnackBarBehavior.floating,
               ),
             );
-          } else if (state is ApplicationsError || state is ApplicationsActionFailure) {
+          } else if (state is ApplicationsActionFailure) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text(state is ApplicationsActionFailure ? state.message : (state as ApplicationsError).message),
+                content: Text(state.message),
                 backgroundColor: AppColors.error,
                 behavior: SnackBarBehavior.floating,
               ),
@@ -162,14 +174,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                 action: _buildSearchAndExport(context, state),
                 onRefresh:
                     widget.onRefreshAll ??
-                    () => context.read<ApplicationsBloc>().add(
-                      LoadApplications(
-                        statusFilter: (state is ApplicationsLoaded) ? state.statusFilter : null,
-                        filters: (state is ApplicationsLoaded)
-                            ? state.filters
-                            : const EnrollmentListFilters(),
-                      ),
-                    ),
+                    () => context.read<ApplicationsBloc>().add(ApplicationsView.reload(state)),
               ),
               if (state is ApplicationsLoaded)
                 EnrollmentFilterBar(
@@ -180,6 +185,15 @@ class _ApplicationsViewState extends State<ApplicationsView> {
                     LoadApplications(statusFilter: state.statusFilter, filters: f),
                   ),
                   trailing: _buildStatusChips(context, state),
+                ),
+              if (widget.responsesError != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 16, 32, 0),
+                  child: Text(
+                    'New responses could not be loaded. ${widget.responsesError}',
+                    key: const ValueKey('responses_error'),
+                    style: const TextStyle(fontSize: 13, color: AppColors.error),
+                  ),
                 ),
               // Content Area
               Expanded(child: _buildContent(context, state)),
@@ -441,7 +455,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
         scopeNote: data.scopeNote,
       );
     } catch (e) {
-      _toast('Could not print. $e', isError: true);
+      _toast('Could not print. ${getFriendlyErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -450,6 +464,15 @@ class _ApplicationsViewState extends State<ApplicationsView> {
   Widget _buildContent(BuildContext context, ApplicationsState state) {
     if (state is ApplicationsLoading || state is ApplicationsInitial) {
       return const Center(child: CircularProgressIndicator(color: AppColors.primary));
+    }
+
+    // Not an empty list: the list could not be read.
+    if (state is ApplicationsError && state.applications == null) {
+      return LoadFailedNote(
+        message: state.message,
+        onRetry: widget.onRefreshAll ??
+            () => context.read<ApplicationsBloc>().add(ApplicationsView.reload(state)),
+      );
     }
 
     final apps = (state is ApplicationsLoaded)
@@ -683,7 +706,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       messenger.showSnackBar(SnackBar(
         backgroundColor: AppColors.error,
         behavior: SnackBarBehavior.floating,
-        content: Text('Could not print: $e'),
+        content: Text('Could not print. ${getFriendlyErrorMessage(e)}'),
       ));
     } finally {
       if (mounted) setState(() => _printingSheetFor = null);
@@ -704,7 +727,7 @@ class _ApplicationsViewState extends State<ApplicationsView> {
       messenger.showSnackBar(SnackBar(
         backgroundColor: AppColors.error,
         behavior: SnackBarBehavior.floating,
-        content: Text(e is ApiException ? e.message : 'Could not send: $e'),
+        content: Text(getFriendlyErrorMessage(e)),
       ));
     }
   }

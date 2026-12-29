@@ -56,7 +56,8 @@ void main() {
     await tester.tap(find.text('Failed students'));
     await tester.pumpAndSettle();
 
-    expect(find.text('down'), findsWidgets);
+    expect(find.textContaining('Something went wrong on our end'), findsOneWidget);
+    expect(find.byKey(const ValueKey('load_retry_button')), findsOneWidget);
     expect(tester.widget<ButtonStyleButton>(button('download_csv_button')).onPressed, isNull);
     expect(downloads, isEmpty);
     await getIt.reset();

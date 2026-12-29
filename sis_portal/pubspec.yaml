@@ -14,6 +14,8 @@ dependencies:
   firebase_auth: 5.5.1
   flutter_bloc: ^9.1.1
   get_it: ^8.0.2
+  http: ^1.2.0
+  clock: ^1.1.2
   web: ^1.1.0
 
   # One per area. Each is loaded only when somebody who uses it signs in (lib/views/area_view.dart).
@@ -30,7 +32,6 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^6.0.0
-  http: ^1.2.0
 
 flutter:
   uses-material-design: true

@@ -135,7 +135,7 @@ class _ClearanceViewState extends State<ClearanceView> {
       if (rows == null) return;
       await printStudentList(students: rows, scopeNote: _scopeNote(data));
     } catch (e) {
-      _toast('Could not print. $e', isError: true);
+      _toast('Could not print. ${getFriendlyErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }

@@ -122,7 +122,7 @@ class _ChangeCurriculumDialogState extends State<_ChangeCurriculumDialog> {
     super.initState();
     widget.repo.list(programId: widget.current.programId).then(
           (list) => mounted ? setState(() => _options = list) : null,
-          onError: (Object e) => mounted ? setState(() => _error = e is ApiException ? e.message : e.toString()) : null,
+          onError: (Object e) => mounted ? setState(() => _error = getFriendlyErrorMessage(e)) : null,
         );
   }
 
@@ -140,7 +140,7 @@ class _ChangeCurriculumDialogState extends State<_ChangeCurriculumDialog> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e is ApiException ? e.message : e.toString();
+          _error = getFriendlyErrorMessage(e);
         });
       }
     }

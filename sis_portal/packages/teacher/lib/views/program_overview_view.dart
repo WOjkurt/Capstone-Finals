@@ -46,6 +46,10 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
   List<ClassModel> _lastKnownClasses = [];
   bool _wasAssigning = false;
 
+  /// Why the terms could not be loaded. Without them the classes are not asked for: the server
+  /// would answer with every term's, and they would pass for this term's.
+  String? _termsError;
+
   @override
   void initState() {
     super.initState();
@@ -53,6 +57,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
   }
 
   Future<void> _initData() async {
+    if (_termsError != null) setState(() => _termsError = null);
     try {
       final repo = getIt<ClassRepository>();
       final terms = await repo.getTerms();
@@ -64,8 +69,9 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
           _selectedTermId = active?.termId;
         });
       }
-    } catch (_) {
-      // Proceed without terms if lookup fails
+    } catch (e, st) {
+      if (mounted) setState(() => _termsError = getFriendlyErrorMessage(e, st));
+      return;
     }
 
     if (mounted) {
@@ -110,12 +116,14 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
           title: 'Program Overview',
           subtitle:
               'Departmental curriculum oversight, faculty course distribution, and class monitoring.',
-          onRefresh: () => context.read<ProgramOverviewBloc>().add(
-            LoadProgramClassesEvent(
-              termId: _selectedTermId,
-              yearLevel: _selectedYearLevel,
-            ),
-          ),
+          onRefresh: _terms.isEmpty
+              ? _initData
+              : () => context.read<ProgramOverviewBloc>().add(
+                  LoadProgramClassesEvent(
+                    termId: _selectedTermId,
+                    yearLevel: _selectedYearLevel,
+                  ),
+                ),
           action: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -182,6 +190,13 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
               }
             },
             builder: (context, state) {
+              if (_termsError != null) {
+                return PageError(
+                  title: 'Failed to Load Terms',
+                  message: _termsError!,
+                  onRetry: _initData,
+                );
+              }
               // Resolve the class list from whichever state carries it.
               List<ClassModel> classes;
               bool isAssigning = false;
@@ -200,7 +215,7 @@ class _ProgramOverviewViewState extends State<ProgramOverviewView> {
                 classes = _lastKnownClasses;
               }
 
-              if (state is ProgramOverviewLoading) {
+              if (state is ProgramOverviewLoading || state is ProgramOverviewInitial) {
                 return const PageLoading(
                     message: 'Loading department classes...');
               }
@@ -1817,7 +1832,7 @@ class _ProgramClassDetailDialogState extends State<_ProgramClassDetailDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }

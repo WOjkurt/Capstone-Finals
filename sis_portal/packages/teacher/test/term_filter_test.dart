@@ -156,7 +156,7 @@ void main() {
     expect(find.text('IT 211'), findsOneWidget);
   });
 
-  testWidgets('the page still loads when the term lookup fails', (tester) async {
+  testWidgets('a failed term list is shown as a failure, and Try Again starts again from the terms', (tester) async {
     final failing = _FailingTermsRepository();
     await getIt.reset();
     getIt.registerSingleton<ClassRepository>(failing);
@@ -178,10 +178,18 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    // Falls back to every term rather than showing nothing.
-    expect(failing.requestedTermIds, [null]);
-    expect(find.byType(TermDropdown), findsNothing);
-    expect(find.text('IT 311'), findsOneWidget);
+    // Without a term the server answers with every class ever taught, so it is not asked.
+    expect(failing.requestedTermIds, isEmpty);
+    expect(find.text('IT 311'), findsNothing);
+    expect(find.text('Failed to load terms'), findsOneWidget);
+    expect(find.textContaining('terms unavailable'), findsNothing);
+
+    failing.down = false;
+    await tester.tap(find.text('Try Again'));
+    await tester.pumpAndSettle();
+    expect(failing.requestedTermIds, isNot(contains(null)));
+    expect(failing.requestedTermIds, isNotEmpty);
+    expect(find.text('Failed to load terms'), findsNothing);
   });
 }
 
@@ -194,5 +202,7 @@ class _FailingTermsRepository extends _FakeClassRepository {
 
   @override
   Future<List<AcademicTermModel>> getTerms() async =>
-      throw Exception('terms unavailable');
+      down ? throw Exception('terms unavailable') : super.getTerms();
+
+  bool down = true;
 }

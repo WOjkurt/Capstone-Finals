@@ -39,7 +39,7 @@ class _RecordsImportDialogState extends State<RecordsImportDialog> {
   bool _busy = false;
   String? _error;
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<RecordsImportResult?> _run({required bool dryRun, List<String>? years}) async {
     final grades = _grades;

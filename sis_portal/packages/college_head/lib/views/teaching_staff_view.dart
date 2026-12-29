@@ -110,6 +110,8 @@ class _TeachingStaffViewState extends State<TeachingStaffView> {
 
   Widget _list(FacultyState state, List<FacultyMember> staff) {
     if (state.isLoading) return const Center(child: CircularProgressIndicator());
+    // Nothing to show because it could not be loaded; the reason is above.
+    if (state.errorMessage != null && state.teachers.isEmpty) return const SizedBox.shrink();
     if (staff.isEmpty) {
       return EmptyState(
         icon: Icons.groups_outlined,

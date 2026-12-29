@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:sis_registrar_app/utils/error_handler.dart' show ApiException;
 import 'package:sis_registrar_app/injection.dart';
 import 'package:sis_registrar_app/models/grading_models.dart';
 import 'package:sis_registrar_app/models/setup_models.dart';
@@ -45,7 +46,7 @@ class FakeCreditRepo implements CreditedSubjectRepository {
     bool crossEnrollment = false,
     String? termId,
   }) async {
-    if (failWith != null) throw Exception(failWith);
+    if (failWith != null) throw ApiException(statusCode: 400, message: failWith!);
     lastCreate = {
       'subjectId': subjectId, 'school': sourceSchool, 'code': sourceSubjectCode, 'grade': grade, 'sy': schoolYear,
       'units': '$creditedUnits', 'cross': '$crossEnrollment', 'termId': termId,
@@ -68,7 +69,7 @@ class FakeCreditRepo implements CreditedSubjectRepository {
     bool crossEnrollment = false,
     String? termId,
   }) async {
-    if (failWith != null) throw Exception(failWith);
+    if (failWith != null) throw ApiException(statusCode: 400, message: failWith!);
     lastUpdate = {
       'id': creditedSubjectId, 'subjectId': subjectId, 'school': sourceSchool, 'code': sourceSubjectCode,
       'grade': grade, 'sy': schoolYear, 'units': '$creditedUnits', 'cross': '$crossEnrollment', 'termId': termId,

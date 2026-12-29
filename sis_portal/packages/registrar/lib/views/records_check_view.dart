@@ -61,7 +61,7 @@ class _RecordsCheckViewState extends State<RecordsCheckView> {
       final d = await (widget.load ?? ((id) => getIt<StudentRecordRepository>().recordsCheck(programId: id)))(_programId);
       if (mounted) setState(() => _data = d);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }

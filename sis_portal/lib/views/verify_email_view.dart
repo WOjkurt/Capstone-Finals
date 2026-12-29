@@ -153,10 +153,10 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
                 const SizedBox(height: 16),
 
                 // Title
-                const Text(
-                  'Check your school email',
+                Text(
+                  widget.state.emailSent ? 'Check your school email' : 'Verify your school email',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
                     color: Color(0xFF1E293B),
@@ -166,7 +166,9 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
 
                 // Description
                 Text(
-                  widget.state.email.isNotEmpty
+                  !widget.state.emailSent
+                      ? widget.state.email
+                      : widget.state.email.isNotEmpty
                       ? 'We sent a verification link to:\n${widget.state.email}'
                       : 'We sent a verification link to your DBTC school email.',
                   textAlign: TextAlign.center,

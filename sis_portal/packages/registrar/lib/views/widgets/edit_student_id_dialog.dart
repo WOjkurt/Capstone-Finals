@@ -62,7 +62,7 @@ class _EditStudentIdDialogState extends State<EditStudentIdDialog> {
       if (mounted) {
         setState(() {
           _saving = false;
-          _error = e is ApiException ? e.message : e.toString();
+          _error = getFriendlyErrorMessage(e);
         });
       }
     }

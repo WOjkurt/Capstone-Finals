@@ -24,6 +24,9 @@ const double _kCompactBelow = 1280.0;
 /// Signed out after this long with no taps, clicks or typing (shared or lab computers).
 const Duration idleTimeout = Duration(minutes: 15);
 
+/// How long before that the student is asked whether they are still there.
+const Duration idleWarning = Duration(minutes: 1);
+
 class MainLayoutView extends StatefulWidget {
   final AuthenticatedState auth;
 
@@ -100,7 +103,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
           child: ClearanceStatusView(userId: widget.auth.userId),
         );
       case 'Enrollment':
-        return const EnrollmentView();
+        return EnrollmentView(userId: widget.auth.userId);
       case 'Profile':
         return BlocProvider<ProfileBloc>(
           create: (_) => getIt<ProfileBloc>(),
@@ -126,9 +129,11 @@ class _MainLayoutViewState extends State<MainLayoutView> {
 
     return IdleSignOut(
       timeout: idleTimeout,
+      warnBefore: idleWarning,
       store: PrefsLastActivityStore(),
       restored: widget.auth.restored,
-      onTimeout: () => context.read<AuthBloc>().add(LogoutRequested()),
+      onTimeout: () => context.read<AuthBloc>().add(IdleTimedOut(idleTimeout)),
+      onSignOut: () => context.read<AuthBloc>().add(LogoutRequested()),
       child: LayoutBuilder(
       builder: (context, constraints) {
         final isWide = constraints.maxWidth >= _kSidebarBreakpoint;

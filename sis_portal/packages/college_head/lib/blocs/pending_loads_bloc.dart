@@ -185,7 +185,8 @@ class PendingLoadsBloc extends Bloc<PendingLoadsEvent, PendingLoadsState> {
   Future<void> _onRefreshed(
       PendingLoadsRefreshed event, Emitter<PendingLoadsState> emit) async {
     final termId = state.selectedTermId;
-    if (termId == null) return;
+    // The first load failed, so there is no term to refresh: start again.
+    if (termId == null) return _onStarted(PendingLoadsStarted(), emit);
     await _load(termId, emit);
   }
 

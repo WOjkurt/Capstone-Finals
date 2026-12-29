@@ -4,6 +4,7 @@ import '../../models/class_models.dart';
 import '../../models/setup_models.dart';
 import '../../repositories/class_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
 
 class OpenTermDialog extends StatefulWidget {
   final List<AcademicTermModel> terms;
@@ -129,7 +130,7 @@ class _OpenTermDialogState extends State<OpenTermDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString().replaceFirst('ApiException: ', '');
+          _errorMessage = getFriendlyErrorMessage(e);
           _isPreviewLoading = false;
         });
       }
@@ -180,7 +181,7 @@ class _OpenTermDialogState extends State<OpenTermDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _errorMessage = e.toString().replaceFirst('ApiException: ', '');
+          _errorMessage = getFriendlyErrorMessage(e);
           _isConfirmLoading = false;
         });
       }

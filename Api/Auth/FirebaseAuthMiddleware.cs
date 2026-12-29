@@ -29,6 +29,20 @@ public class FirebaseAuthMiddleware
                 $"Sign-in blocked for {email}: {reason}");
     }
 
+    /// <summary>
+    /// The token could not be checked, which says nothing about the token. Not a 401: the portal signs
+    /// a person out on a 401, so one failed call to Google would sign out everybody.
+    /// </summary>
+    private Task AnswerNotCheckedAsync(HttpContext context, Exception ex)
+    {
+        _logger.LogError(ex, "The token could not be checked");
+        context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+        return context.Response.WriteAsJsonAsync(new
+        {
+            message = "Sign-in could not be checked right now. Please try again."
+        });
+    }
+
     public async Task InvokeAsync(HttpContext context, AppDbContext db, IConfiguration configuration)
     {
         string? authHeader = context.Request.Headers["Authorization"].FirstOrDefault();
@@ -60,6 +74,12 @@ public class FirebaseAuthMiddleware
         {
             decodedToken = await _verifier.VerifyIdTokenAsync(token, checkRevoked: true);
         }
+        // Google could not be asked. A null code from the SDK also arrives as CertificateFetchFailed.
+        catch (TokenVerificationException ex) when (ex.AuthErrorCode == AuthErrorCode.CertificateFetchFailed)
+        {
+            await AnswerNotCheckedAsync(context, ex);
+            return;
+        }
         catch (TokenVerificationException ex)
         {
             _logger.LogWarning("Token verification failed: {AuthErrorCode} — {Message}", ex.AuthErrorCode, ex.Message);
@@ -74,13 +94,7 @@ public class FirebaseAuthMiddleware
         }
         catch (Exception ex)
         {
-            _logger.LogError(ex, "Unexpected error during token verification");
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            context.Response.ContentType = "application/json";
-            await context.Response.WriteAsJsonAsync(new
-            {
-                error = "invalid_token"
-            });
+            await AnswerNotCheckedAsync(context, ex);
             return;
         }
 

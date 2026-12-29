@@ -40,7 +40,7 @@ class _CreditsImportDialogState extends State<CreditsImportDialog> {
     try {
       return await _repo.importCredits(fileName: file.name, bytes: file.bytes, dryRun: dryRun);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
       return null;
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -58,7 +58,7 @@ class _CreditsImportDialogState extends State<CreditsImportDialog> {
       final result = await _run(dryRun: true);
       if (mounted) setState(() => _preview = result);
     } catch (e) {
-      setState(() => _error = e.toString());
+      setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 

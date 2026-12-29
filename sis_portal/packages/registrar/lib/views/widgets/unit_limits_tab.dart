@@ -40,7 +40,7 @@ class _UnitLimitsTabState extends State<UnitLimitsTab> {
     super.dispose();
   }
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   void _show(UnitLimitSettings s) {
     _showSummer(s);
@@ -358,7 +358,7 @@ class _DeansListRulesSectionState extends State<DeansListRulesSection> {
       final r = await getIt<SchoolSettingsRepository>().getDeansListRules();
       if (mounted) setState(() => _show(r));
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -380,7 +380,7 @@ class _DeansListRulesSectionState extends State<DeansListRulesSection> {
       setState(() => _show(r));
       toast('Dean\'s list rules saved.');
     } catch (e) {
-      if (mounted) toast(e is ApiException ? e.message : e.toString(), error: true);
+      if (mounted) toast(getFriendlyErrorMessage(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -469,7 +469,7 @@ class _GradeWithholdingSectionState extends State<GradeWithholdingSection> {
       final r = await getIt<SchoolSettingsRepository>().getGradeWithholding();
       if (mounted) setState(() => _saved = r);
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -493,7 +493,7 @@ class _GradeWithholdingSectionState extends State<GradeWithholdingSection> {
         messenger
           ..hideCurrentSnackBar()
           ..showSnackBar(SnackBar(
-            content: Text(e is ApiException ? e.message : e.toString()),
+            content: Text(getFriendlyErrorMessage(e)),
             backgroundColor: AppColors.error,
           ));
       }

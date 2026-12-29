@@ -62,7 +62,7 @@ class _ShiftProgramDialogState extends State<ShiftProgramDialog> {
     super.dispose();
   }
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<void> _load() async {
     try {

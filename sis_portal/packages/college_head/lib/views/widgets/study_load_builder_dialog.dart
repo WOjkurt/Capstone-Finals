@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../utils/numbers.dart';
 import 'ui.dart';
 import 'window_message.dart';
+import '../../utils/error_handler.dart';
 
 class StudyLoadBuilderDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -205,7 +206,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
       if (termId != _selectedTermId) return;
       if (mounted) {
         setState(() {
-          _loadError = e.toString();
+          _loadError = getFriendlyErrorMessage(e);
           _isLoadingItems = false;
         });
       }
@@ -500,7 +501,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
     } catch (e) {
       if (mounted) {
         setState(() => _isSubmitting = false);
-        showWindowMessage(context, 'Enrollment failed: $e', error: true);
+        showWindowMessage(context, 'Enrollment failed: ${getFriendlyErrorMessage(e)}', error: true);
       }
     }
   }
@@ -892,7 +893,7 @@ class _StudyLoadBuilderDialogState extends State<StudyLoadBuilderDialog> {
         widget.onEnrolled?.call();
       } catch (e) {
         if (mounted) {
-          showWindowMessage(context, 'Force enrollment failed: $e', error: true);
+          showWindowMessage(context, 'Force enrollment failed: ${getFriendlyErrorMessage(e)}', error: true);
         }
       }
     }

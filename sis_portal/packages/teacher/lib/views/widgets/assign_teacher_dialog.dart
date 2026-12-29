@@ -5,6 +5,7 @@ import '../../models/class_models.dart';
 import '../../models/grading_models.dart';
 import '../../repositories/grading_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
 
 /// Shared dialog for assigning, reassigning, or removing teacher assignments for a class.
 class AssignTeacherDialog extends StatefulWidget {
@@ -72,7 +73,7 @@ class _AssignTeacherDialogState extends State<AssignTeacherDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _searchError = e.toString();
+          _searchError = getFriendlyErrorMessage(e);
           _isSearching = false;
         });
       }

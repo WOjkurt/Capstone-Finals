@@ -25,14 +25,10 @@ class AuthService {
     return await user.getIdToken();
   }
 
-  Future<UserCredential> signUp(String email, String password) async {
-    final cred = await _auth.createUserWithEmailAndPassword(
-      email: email,
-      password: password,
-    );
-    await cred.user?.sendEmailVerification();
-    return cred;
-  }
+  /// Creates the account only. The verification email is a separate step, [sendEmailVerification]:
+  /// when it fails the account still exists, and the person has to be told so.
+  Future<UserCredential> signUp(String email, String password) =>
+      _auth.createUserWithEmailAndPassword(email: email, password: password);
 
   Future<void> sendEmailVerification() async {
     final user = _auth.currentUser;

@@ -57,7 +57,7 @@ class _ActivityLogBrowserState extends State<ActivityLogBrowser> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e is ApiException ? e.message : e.toString();
+          _error = getFriendlyErrorMessage(e);
           _loading = false;
         });
       }

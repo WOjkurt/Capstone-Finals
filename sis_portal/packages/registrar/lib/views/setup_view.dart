@@ -22,6 +22,7 @@ import '../utils/study_load_pdf.dart' show loadSchoolLogo, printPdf;
 import '../services/current_term.dart';
 import '../utils/numbers.dart';
 import 'widgets/table_style.dart';
+import '../utils/error_handler.dart';
 
 
 /// Destructive actions keep a red label while matching every other button's size and shape.
@@ -228,7 +229,8 @@ class _ProgramsTabState extends State<_ProgramsTab> {
   SetupState get state => widget.state;
 
   /// Curricula per program, newest first (empty when the API isn't available, e.g. in some tests).
-  Map<int, List<CurriculumModel>> _curricula = const {};
+  /// Null when the list could not be loaded, which is not the same as having none.
+  Map<int, List<CurriculumModel>>? _curricula = const {};
 
   @override
   void initState() {
@@ -256,12 +258,17 @@ class _ProgramsTabState extends State<_ProgramsTab> {
       if (mounted) setState(() => _curricula = byProgram);
     } catch (_) {
       // The table still works without the curriculum years.
+      if (mounted) setState(() => _curricula = null);
     }
   }
 
   /// "SY 2026-2027 (newest) · SY 2021-2022"; tapping opens the Curricula tab.
   Widget _curriculaCell(AcademicProgramModel p) {
-    final list = _curricula[p.programId] ?? const <CurriculumModel>[];
+    final curricula = _curricula;
+    if (curricula == null) {
+      return const Text('Could not be loaded', style: TextStyle(color: AppColors.textMuted, fontSize: 13));
+    }
+    final list = curricula[p.programId] ?? const <CurriculumModel>[];
     if (list.isEmpty) {
       return const Text('No curriculum yet', style: TextStyle(color: AppColors.textMuted, fontSize: 13));
     }
@@ -2050,7 +2057,7 @@ class _ClassesTabState extends State<_ClassesTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error),
         );
       }
     } finally {
@@ -2088,7 +2095,7 @@ class _ClassesTabState extends State<_ClassesTab> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error),
         );
       }
     } finally {
@@ -2161,7 +2168,7 @@ class _ClassesTabState extends State<_ClassesTab> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }

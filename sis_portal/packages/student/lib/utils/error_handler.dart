@@ -55,7 +55,10 @@ String getFriendlyErrorMessage(dynamic error, [StackTrace? stackTrace]) {
       if (body.contains('account_inactive')) {
         return 'This account is inactive. Please contact the school administrator.';
       }
-      // Generic 403 (e.g. wrong role — handled via AccessDeniedState in the bloc).
+      // The server's own sentence says what is not allowed and who can do it.
+      if (body.contains(' ') && !body.startsWith('Access denied') && !body.contains('{') && !body.contains('<html')) {
+        return body;
+      }
       return 'Access denied — contact your administrator.';
     }
 
@@ -101,6 +104,8 @@ String getFriendlyErrorMessage(dynamic error, [StackTrace? stackTrace]) {
         return 'Invalid email or password. Please check your credentials and try again.';
       case 'email-already-in-use':
         return 'An account already exists with this email address. Please sign in instead.';
+      case 'weak-password':
+        return 'That password is too easy to guess. Use at least 6 characters.';
       case 'network-request-failed':
         return "Can't connect right now. Please check your internet connection and try again.";
       case 'too-many-requests':

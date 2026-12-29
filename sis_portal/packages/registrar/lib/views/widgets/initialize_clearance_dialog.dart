@@ -4,6 +4,7 @@ import '../../models/grading_models.dart';
 import '../../models/setup_models.dart';
 import '../../repositories/enrollment_repository.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/error_handler.dart';
 
 class InitializeClearanceDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -76,7 +77,7 @@ class _InitializeClearanceDialogState extends State<InitializeClearanceDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoadingTerms = false;
         });
       }

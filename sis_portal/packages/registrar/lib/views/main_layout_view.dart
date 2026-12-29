@@ -297,7 +297,7 @@ class _MainLayoutViewState extends State<MainLayoutView> {
         state.unprocessedResponsesCount +
             state.pendingApplicationsCount +
             state.approvedApplicationsCount,
-      'pendingLoads' => state.pendingLoadsCount,
+      'pendingLoads' => state.pendingLoadsCount ?? 0,
       _ => 0,
     };
   }

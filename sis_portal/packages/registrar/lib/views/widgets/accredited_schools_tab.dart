@@ -28,7 +28,7 @@ class _AccreditedSchoolsTabState extends State<AccreditedSchoolsTab> {
     _load();
   }
 
-  String _message(Object e) => e is ApiException ? e.message : e.toString();
+  String _message(Object e) => getFriendlyErrorMessage(e);
 
   Future<void> _load() async {
     setState(() => _error = null);

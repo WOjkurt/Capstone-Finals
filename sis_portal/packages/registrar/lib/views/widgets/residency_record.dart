@@ -114,7 +114,7 @@ class _ResidencyRecordState extends State<ResidencyRecord> {
         _standing = results[3] as Standing?;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e is ApiException ? e.message : e.toString());
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
     }
   }
 
@@ -144,7 +144,7 @@ class _ResidencyRecordState extends State<ResidencyRecord> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Could not print: $e'), backgroundColor: AppColors.error),
+          SnackBar(content: Text('Could not print. ${getFriendlyErrorMessage(e)}'), backgroundColor: AppColors.error),
         );
       }
     } finally {

@@ -92,6 +92,10 @@ class _AccountingViewState extends State<AccountingView> {
   String? _enrolleesTermId;
   bool _loadingEnrollees = false;
   String? _enrolleesError;
+
+  /// Without the terms there is no list to ask for, so this is shown in its place.
+  String? _termsError;
+  bool _loadingTerms = false;
   int _enrolleesSeq = 0;
   final _enrolleeSearchController = TextEditingController();
 
@@ -116,6 +120,10 @@ class _AccountingViewState extends State<AccountingView> {
   }
 
   Future<void> _loadTerms() async {
+    setState(() {
+      _loadingTerms = true;
+      _termsError = null;
+    });
     try {
       final terms = await _payments.terms();
       if (!mounted) return;
@@ -126,9 +134,11 @@ class _AccountingViewState extends State<AccountingView> {
             (terms.isNotEmpty ? terms.first.termId : null);
       });
       _loadEnrollees();
-    } on ApiException catch (e) {
+    } catch (e, st) {
       if (!mounted) return;
-      setState(() => _error = e.message);
+      setState(() => _termsError = getFriendlyErrorMessage(e, st));
+    } finally {
+      if (mounted) setState(() => _loadingTerms = false);
     }
   }
 
@@ -248,9 +258,6 @@ class _AccountingViewState extends State<AccountingView> {
           _filterYear = null;
         }
       });
-    } on ApiException catch (e) {
-      if (!mounted || mine != _enrolleesSeq) return;
-      setState(() => _enrolleesError = e.message);
     } catch (e, st) {
       // Anything else -- a dropped connection, an older API that does not know this route --
       // must still leave the screen usable, with "All students" one tap away.
@@ -295,7 +302,6 @@ class _AccountingViewState extends State<AccountingView> {
         _detailError = null;
         _applicant = e;
         _feePaid = e.enrollmentFeePaid;
-        _error = null;
       });
       return;
     }
@@ -336,9 +342,12 @@ class _AccountingViewState extends State<AccountingView> {
       final results = await _accounting.searchStudents(query);
       if (!mounted || mine != _searchSeq) return;
       setState(() => _results = results);
-    } on ApiException catch (e) {
+    } catch (e, st) {
       if (!mounted || mine != _searchSeq) return;
-      setState(() => _error = e.message);
+      setState(() {
+        _results = const []; // whoever the last search found is not an answer to this one
+        _error = getFriendlyErrorMessage(e, st);
+      });
     } finally {
       if (mounted && mine == _searchSeq) setState(() => _searching = false);
     }
@@ -363,7 +372,6 @@ class _AccountingViewState extends State<AccountingView> {
       _studentPayments = const [];
       _loadingHolds = true;
       _detailError = null;
-      _error = null;
       _form = null;
       _plan = null;
       _feePaid = false;
@@ -537,7 +545,7 @@ class _AccountingViewState extends State<AccountingView> {
         hasOpenHold: _openUnpaidHold != null,
       ));
     } catch (e) {
-      _toast('Could not print. $e', isError: true);
+      _toast('Could not print. ${getFriendlyErrorMessage(e)}', isError: true);
     }
   }
 
@@ -599,7 +607,7 @@ class _AccountingViewState extends State<AccountingView> {
       if (rows == null) return;
       await printTermPaymentReport(termLabel: term.label, rows: rows);
     } catch (e) {
-      _toast('Could not print the report. $e', isError: true);
+      _toast('Could not print the report. ${getFriendlyErrorMessage(e)}', isError: true);
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -885,9 +893,9 @@ class _AccountingViewState extends State<AccountingView> {
                     ),
                   ),
                 ]),
-                if (_enrolleesError != null) ...[
+                if (_termsError ?? _enrolleesError case final error?) ...[
                   const SizedBox(height: 8),
-                  Text(_enrolleesError!, style: const TextStyle(fontSize: 12, color: AppColors.error)),
+                  Text(error, style: const TextStyle(fontSize: 12, color: AppColors.error)),
                 ],
                 const SizedBox(height: 4),
                 Row(children: [
@@ -905,7 +913,11 @@ class _AccountingViewState extends State<AccountingView> {
                     tooltip: 'Refresh',
                     visualDensity: VisualDensity.compact,
                     icon: const Icon(Icons.refresh, size: 18),
-                    onPressed: _loadingEnrollees || _termId == null ? null : _loadEnrollees,
+                    onPressed: _loadingEnrollees || _loadingTerms
+                        ? null
+                        : _termId == null
+                        ? _loadTerms
+                        : _loadEnrollees,
                   ),
                 ]),
               ],
@@ -926,9 +938,9 @@ class _AccountingViewState extends State<AccountingView> {
           hasScrollBody: false,
           child: _emptyState(
             Icons.how_to_reg_outlined,
-            _loadingEnrollees && _enrollees == null
+            (_loadingEnrollees || _loadingTerms) && _enrollees == null
                 ? 'Loading...'
-                : _enrollees == null && _enrolleesError != null
+                : _enrollees == null && (_termsError ?? _enrolleesError) != null
                     // A failed load is not an empty term: the reason is shown above the list.
                     ? 'The list could not be loaded.'
                     : none
@@ -1081,6 +1093,9 @@ class _AccountingViewState extends State<AccountingView> {
         Icons.search_outlined,
         _searching
             ? 'Searching...'
+            : _error != null
+            // The reason is shown above the list.
+            ? 'The list could not be loaded.'
             : _searchController.text.trim().isEmpty
                 ? 'Search for a student by name or student number.'
                 : 'No students found matching "${_searchController.text.trim()}".',

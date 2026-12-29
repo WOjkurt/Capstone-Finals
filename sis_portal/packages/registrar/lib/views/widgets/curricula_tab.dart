@@ -12,7 +12,7 @@ import 'status_badge.dart';
 import 'table_style.dart';
 import 'import_window_parts.dart';
 
-String _message(Object e) => e is ApiException ? e.message : e.toString();
+String _message(Object e) => getFriendlyErrorMessage(e);
 
 /// Setup → Curricula: the curriculum versions of each program. New students get the newest curriculum in
 /// effect when they start; students already enrolled keep theirs until they graduate.

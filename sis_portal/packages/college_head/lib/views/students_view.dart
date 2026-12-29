@@ -121,6 +121,9 @@ class _StudentsViewState extends State<StudentsView> {
             if (state.irregularError != null)
               _notice('Irregular standing could not be loaded, so no one is marked irregular. '
                   '${state.irregularError}'),
+            // Open needs a term, so the grey buttons are explained.
+            if (!state.isLoading && state.terms.isEmpty && state.errorMessage != null && state.students.isNotEmpty)
+              _notice('The terms could not be loaded, so study loads cannot be opened. ${state.errorMessage}'),
             Expanded(child: _buildList(state, visible)),
           ],
         );

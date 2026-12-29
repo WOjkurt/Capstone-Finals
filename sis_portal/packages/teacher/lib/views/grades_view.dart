@@ -14,6 +14,7 @@ import 'widgets/page_states.dart';
 import 'widgets/status_badge.dart';
 import 'widgets/term_dropdown.dart';
 import '../utils/numbers.dart';
+import '../utils/error_handler.dart';
 
 class GradesView extends StatefulWidget {
   final AuthenticatedState auth;
@@ -54,6 +55,10 @@ class _GradesViewState extends State<GradesView> {
 
   /// Start on the active term rather than every term ever taught.
   Future<void> _initData() async {
+    setState(() {
+      _isLoadingClasses = true;
+      _classesError = null;
+    });
     try {
       final terms = await getIt<ClassRepository>().getTerms();
       final active =
@@ -64,11 +69,22 @@ class _GradesViewState extends State<GradesView> {
           _selectedTermId = active?.termId;
         });
       }
-    } catch (_) {
-      // Without terms the page still works; it just shows every term.
+    } catch (e, st) {
+      // Without the terms the server would answer with every class ever taught, as if they were
+      // this term's.
+      if (mounted) {
+        setState(() {
+          _classesError = getFriendlyErrorMessage(e, st);
+          _isLoadingClasses = false;
+        });
+      }
+      return;
     }
     if (mounted) await _fetchClasses();
   }
+
+  /// Refresh and Retry. Starts from the terms when they are what failed.
+  Future<void> _reload() => _terms.isEmpty ? _initData() : _fetchClasses();
 
   Future<void> _fetchClasses() async {
     final mine = ++_fetchSeq;
@@ -119,7 +135,7 @@ class _GradesViewState extends State<GradesView> {
     } catch (e) {
       if (!mounted || mine != _fetchSeq) return;
       setState(() {
-        _classesError = e.toString();
+        _classesError = getFriendlyErrorMessage(e);
         _isLoadingClasses = false;
       });
     }
@@ -149,7 +165,7 @@ class _GradesViewState extends State<GradesView> {
       // Not in the list on screen (another term, or the list is still loading): load it again,
       // finding the class wherever it is. Before, the old class simply stayed on screen.
       _pendingClassId = wanted;
-      _fetchClasses();
+      _reload();
     }
   }
 
@@ -176,7 +192,7 @@ class _GradesViewState extends State<GradesView> {
         PageHeader(
           title: 'Grades',
           subtitle: 'Input, calculate, and submit student midterm and final grades.',
-          onRefresh: _fetchClasses,
+          onRefresh: _reload,
           action: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -276,7 +292,7 @@ class _GradesViewState extends State<GradesView> {
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
-                onPressed: _fetchClasses,
+                onPressed: _reload,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: const Color(0xFFDC2626),
                   foregroundColor: Colors.white,

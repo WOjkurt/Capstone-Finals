@@ -4,6 +4,7 @@ import '../../models/grading_models.dart';
 import '../../repositories/grades_repository.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/numbers.dart';
+import '../../utils/error_handler.dart';
 
 /// How a class is doing, derived from its grade rows.
 ///
@@ -114,7 +115,7 @@ class _ClassGradeSummaryState extends State<ClassGradeSummary> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }

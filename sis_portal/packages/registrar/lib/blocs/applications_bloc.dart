@@ -253,7 +253,9 @@ class ApplicationsBloc extends Bloc<ApplicationsEvent, ApplicationsState> {
         terms: results[2] as List<AcademicTermModel>,
       ));
     } catch (e, st) {
-      emit(ApplicationsError(getFriendlyErrorMessage(e, st)));
+      // What was asked for goes with it, so trying again asks for the same list.
+      emit(ApplicationsError(getFriendlyErrorMessage(e, st),
+          statusFilter: event.statusFilter, filters: event.filters));
     }
   }
 

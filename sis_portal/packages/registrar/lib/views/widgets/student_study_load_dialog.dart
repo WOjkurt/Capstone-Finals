@@ -20,6 +20,7 @@ import '../../utils/formatters.dart';
 import '../../utils/student_record_pdf.dart';
 import 'record_table.dart';
 import 'window_message.dart';
+import '../../utils/error_handler.dart';
 
 class StudentStudyLoadDialog extends StatefulWidget {
   final UserSearchResultModel student;
@@ -112,7 +113,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          _error = e.toString();
+          _error = getFriendlyErrorMessage(e);
           _isLoading = false;
         });
       }
@@ -137,7 +138,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await getIt<DocumentRepository>().recordPrinted(widget.student.userId, documentKind: DocumentKinds.enrollmentSheet);
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Could not print: $e', error: true);
+        showWindowMessage(context, 'Could not print. ${getFriendlyErrorMessage(e)}', error: true);
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);
@@ -219,7 +220,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
         setState(() {
           _updatingStudyLoadId = null;
         });
-        showWindowMessage(context, 'Failed to update status: $e', error: true);
+        showWindowMessage(context, 'Failed to update status: ${getFriendlyErrorMessage(e)}', error: true);
       }
     }
   }
@@ -248,7 +249,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       }
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Failed to finalize: $e', error: true);
+        showWindowMessage(context, 'Failed to finalize: ${getFriendlyErrorMessage(e)}', error: true);
       }
     } finally {
       if (mounted) {
@@ -279,7 +280,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       }
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Failed to finalize ${load.subjectCode}: $e', error: true);
+        showWindowMessage(context, 'Failed to finalize ${load.subjectCode}: ${getFriendlyErrorMessage(e)}', error: true);
       }
     } finally {
       if (mounted) {
@@ -339,7 +340,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       }
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Failed to reject: $e', error: true);
+        showWindowMessage(context, 'Failed to reject: ${getFriendlyErrorMessage(e)}', error: true);
       }
     } finally {
       if (mounted) {
@@ -853,7 +854,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await _fetchChanges();
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Could not dismiss: $e', error: true);
+        showWindowMessage(context, 'Could not dismiss. ${getFriendlyErrorMessage(e)}', error: true);
       }
     }
   }
@@ -918,7 +919,7 @@ class _StudentStudyLoadDialogState extends State<StudentStudyLoadDialog> {
       await printPdf(bytes, 'Adding_Dropping_$safeName.pdf');
     } catch (e) {
       if (mounted) {
-        showWindowMessage(context, 'Could not print: $e', error: true);
+        showWindowMessage(context, 'Could not print. ${getFriendlyErrorMessage(e)}', error: true);
       }
     } finally {
       if (mounted) setState(() => _isPrinting = false);

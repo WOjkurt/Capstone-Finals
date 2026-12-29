@@ -95,8 +95,20 @@ class _DashboardTodayState extends State<DashboardToday> with CurrentTermUser {
         ],
       ),
       child: rows == null
-          ? const Text('Enrollment numbers are not available right now.',
-              style: TextStyle(color: AppColors.textSecondary))
+          ? Row(
+              children: [
+                const Expanded(
+                  child: Text('Enrollment numbers are not available right now.',
+                      style: TextStyle(color: AppColors.textSecondary)),
+                ),
+                if (currentTerm.loadError != null)
+                  TextButton(
+                    key: const ValueKey('dashboard_term_retry'),
+                    onPressed: () => currentTerm.load(force: true),
+                    child: const Text('Retry'),
+                  ),
+              ],
+            )
           : rows.isEmpty
               ? const Text('No students enrolled in this term yet.', style: TextStyle(color: AppColors.textSecondary))
               : Column(

@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:clock/clock.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Where the time of the student's last activity is kept, so a tab the browser reloads still knows it.
@@ -42,7 +42,13 @@ class PrefsLastActivityStore implements LastActivityStore {
 /// countdown stops while the computer sleeps and starts again when the browser reloads the tab.
 class IdleSignOut extends StatefulWidget {
   final Duration timeout;
+
+  /// Asks "Still there?" this long before signing out. Zero asks nothing.
+  final Duration warnBefore;
   final VoidCallback onTimeout;
+
+  /// The student chose to sign out when asked. Without it, that counts as a timeout.
+  final VoidCallback? onSignOut;
   final Widget child;
 
   /// Remembers the last activity across a reload. Null keeps it in memory only.
@@ -60,6 +66,8 @@ class IdleSignOut extends StatefulWidget {
     required this.timeout,
     required this.onTimeout,
     required this.child,
+    this.warnBefore = Duration.zero,
+    this.onSignOut,
     this.store,
     this.restored = false,
     this.checkEvery = const Duration(seconds: 1),
@@ -75,6 +83,10 @@ class _IdleSignOutState extends State<IdleSignOut> with WidgetsBindingObserver {
   Timer? _ticker;
   bool _active = false;
   bool _signedOut = false;
+
+  /// Seconds left, while the question is on screen.
+  final _secondsLeft = ValueNotifier<int>(0);
+  bool _asking = false;
 
   @override
   void initState() {
@@ -101,6 +113,7 @@ class _IdleSignOutState extends State<IdleSignOut> with WidgetsBindingObserver {
     _ticker?.cancel();
     HardwareKeyboard.instance.removeHandler(_onKey);
     WidgetsBinding.instance.removeObserver(this);
+    _secondsLeft.dispose();
     super.dispose();
   }
 
@@ -118,6 +131,12 @@ class _IdleSignOutState extends State<IdleSignOut> with WidgetsBindingObserver {
     if (_signedOut) return;
     // Back after the limit: the next tap must not count as activity before the check sees it.
     if (_check()) return;
+    // The question has its own buttons.
+    if (_asking) return;
+    _stay();
+  }
+
+  void _stay() {
     _active = true;
     _last = clock.now();
     // Pointer moves arrive many times a second; storing once every few seconds is enough.
@@ -132,11 +151,63 @@ class _IdleSignOutState extends State<IdleSignOut> with WidgetsBindingObserver {
   /// Signs out when the limit has passed. Returns whether it did.
   bool _check() {
     if (_signedOut || !mounted) return _signedOut;
-    if (clock.now().difference(_last) < widget.timeout) return false;
+    final left = widget.timeout - clock.now().difference(_last);
+    if (left > Duration.zero) {
+      if (left <= widget.warnBefore) {
+        _secondsLeft.value = (left.inMilliseconds / 1000).ceil();
+        if (!_asking) _ask();
+      }
+      return false;
+    }
+    _finish(widget.onTimeout);
+    return true;
+  }
+
+  void _finish(VoidCallback signOut) {
     _signedOut = true;
     _ticker?.cancel();
-    widget.onTimeout();
-    return true;
+    if (_asking) Navigator.of(context, rootNavigator: true).pop();
+    signOut();
+  }
+
+  Future<void> _ask() async {
+    _asking = true;
+    final leave = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        key: const ValueKey('idle_warning'),
+        title: const Text('Still there?'),
+        content: ValueListenableBuilder<int>(
+          valueListenable: _secondsLeft,
+          builder: (_, seconds, _) =>
+              Text('You will be signed out in $seconds second${seconds == 1 ? '' : 's'}.'),
+        ),
+        actions: [
+          TextButton(
+            key: const ValueKey('idle_sign_out_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Sign out'),
+          ),
+          FilledButton(
+            key: const ValueKey('idle_stay_button'),
+            autofocus: true,
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Stay signed in'),
+          ),
+        ],
+      ),
+    );
+    _asking = false;
+    if (!mounted || _signedOut) return;
+    // The computer may have slept while the question was open. Not _check(): inside the last minute
+    // that would only ask again.
+    if (clock.now().difference(_last) >= widget.timeout) {
+      _finish(widget.onTimeout);
+    } else if (leave == true) {
+      _finish(widget.onSignOut ?? widget.onTimeout);
+    } else {
+      _stay();
+    }
   }
 
   @override
