@@ -74,10 +74,15 @@ public class PublicEnrollmentPostgresTests
                 EnrollmentOpensOn = new DateOnly(_year, 6, 1),
                 EnrollmentClosesOn = new DateOnly(_year, 6, 30),
             });
+            if (!await db.AcademicPrograms.AnyAsync(p => p.ProgramCode == Course))
+            {
+                db.AcademicPrograms.Add(new AcademicProgram { ProgramCode = Course, ProgramName = "Public form test", Major = "Testing" });
+            }
             await db.SaveChangesAsync();
         });
     }
 
+    private const string Course = "PUBFORM";
     private string _email = string.Empty;
 
     private CreateEnrollmentResponseDto Application(string? first = null, string? email = null) => new()
@@ -88,10 +93,14 @@ public class PublicEnrollmentPostgresTests
             FirstName = first ?? "Ana",
             LastName = "Cruz",
             StudentType = 1,
-            IncomingCourse = "BSIT",
+            IncomingCourse = Course,
+            Sex = "Female",
+            CivilStatus = "Single",
+            Nationality = "Filipino",
             MobileNumber = "09171234567",
-            DateOfBirth = "2005-03-14",
-            YearGraduated = "2024",
+            DateOfBirth = $"{_year - 20}-03-14",
+            LastSchoolAttended = "Abellana National School",
+            YearGraduated = $"{_year - 1}-01-01",
             Barangay = "Pardo",
             CityMunicipality = "Cebu City",
             Province = "Cebu",
@@ -130,7 +139,7 @@ public class PublicEnrollmentPostgresTests
         Assert.NotNull(stored.Data);
         var form = stored.Data!.RootElement.GetProperty("form");
         Assert.Equal("Ana", form.GetProperty("firstName").GetString());
-        Assert.Equal("2005-03-14", form.GetProperty("dateOfBirth").GetString());
+        Assert.Equal($"{_year - 20}-03-14", form.GetProperty("dateOfBirth").GetString());
         Assert.Equal($"{_year}-{_year + 1}", form.GetProperty("academicYear").GetString());
         Assert.Equal(1, stored.Data.RootElement.GetProperty("contacts").GetArrayLength());
     }
@@ -225,6 +234,22 @@ public class PublicEnrollmentPostgresTests
         Assert.Equal(again.ResponseId, (await Submit(Application())).ResponseId);
     }
 
+    /// <summary>jsonb cannot hold U+0000, so an answer with one in it used to be a 500.</summary>
+    [PostgresFact]
+    public async Task AnAnswerWithEmojiOrANullCharacter_IsStored()
+    {
+        _email = $"odd.{Guid.NewGuid():N}@example.com";
+        await Seed();
+        var dto = Application();
+        dto.Form!.HouseStreet = "12 Rizal St.\0 \U0001F3E0";
+        dto.Form.PastMedicalHistory = new() { "Other\0" };
+
+        await Submit(dto);
+
+        var form = Assert.Single(await Mine()).Data!.RootElement.GetProperty("form");
+        Assert.Equal("12 Rizal St. \U0001F3E0", form.GetProperty("houseStreet").GetString());
+    }
+
     [PostgresFact]
     public async Task OutsideTheEnrollmentWindow_NothingIsWritten()
     {
@@ -248,5 +273,6 @@ public class PublicEnrollmentPostgresTests
         Assert.True(status.IsOpen);
         Assert.Equal($"{_year}-{_year + 1} (1st Sem)", status.TermLabel);
         Assert.Equal(new DateOnly(_year, 6, 30), status.ClosesOn);
+        Assert.Equal("Public form test, Major in Testing", status.Programs.Single(p => p.ProgramCode == Course).ProgramName);
     }
 }

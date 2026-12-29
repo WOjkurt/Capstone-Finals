@@ -28,4 +28,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/images/
+    - assets/data/ph_addresses.json
   # Inter is declared once, by the portal. The files stay here for test_screens/, which loads them itself.

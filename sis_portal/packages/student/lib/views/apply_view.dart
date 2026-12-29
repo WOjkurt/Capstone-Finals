@@ -4,7 +4,9 @@ import '../models/public_enrollment_models.dart';
 import '../repositories/public_enrollment_repository.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
+import '../utils/ph_addresses.dart';
 import 'widgets/enrollment_fields.dart';
+import 'widgets/enrollment_picker.dart';
 import 'widgets/enrollment_wizard.dart';
 
 final _day = DateFormat('MMM d, yyyy');
@@ -31,28 +33,23 @@ class ApplyView extends StatefulWidget {
   State<ApplyView> createState() => _ApplyViewState();
 }
 
-class _ApplyViewState extends State<ApplyView> {
-  final _formKey = GlobalKey<FormState>();
-
+class _ApplyViewState extends State<ApplyView> with EnrollmentSteps {
   PublicEnrollmentStatus? _status;
   PublicEnrollmentReceipt? _receipt;
   DateTime? _sentAt;
   String? _loadError;
   bool _loading = true;
-  bool _sending = false;
 
   bool _editing = false;
-  int _step = 0;
-  bool _confirmed = false;
-  String? _stepError;
   bool _showProvincial = false;
+  bool _sameAddress = false;
   final Set<int> _openContacts = {};
 
   int _kind = ApplicantKinds.newStudent;
   String _email = '';
   String? _course;
 
-  final Map<String, dynamic> _form = {};
+  final Map<String, dynamic> _form = {'nationality': usualNationality};
   final Map<int, Map<String, dynamic>> _contacts = {
     for (final type in enrollmentRelations.keys) type: <String, dynamic>{}
   };
@@ -72,20 +69,21 @@ class _ApplyViewState extends State<ApplyView> {
   static final _personal = [
     for (final f in enrollmentPersonalFields)
       f.key == 'lastName' || f.key == 'firstName'
-          ? EnrollmentField(f.key, f.label, required: true)
+          ? EnrollmentField(f.key, f.label, required: true, check: f.check, max: f.max)
           : f,
   ];
 
-  // "provBarangay", "provZipCode"... but not "province", which is part of the main address.
-  static final _isProvincial = RegExp(r'^prov[A-Z]');
-  static final _mainAddress = enrollmentAddressFields.where((f) => !_isProvincial.hasMatch(f.key)).toList();
-  static final _provincial = enrollmentAddressFields.where((f) => _isProvincial.hasMatch(f.key)).toList();
+  static final _birthday = enrollmentPersonalFields.firstWhere((f) => f.key == 'dateOfBirth');
+
+  static final _mainAddress =
+      enrollmentAddressFields.where((f) => !provincialFromCurrent.containsKey(f.key)).toList();
+  static final _provincial = enrollmentAddressFields.where((f) => provincialFromCurrent.containsKey(f.key)).toList();
 
   /// Schooling before DBTC. A transferee is also asked where they are coming from.
   static const _schooling = [
-    EnrollmentField('lastSchoolAttended', 'Last school attended', required: true, wide: true),
-    EnrollmentField('schoolAddress', 'School address', wide: true),
-    EnrollmentField('programTrackStrand', 'Track / strand'),
+    EnrollmentField('lastSchoolAttended', 'Last school attended', required: true, wide: true, max: 500),
+    EnrollmentField('schoolAddress', 'School address', wide: true, max: 500),
+    EnrollmentField('programTrackStrand', 'Track / strand', suggestions: strandSuggestions),
     EnrollmentField('yearGraduated', 'Year of last school attended', required: true, schoolYear: true),
   ];
 
@@ -93,7 +91,7 @@ class _ApplyViewState extends State<ApplyView> {
     EnrollmentField('previousCollege', 'Previous college', required: true, wide: true),
     EnrollmentField('previousCourse', 'Previous course', required: true, wide: true),
     // Capital D: the key the rest of the system uses for this is previousStudentID.
-    EnrollmentField('previousStudentID', 'Previous student number'),
+    EnrollmentField('previousStudentID', 'Previous student number', max: 50),
   ];
 
   @override
@@ -127,83 +125,47 @@ class _ApplyViewState extends State<ApplyView> {
 
   List<EnrollmentField> get _schoolingFields => [..._schooling, if (_isTransferee) ..._transferring];
 
-  void _snack(String text, {bool error = false}) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(
-        content: Text(text),
-        backgroundColor: error ? AppColors.error : AppColors.success,
-      ));
-  }
-
   // ── Moving between steps ─────────────────────────────────────────────────
 
-  /// Checks this step only. Fields folded away (provincial address, a parent's card) are opened
-  /// first when they hold a mistake, so the applicant sees it.
-  Future<void> _next() async {
-    if (_step == 2 && _provincial.any((f) => fieldProblem(f, _form[f.key]) != null)) _showProvincial = true;
-    if (_step == 3) {
+  /// The provincial address and a parent's card.
+  @override
+  void openMistakes() {
+    if (step == 2 && _provincial.any((f) => fieldProblem(f, _form[f.key]) != null)) {
+      _sameAddress = false;
+      _showProvincial = true;
+    }
+    if (step == 3) {
       for (final type in _contacts.keys) {
-        if (enrollmentContactFieldsFor(type).any((f) => fieldProblem(f, _contacts[type]![f.key]) != null)) {
-          _openContacts.add(type);
-        }
+        if (_contactFields(type).any((f) => fieldProblem(f, _contacts[type]![f.key]) != null)) _openContacts.add(type);
       }
     }
-    setState(() {});
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    if (!(_formKey.currentState?.validate() ?? true)) {
-      setState(() => _stepError = 'Please fix the fields marked in red.');
-      return;
-    }
-    _goTo(_step + 1);
   }
 
-  void _back() => _goTo(_step - 1);
-
-  void _goTo(int step) => setState(() {
-        _step = step;
-        _stepError = null;
-      });
+  List<EnrollmentField> _contactFields(int type) =>
+      enrollmentContactFieldsFor(type, started: _hasAnswers(_contacts[type]!));
 
   bool get _anythingTyped =>
       _email.trim().isNotEmpty ||
       _course != null ||
-      _form.values.any((v) => fieldText(v).isNotEmpty) ||
+      _form.entries.any((e) => fieldText(e.value).isNotEmpty && !(e.key == 'nationality' && e.value == usualNationality)) ||
       _contacts.values.any(_hasAnswers);
 
   /// Back to the start, asking first if anything has been typed: nothing is kept.
   Future<void> _cancel() async {
-    if (_anythingTyped) {
-      final leave = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Leave without sending?'),
-          content: const Text('Your answers will not be saved.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep editing')),
-            TextButton(
-              key: const ValueKey('confirm_leave_button'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Leave'),
-            ),
-          ],
-        ),
-      );
-      if (leave != true) return;
-    }
+    if (_anythingTyped && !await confirmLeavingForm(context, 'Your answers will not be saved.')) return;
     if (!mounted) return;
     setState(() {
       _editing = false;
-      _step = 0;
-      _confirmed = false;
-      _stepError = null;
+      startOver();
       _showProvincial = false;
+      _sameAddress = false;
       _openContacts.clear();
       _kind = ApplicantKinds.newStudent;
       _email = '';
       _course = null;
-      _form.clear();
+      _form
+        ..clear()
+        ..['nationality'] = usualNationality;
       for (final c in _contacts.values) {
         c.clear();
       }
@@ -211,7 +173,11 @@ class _ApplyViewState extends State<ApplyView> {
   }
 
   Future<void> _submit() async {
-    setState(() => _sending = true);
+    if (sending || _receipt != null) return;
+    setState(() {
+      sending = true;
+      stepError = null;
+    });
     try {
       final receipt = await widget.repository.submit(
         email: _email.trim(),
@@ -229,12 +195,15 @@ class _ApplyViewState extends State<ApplyView> {
       setState(() {
         _receipt = receipt;
         _sentAt = DateTime.now();
-        _sending = false;
+        sending = false;
       });
     } catch (e, st) {
       if (!mounted) return;
-      setState(() => _sending = false);
-      _snack(getFriendlyErrorMessage(e, st), error: true);
+      final why = getFriendlyErrorMessage(e, st);
+      setState(() {
+        sending = false;
+        stepError = why;
+      });
     }
   }
 
@@ -243,7 +212,29 @@ class _ApplyViewState extends State<ApplyView> {
   static bool _hasAnswers(Map<String, dynamic> contact) => contact.entries
       .any((e) => e.key != guardianLivesWithKey && fieldText(e.value).isNotEmpty);
 
-  void _set(String key, Object? value) => setState(() => _form[key] = value);
+  void _set(String key, Object? value) {
+    if (!mounted) return;
+    setState(() {
+      _form[key] = value;
+      if (_sameAddress) _copyAddress();
+    });
+    recheck();
+  }
+
+  void _copyAddress() {
+    for (final e in provincialFromCurrent.entries) {
+      _form[e.key] = _form[e.value];
+    }
+  }
+
+  void _setSameAddress(bool same) => setState(() {
+        _sameAddress = same;
+        _showProvincial = false;
+        if (same) return _copyAddress();
+        for (final key in provincialFromCurrent.keys) {
+          _form.remove(key);
+        }
+      });
 
   /// The same rule the server applies, so the page cannot accept an address the submission will
   /// then be refused for. A name, an @, and a domain with a dot in it — nothing clever, because
@@ -258,6 +249,17 @@ class _ApplyViewState extends State<ApplyView> {
   Widget build(BuildContext context) {
     final status = _status;
     if (_editing && _receipt == null && status != null && status.isOpen) return _wizard(status);
+    // The phone's Back button does what the arrow does, instead of leaving the portal.
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (left, _) {
+        if (!left) widget.onBackToSignIn();
+      },
+      child: _page(),
+    );
+  }
+
+  Widget _page() {
     return Scaffold(
       backgroundColor: AppColors.scaffoldBg,
       appBar: AppBar(
@@ -327,7 +329,11 @@ class _ApplyViewState extends State<ApplyView> {
         key: const ValueKey('start_application_button'),
         icon: const Icon(Icons.how_to_reg_outlined, size: 18),
         label: Text('Apply for ${status.termLabel ?? 'the coming term'}'),
-        onPressed: () => setState(() => _editing = true),
+        onPressed: () {
+          // Read now, so the lists are there by the time the address is asked.
+          PhAddresses.load().ignore();
+          setState(() => _editing = true);
+        },
       ),
     );
   }
@@ -412,22 +418,22 @@ class _ApplyViewState extends State<ApplyView> {
   Widget _wizard(PublicEnrollmentStatus status) => EnrollmentWizard(
         title: 'Apply for ${status.termLabel ?? 'the coming term'}',
         steps: _steps,
-        step: _step,
+        step: step,
         cancelKey: const ValueKey('cancel_application_button'),
         onCancel: _cancel,
-        onBack: _back,
-        onNext: _next,
-        sending: _sending,
-        stepError: _stepError,
-        formKey: _formKey,
+        onBack: back,
+        onNext: next,
+        sending: sending,
+        stepError: stepError,
+        formKey: formKey,
         sendButton: FilledButton.icon(
           key: const ValueKey('apply_submit_button'),
-          icon: _sending
+          icon: sending
               ? const SizedBox(
                   width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
               : const Icon(Icons.send_rounded, size: 18),
-          label: Text(_sending ? 'Sending…' : 'Send my application'),
-          onPressed: _sending || !_confirmed ? null : _submit,
+          label: Text(sending ? 'Sending…' : 'Send my application'),
+          onPressed: sending || !confirmed ? null : _submit,
         ),
         child: _stepBody(status),
       );
@@ -438,7 +444,7 @@ class _ApplyViewState extends State<ApplyView> {
 
   Widget _stepBody(PublicEnrollmentStatus status) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: switch (_step) {
+        children: switch (step) {
           0 => [
               EnrollmentFormCard(
                 accent: true,
@@ -484,24 +490,14 @@ class _ApplyViewState extends State<ApplyView> {
                 ),
               ),
               _cardGap,
-              if (_showProvincial)
-                EnrollmentFormCard(
-                  title: 'Provincial address',
-                  description: 'Only if your home province address is different.',
-                  child: _fields(_form, _provincial, 'apply'),
-                )
-              else
-                EnrollmentFormCard(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const ValueKey('apply_add_provincial_address'),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add a provincial address'),
-                      onPressed: () => setState(() => _showProvincial = true),
-                    ),
-                  ),
-                ),
+              ProvincialAddressCard(
+                same: _sameAddress,
+                shown: _showProvincial,
+                onSame: _setSameAddress,
+                addKey: const ValueKey('apply_add_provincial_address'),
+                onAdd: () => setState(() => _showProvincial = true),
+                fields: _fields(_form, _provincial, 'apply'),
+              ),
             ],
           3 => [
               EnrollmentFormCard(
@@ -616,19 +612,24 @@ class _ApplyViewState extends State<ApplyView> {
         key: const ValueKey('q_apply_course'),
         label: 'Course you are applying for',
         required: true,
-        child: DropdownButtonFormField<String>(
+        child: EnrollmentPickField(
           key: const ValueKey('apply_course_picker'),
-          initialValue: _course,
-          isExpanded: true,
-          decoration: enrollmentInputDecoration(hintText: 'Choose a course'),
-          items: [
-            for (final p in programs)
-              DropdownMenuItem(value: p.programCode, child: Text(p.label, overflow: TextOverflow.ellipsis)),
-          ],
-          validator: (v) => (v == null || v.isEmpty) ? 'Choose a course' : null,
-          onChanged: (v) => setState(() => _course = v),
+          title: 'Course',
+          value: _courseLabel(programs) ?? '',
+          hint: 'Choose a course',
+          typed: false,
+          options: () async => [for (final p in programs) p.label],
+          decoration: enrollmentInputDecoration(),
+          problem: () => _course == null ? 'Choose a course' : null,
+          onChanged: (label) {
+            setState(() => _course = programs.where((p) => p.label == label).firstOrNull?.programCode);
+            recheck();
+          },
         ),
       );
+
+  String? _courseLabel(List<PublicProgram> programs) =>
+      programs.where((p) => p.programCode == _course).firstOrNull?.label ?? _course;
 
   Widget _yearLevelPicker() => EnrollmentQuestion(
         key: const ValueKey('q_apply_year_level'),
@@ -663,7 +664,10 @@ class _ApplyViewState extends State<ApplyView> {
             if ((v ?? '').trim().isEmpty) return 'Email address is required';
             return _emailLooksRight ? null : 'That does not look like an email address';
           },
-          onChanged: (v) => _email = v,
+          onChanged: (v) {
+            _email = v;
+            recheck();
+          },
         ),
       );
 
@@ -678,8 +682,8 @@ class _ApplyViewState extends State<ApplyView> {
         ),
       );
 
-  /// Folded like re-enrollment's. Nothing inside is required on its own: a card left empty is
-  /// simply not sent, so an applicant with no father to name is not stopped from applying.
+  /// Folded like re-enrollment's. A card left empty is simply not sent, so an applicant with no
+  /// father to name is not stopped from applying. One that is started needs a name and a number.
   Widget _contactCard(int type) {
     final open = _openContacts.contains(type);
     final contact = _contacts[type]!;
@@ -694,8 +698,10 @@ class _ApplyViewState extends State<ApplyView> {
       fields: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _fields(contact, enrollmentContactFieldsFor(type), 'apply_c$type',
-              onChanged: (key, value) => setState(() => contact[key] = value)),
+          _fields(contact, _contactFields(type), 'apply_c$type', onChanged: (key, value) {
+            setState(() => contact[key] = value);
+            recheck();
+          }),
           if (type == 3)
             CheckboxListTile(
               key: const ValueKey('apply_lives_with_guardian'),
@@ -721,7 +727,6 @@ class _ApplyViewState extends State<ApplyView> {
   /// One line per step, saying what was given there, so the applicant can see the whole
   /// application at a glance and jump back to any part of it.
   List<(int, String)> get _summary {
-    final course = _status?.programs.where((p) => p.programCode == _course).firstOrNull;
     final contacts = [
       for (final type in enrollmentRelations.keys)
         if (_hasAnswers(_contacts[type]!))
@@ -729,8 +734,8 @@ class _ApplyViewState extends State<ApplyView> {
     ];
     final city = [fieldText(_form['cityMunicipality']), fieldText(_form['province'])].where((s) => s.isNotEmpty);
     return [
-      (0, [course?.label ?? _course ?? '—', _isTransferee ? 'Transferring in' : 'New student'].join(' · ')),
-      (1, _name(_form).isEmpty ? '—' : _name(_form)),
+      (0, [_courseLabel(_status?.programs ?? const []) ?? '—', _isTransferee ? 'Transferring in' : 'New student'].join(' · ')),
+      (1, [_name(_form), 'Born ${shownAnswer(_form, _birthday)}'].where((s) => s.isNotEmpty).join(' · ')),
       (2, [_email.trim(), fieldText(_form['mobileNumber']), city.join(', ')].where((s) => s.isNotEmpty).join(' · ')),
       (3, contacts.isEmpty ? 'None given' : contacts.join(' · ')),
       (4, fieldText(_form['lastSchoolAttended']).isEmpty ? '—' : fieldText(_form['lastSchoolAttended'])),
@@ -783,7 +788,7 @@ class _ApplyViewState extends State<ApplyView> {
               for (final (step, text) in _summary)
                 InkWell(
                   key: ValueKey('apply_review_step_$step'),
-                  onTap: () => _goTo(step),
+                  onTap: () => goTo(step),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
@@ -812,8 +817,8 @@ class _ApplyViewState extends State<ApplyView> {
           key: const ValueKey('confirm_checkbox'),
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          value: _confirmed,
-          onChanged: (v) => setState(() => _confirmed = v ?? false),
+          value: confirmed,
+          onChanged: (v) => setState(() => confirmed = v ?? false),
           title: const Text('I checked my information and it is correct.', style: TextStyle(fontSize: 14)),
         ),
         const Padding(

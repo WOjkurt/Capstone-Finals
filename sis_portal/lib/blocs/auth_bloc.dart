@@ -102,7 +102,19 @@ class EmailVerificationRequiredState extends AuthState {
   /// False when the account was made but its verification email could not be sent.
   final bool emailSent;
 
-  EmailVerificationRequiredState({required this.email, this.message, this.emailSent = true});
+  /// "I verified my email" was pressed and is being looked up.
+  final bool checking;
+
+  /// The email is verified, but the account could not be opened: [message] says why.
+  final bool verified;
+
+  EmailVerificationRequiredState({
+    required this.email,
+    this.message,
+    this.emailSent = true,
+    this.checking = false,
+    this.verified = false,
+  });
 }
 
 class UnauthenticatedState extends AuthState {
@@ -394,9 +406,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     final email = _authService.currentUser?.email ?? '';
     final before = state;
     final sent = before is! EmailVerificationRequiredState || before.emailSent;
-    say(AuthLoading());
+    var verified = before is EmailVerificationRequiredState && before.verified;
+    // The same page, checking, and not AuthLoading: that is the sign-in page's, and going through it
+    // started the wait before the next Resend over again.
+    say(EmailVerificationRequiredState(email: email, emailSent: sent, checking: true, verified: verified));
     try {
-      final verified = await _authService.reloadUserAndCheckVerified();
+      verified = await _authService.reloadUserAndCheckVerified();
       if (!verified) {
         say(EmailVerificationRequiredState(
           email: email,
@@ -417,6 +432,7 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       say(EmailVerificationRequiredState(
         email: email,
         emailSent: sent,
+        verified: verified && !_isUnverified(e),
         message: _isUnverified(e) ? _verifyFirst : getFriendlyErrorMessage(e, st),
       ));
     }

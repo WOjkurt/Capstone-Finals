@@ -114,9 +114,14 @@ class _MainLayoutViewState extends State<MainLayoutView> {
     }
   }
 
+  /// Moves the open pages between the two layouts. Without it, turning a phone or resizing the
+  /// window past the menu's breakpoint made every page again, and a half-filled form was lost.
+  final _pagesKey = GlobalKey();
+
   /// The shared content area — same for both layouts.
   Widget _buildContentStack(int currentIndex) {
     return IndexedStack(
+      key: _pagesKey,
       index: currentIndex,
       children: [for (final item in _navItems) _pageFor(item['title'] as String)],
     );

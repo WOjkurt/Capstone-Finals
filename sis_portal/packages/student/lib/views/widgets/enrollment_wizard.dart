@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 
@@ -9,6 +10,91 @@ import '../../theme/app_theme.dart';
 
 /// The amber used for "waiting" and "changed" across both forms.
 const enrollmentAmber = Color(0xFFB45309);
+
+/// Moving through the steps, the same way on both forms.
+mixin EnrollmentSteps<T extends StatefulWidget> on State<T> {
+  final formKey = GlobalKey<FormState>();
+  int step = 0;
+
+  /// "I checked my information and it is correct."
+  bool confirmed = false;
+  bool sending = false;
+
+  /// Shown above the buttons: a mistake on this step, or why the server refused the form.
+  String? stepError;
+
+  bool _checking = false;
+  DateTime? _movedAt;
+
+  /// Opens the parts of this step that are folded away and hold a mistake, so it can be seen.
+  void openMistakes();
+
+  /// Checks this step only, then goes to the next.
+  Future<void> next() async {
+    // The second click of a double click lands on the next step's button, and would skip that step
+    // before anyone has seen it.
+    if (_checking || (_movedAt != null && clock.now().difference(_movedAt!) < const Duration(milliseconds: 500))) return;
+    _checking = true;
+    try {
+      setState(openMistakes);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      final wrong = formKey.currentState?.validateGranularly() ?? const {};
+      if (wrong.isEmpty) return goTo(step + 1);
+      setState(() => stepError = 'Please fix the fields marked in red.');
+      // The mistake may be above or below what is on screen.
+      double top(FormFieldState<Object?> f) => (f.context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero).dy;
+      final first = wrong.reduce((a, b) => top(a) <= top(b) ? a : b);
+      await Scrollable.ensureVisible(first.context, alignment: 0.15, duration: const Duration(milliseconds: 250));
+    } finally {
+      _checking = false;
+    }
+  }
+
+  void back() => goTo(step - 1);
+
+  /// The tick is for what is on the review page now. Somebody who goes back may change something.
+  void goTo(int to) => setState(() {
+        step = to;
+        stepError = null;
+        confirmed = false;
+        _movedAt = clock.now();
+      });
+
+  /// After an answer changes: once Next has found mistakes, the red goes as they are corrected.
+  void recheck() {
+    if (stepError == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || stepError == null) return;
+      if (formKey.currentState?.validateGranularly().isEmpty ?? true) setState(() => stepError = null);
+    });
+  }
+
+  void startOver() {
+    step = 0;
+    stepError = null;
+    confirmed = false;
+  }
+}
+
+/// Asks before typed answers are thrown away. True to leave.
+Future<bool> confirmLeavingForm(BuildContext context, String warning) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Leave without sending?'),
+        content: Text(warning),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep editing')),
+          TextButton(
+            key: const ValueKey('confirm_leave_button'),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Leave'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
 
 /// A step-by-step form: a white top bar with the title, a close button, "Step 2 of 5" and a
 /// progress bar; the current step in the middle; Back and Next (or the send button) at the bottom.
@@ -28,7 +114,7 @@ class EnrollmentWizard extends StatelessWidget {
   /// While sending, Back and the close button do nothing.
   final bool sending;
 
-  /// Shown above the buttons when Next finds a mistake. A pop-up message would cover the buttons.
+  /// Shown above the buttons until it is settled. A pop-up message would cover the buttons.
   final String? stepError;
 
   final GlobalKey<FormState> formKey;
@@ -54,135 +140,168 @@ class EnrollmentWizard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.scaffoldBg,
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-            child: SafeArea(
-              bottom: false,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
+    // The phone's Back button goes back a step, or asks before leaving the first one. It used to
+    // leave the page at once. Not while the student is on another page of the portal: this one is
+    // still there behind it.
+    return PopScope(
+      canPop: !Visibility.of(context),
+      onPopInvokedWithResult: (left, _) {
+        if (left || sending) return;
+        step > 0 ? onBack() : onCancel?.call();
+      },
+      child: Scaffold(
+        backgroundColor: AppColors.scaffoldBg,
+        body: LayoutBuilder(builder: (context, box) {
+          // A phone on its side with the keyboard up leaves the form no room between two fixed
+          // bars, so there they scroll with it. The keys keep the form itself in place, with what
+          // is being typed, when the keyboard opens and this changes.
+          final roomy = box.maxHeight >= 400;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (roomy) _header(),
+              Expanded(
+                key: const ValueKey('step_body'),
+                child: SingleChildScrollView(
+                  key: ValueKey('step_scroll_$step'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Expanded(
-                        child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                      if (!roomy) _header(),
+                      Padding(
+                        key: const ValueKey('step_form'),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 760),
+                            child: Form(key: formKey, child: child),
+                          ),
+                        ),
                       ),
-                      IconButton(
-                        key: cancelKey,
-                        tooltip: 'Cancel',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: sending ? null : onCancel,
-                      ),
+                      if (!roomy) _footer(),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  Text('Step ${step + 1} of ${steps.length} · ${steps[step]}',
-                      key: const ValueKey('step_title'),
-                      style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary)),
-                  const SizedBox(height: 8),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: (step + 1) / steps.length,
-                      minHeight: 6,
-                      backgroundColor: AppColors.borderSubtle,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const Divider(height: 1, color: AppColors.border),
-          Expanded(
-            child: SingleChildScrollView(
-              key: ValueKey('step_scroll_$step'),
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: Form(key: formKey, child: child),
                 ),
               ),
-            ),
-          ),
-          Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
-            ),
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-            child: SafeArea(
-              top: false,
-              child: LayoutBuilder(builder: (context, box) {
-                // On a phone the main button fills the row (easy to reach with a thumb) and Back is an arrow.
-                final narrow = box.maxWidth < 480;
-                final Widget main = !_last
-                    ? FilledButton.icon(
-                        key: const ValueKey('next_button'),
-                        icon: const Icon(Icons.arrow_forward_rounded, size: 18),
-                        label: const Text('Next'),
-                        onPressed: onNext,
-                      )
-                    : sendButton;
-                final buttons = Row(
-                  children: [
-                    if (step > 0)
-                      narrow
-                          ? IconButton.outlined(
-                              key: const ValueKey('back_button'),
-                              tooltip: 'Back',
-                              icon: const Icon(Icons.arrow_back_rounded),
-                              onPressed: sending ? null : onBack,
-                            )
-                          : OutlinedButton.icon(
-                              key: const ValueKey('back_button'),
-                              icon: const Icon(Icons.arrow_back_rounded, size: 18),
-                              label: const Text('Back'),
-                              onPressed: sending ? null : onBack,
-                            ),
-                    if (narrow) ...[
-                      if (step > 0) const SizedBox(width: 10),
-                      Expanded(child: main),
-                    ] else ...[
-                      const Spacer(),
-                      main,
-                    ],
-                  ],
-                );
-                if (stepError == null) return buttons;
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Row(
-                        key: const ValueKey('step_error'),
-                        children: [
-                          const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.error),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(stepError!,
-                                style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.error)),
-                          ),
-                        ],
-                      ),
-                    ),
-                    buttons,
-                  ],
-                );
-              }),
-            ),
-          ),
-        ],
+              if (roomy) _footer(),
+            ],
+          );
+        }),
       ),
     );
   }
+
+  Widget _header() => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(bottom: BorderSide(color: AppColors.border)),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                  ),
+                  IconButton(
+                    key: cancelKey,
+                    tooltip: 'Cancel',
+                    icon: const Icon(Icons.close_rounded),
+                    onPressed: sending ? null : onCancel,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text('Step ${step + 1} of ${steps.length} · ${steps[step]}',
+                  key: const ValueKey('step_title'),
+                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.primary)),
+              const SizedBox(height: 8),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: (step + 1) / steps.length,
+                  minHeight: 6,
+                  backgroundColor: AppColors.borderSubtle,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+
+  Widget _footer() => Container(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          border: Border(top: BorderSide(color: AppColors.border)),
+        ),
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+        child: SafeArea(
+          top: false,
+          child: LayoutBuilder(builder: (context, box) {
+            // On a phone the main button fills the row (easy to reach with a thumb) and Back is an arrow.
+            final narrow = box.maxWidth < 480;
+            final Widget main = !_last
+                ? FilledButton.icon(
+                    key: const ValueKey('next_button'),
+                    icon: const Icon(Icons.arrow_forward_rounded, size: 18),
+                    label: const Text('Next'),
+                    onPressed: onNext,
+                  )
+                : sendButton;
+            final buttons = Row(
+              children: [
+                if (step > 0)
+                  narrow
+                      ? IconButton.outlined(
+                          key: const ValueKey('back_button'),
+                          tooltip: 'Back',
+                          icon: const Icon(Icons.arrow_back_rounded),
+                          onPressed: sending ? null : onBack,
+                        )
+                      : OutlinedButton.icon(
+                          key: const ValueKey('back_button'),
+                          icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                          label: const Text('Back'),
+                          onPressed: sending ? null : onBack,
+                        ),
+                if (narrow) ...[
+                  if (step > 0) const SizedBox(width: 10),
+                  Expanded(child: main),
+                ] else ...[
+                  const Spacer(),
+                  main,
+                ],
+              ],
+            );
+            if (stepError == null) return buttons;
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    key: const ValueKey('step_error'),
+                    children: [
+                      const Icon(Icons.error_outline_rounded, size: 16, color: AppColors.error),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(stepError!,
+                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.error)),
+                      ),
+                    ],
+                  ),
+                ),
+                buttons,
+              ],
+            );
+          }),
+        ),
+      );
 }
 
 /// The plain white card the review step and the parent cards sit in.

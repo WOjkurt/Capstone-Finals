@@ -439,6 +439,21 @@ void main() {
       bloc.close();
     });
 
+    testWidgets('only the running term, when empty, speaks of having just registered', (tester) async {
+      for (final active in [true, false]) {
+        repository.activeTerm =
+            AcademicTermModel(termId: 'term-$active', schoolYear: '2025-2026', semester: 2, isActive: active);
+        repository.scheduleItems = [];
+        final bloc = ScheduleBloc(repository);
+        await tester.pumpWidget(createTestWidget(bloc: bloc));
+        await tester.pumpAndSettle();
+        expect(find.text('You have no classes for this term'), findsOneWidget);
+        expect(find.textContaining('If you just registered'), active ? findsOneWidget : findsNothing);
+        await tester.pumpWidget(const SizedBox());
+        bloc.close();
+      }
+    });
+
     testWidgets('renders gracefully on narrow mobile layout (375x667)',
         (tester) async {
       tester.view.physicalSize = const Size(375, 667);

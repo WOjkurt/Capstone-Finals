@@ -223,13 +223,28 @@ builder.Services.AddRateLimiter(options =>
         });
     });
 
-    // Policy "enroll-public": applying from the public page, with no account behind the request.
-    // Tighter than the webhook's 60, because nothing else identifies the caller — a real applicant
-    // submits once, and the page asks for the status once before that.
+    // Policy "enroll-public": sending an application from the public page, with no account behind the
+    // request. Tighter than the webhook's 60, because nothing else identifies the caller. Not as tight
+    // as one applicant needs: a computer room, a campus Wi-Fi and a phone network's customers all
+    // reach the server from one address.
     options.AddPolicy("enroll-public", httpContext =>
     {
         var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
-        var limit = config.GetValue("RateLimiting:PublicEnrollPermitLimit", 5);
+        var limit = config.GetValue("RateLimiting:PublicEnrollPermitLimit", 20);
+        return RateLimitPartition.GetFixedWindowLimiter(RateLimitKey(httpContext), _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = limit,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        });
+    });
+
+    // Policy "enroll-public-status": opening that page. Counted apart from sending, so people who only
+    // look at the page do not use up the applications of the others at their address.
+    options.AddPolicy("enroll-public-status", httpContext =>
+    {
+        var config = httpContext.RequestServices.GetRequiredService<IConfiguration>();
+        var limit = config.GetValue("RateLimiting:PublicEnrollStatusPermitLimit", 60);
         return RateLimitPartition.GetFixedWindowLimiter(RateLimitKey(httpContext), _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = limit,

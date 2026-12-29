@@ -48,6 +48,9 @@ class FakeAuthService implements AuthService {
   User? fakeUser;
   Map<String, dynamic>? mockUserInfo;
 
+  /// Why the account cannot be opened although the email is verified.
+  Object? accountProblem;
+
   @override
   User? get currentUser => fakeUser;
 
@@ -91,6 +94,7 @@ class FakeAuthService implements AuthService {
 
   @override
   Future<Map<String, dynamic>?> fetchCurrentUserInfo() async {
+    if (accountProblem case final problem?) throw problem;
     if (shouldThrow403OnApi) {
       throw ApiException(
         statusCode: 403,
@@ -186,7 +190,8 @@ void main() {
       await expectLater(
         authBloc.stream,
         emitsInOrder([
-          isA<AuthLoading>(),
+          // The same page, so the wait before the next Resend is not started over.
+          predicate<AuthState>((state) => state is EmailVerificationRequiredState && state.checking),
           predicate<AuthState>((state) {
             return state is EmailVerificationRequiredState &&
                 state.email == 'checking@dbtc-cebu.edu.ph' &&
@@ -213,7 +218,8 @@ void main() {
       await expectLater(
         authBloc.stream,
         emitsInOrder([
-          isA<AuthLoading>(),
+          // The same page, so the wait before the next Resend is not started over.
+          predicate<AuthState>((state) => state is EmailVerificationRequiredState && state.checking),
           predicate<AuthState>((state) {
             return state is AuthenticatedState &&
                 state.email == 'verified@dbtc-cebu.edu.ph' &&
@@ -291,6 +297,68 @@ void main() {
       // Advance time by 1 second
       await tester.pump(const Duration(seconds: 1));
       expect(find.textContaining('Resend in'), findsOneWidget);
+    });
+
+    late AuthBloc page;
+
+    /// The page as the portal shows it: gone the moment the state is another one.
+    Future<void> open(WidgetTester tester) async {
+      authService.fakeUser = FakeUser(email: 'ana@dbtc-cebu.edu.ph');
+      // Made in the test itself, so that it runs on the test's clock.
+      final bloc = page = AuthBloc(authService);
+      await tester.pumpWidget(MaterialApp(
+        home: BlocProvider<AuthBloc>.value(
+          value: bloc,
+          child: BlocBuilder<AuthBloc, AuthState>(
+            builder: (_, state) => state is EmailVerificationRequiredState
+                ? VerifyEmailView(state: state)
+                : const Scaffold(body: Text('another page')),
+          ),
+        ),
+      ));
+      bloc.add(SendVerificationEmailRequested());
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('"I verified my email" does not start the wait before Resend over again', (tester) async {
+      await open(tester);
+      await tester.tap(find.text('Resend'));
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(find.text('Resend in 55s'), findsOneWidget);
+
+      await tester.tap(find.text('I verified my email'));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Resend in 55s'), findsOneWidget);
+      expect(find.textContaining('Email not verified yet'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      page.close();
+    });
+
+    testWidgets('verified, but the account is not ready: the page does not send them back to their inbox', (tester) async {
+      await open(tester);
+      authService.isVerified = true;
+      authService.accountProblem = ApiException(statusCode: 403, message: 'Your account is not set up yet. Please see the Registrar.');
+      await tester.tap(find.text('I verified my email'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Your email is verified'), findsOneWidget);
+      expect(find.textContaining('not set up yet'), findsOneWidget);
+      expect(find.text('Check your school email'), findsNothing);
+      expect(find.textContaining('We sent a verification link'), findsNothing);
+      expect(find.text('Resend'), findsNothing);
+
+      // Once the Registrar has set it up, the same button lets them in.
+      authService.accountProblem = null;
+      authService.mockUserInfo = {
+        'role': 5, 'roleName': 'Student', 'userId': 'u1', 'email': 'ana@dbtc-cebu.edu.ph', 'permissions': ['own-grades'],
+      };
+      await tester.tap(find.text('Try again'));
+      await tester.pumpAndSettle();
+      expect(find.text('another page'), findsOneWidget);
+      expect(page.state, isA<AuthenticatedState>());
+      page.close();
     });
   });
 }

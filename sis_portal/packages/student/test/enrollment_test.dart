@@ -12,6 +12,8 @@ import 'package:sis_student_app/views/enrollment_view.dart';
 import 'package:sis_student_app/views/widgets/enrollment_fields.dart';
 import 'package:sis_student_app/views/widgets/idle_sign_out.dart';
 
+import 'enrollment_helpers.dart';
+
 class FakeAuthService implements AuthService {
   @override
   Future<Map<String, String>> getAuthHeaders() async => {'Authorization': 'Bearer t'};
@@ -148,7 +150,7 @@ void main() {
 
   Future<void> next(WidgetTester tester) async {
     await tester.tap(find.byKey(const ValueKey('next_button')));
-    await tester.pumpAndSettle();
+    await settleStep(tester);
   }
 
   testWidgets('five steps: locked fields, checks per step, the review and sending', (tester) async {
@@ -182,7 +184,8 @@ void main() {
     expect(find.byKey(const ValueKey('step_error')), findsOneWidget);
 
     await tester.enterText(find.byKey(const ValueKey('f:mobileNumber')), '09189999999');
-    await tester.enterText(find.byKey(const ValueKey('f:cityMunicipality')), 'Talisay City');
+    await pickFrom(tester, 'f:cityMunicipality', 'Talisay City');
+    await pickFrom(tester, 'f:barangay', 'Tabunoc');
     await tester.tap(find.byKey(const ValueKey('add_provincial_address')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('f:provBarangay')), findsOneWidget);
@@ -210,7 +213,7 @@ void main() {
     expect(tester.widget<FilledButton>(find.byKey(const ValueKey('send_enrollment_button'))).onPressed, isNull);
 
     await tester.tap(find.byKey(const ValueKey('change_Father')));
-    await tester.pumpAndSettle();
+    await settleStep(tester);
     expect(stepTitle('Step 3 of 5 · Parents and guardian'), findsOneWidget);
     await next(tester);
     await next(tester);
@@ -264,7 +267,7 @@ void main() {
     await pump(tester, [readyStatus()]);
     await tester.tap(find.byKey(const ValueKey('start_enrollment_button')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('f:religion')), 'Christian');
+    await pickTyped(tester, 'f:religion', 'Christian');
     await tester.pumpAndSettle();
     // The reload after leaving belongs to the Cancel tap, so both run with the fake API.
     await act(tester, () async {

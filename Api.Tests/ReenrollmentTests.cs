@@ -284,6 +284,44 @@ public class ReenrollmentTests : IDisposable
         Assert.Equal(ReenrollmentStates.Submitted, (await _service.GetStatusAsync(_ana, Open)).State);
     }
 
+    /// <summary>
+    /// The Registrar goes on reading the forms after the last day, and the student was told "not open"
+    /// for as long as that took. Only the period that ended last counts: once another has come and
+    /// gone, an old application says nothing about now.
+    /// </summary>
+    [Fact]
+    public async Task AfterThePeriodCloses_TheStudentStillSeesWhatTheySent()
+    {
+        var afterClosing = new DateOnly(2026, 12, 5);
+        var (id, _, _) = await _service.SubmitAsync(_ana, await ReadyToSend(_ana), Open);
+
+        var status = await _service.GetStatusAsync(_ana, afterClosing);
+        Assert.Equal((ReenrollmentStates.Submitted, "2026-2027 (2nd Sem)", "Pending"),
+            (status.State, status.TermLabel, status.ApplicationStatus));
+        Assert.NotNull(status.SubmittedAt);
+
+        // Ben sent nothing, so for him it is closed.
+        var ben = await _service.GetStatusAsync(_ben, afterClosing);
+        Assert.Equal((ReenrollmentStates.Closed, (string?)null), (ben.State, ben.TermLabel));
+
+        var row = await _context.EnrollmentApplications.SingleAsync(a => a.ApplicationID == id);
+        row.Status = EnrollmentApplicationStatus.Rejected;
+        row.RejectionReason = "Wrong year level";
+        await _context.SaveChangesAsync();
+        status = await _service.GetStatusAsync(_ana, afterClosing);
+        Assert.Equal((ReenrollmentStates.Closed, "Rejected", "Wrong year level"), (status.State, status.LastOutcome, status.LastOutcomeReason));
+
+        row.Status = EnrollmentApplicationStatus.Pending;
+        _context.AcademicTerms.Add(new AcademicTerm
+        {
+            TermID = Guid.NewGuid(), SchoolYear = "2027-2028", Semester = 1,
+            EnrollmentOpensOn = new DateOnly(2027, 5, 1), EnrollmentClosesOn = new DateOnly(2027, 5, 31),
+        });
+        await _context.SaveChangesAsync();
+        Assert.Equal(ReenrollmentStates.Submitted, (await _service.GetStatusAsync(_ana, new DateOnly(2027, 4, 30))).State);
+        Assert.Equal(ReenrollmentStates.Closed, (await _service.GetStatusAsync(_ana, new DateOnly(2027, 6, 1))).State);
+    }
+
     [Fact]
     public async Task WrongTerm_NotConfirmed_OrYearLevelTooHigh_AreRefused()
     {

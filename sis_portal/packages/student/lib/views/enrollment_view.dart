@@ -5,6 +5,7 @@ import '../models/reenrollment_models.dart';
 import '../repositories/reenrollment_repository.dart';
 import '../theme/app_theme.dart';
 import '../utils/error_handler.dart';
+import '../utils/ph_addresses.dart';
 import 'widgets/enrollment_fields.dart';
 import 'widgets/enrollment_wizard.dart';
 import 'widgets/page_header.dart';
@@ -46,27 +47,21 @@ class _Draft {
   final Map<int, Map<String, dynamic>> contacts;
   final int? yearLevel;
   final int step;
+  final bool sameAddress;
 
-  const _Draft(this.userId, this.termId, this.form, this.contacts, this.yearLevel, this.step);
+  const _Draft(this.userId, this.termId, this.form, this.contacts, this.yearLevel, this.step, this.sameAddress);
 }
 
-class _EnrollmentViewState extends State<EnrollmentView> {
+class _EnrollmentViewState extends State<EnrollmentView> with EnrollmentSteps {
   static _Draft? _draft;
 
   late final ReenrollmentRepository _repo = widget.repository ?? getIt<ReenrollmentRepository>();
-  final _formKey = GlobalKey<FormState>();
-
   ReenrollmentStatus? _status;
   String? _error;
   bool _editing = false;
-  bool _sending = false;
-  bool _confirmed = false;
   int? _yearLevel;
-  int _step = 0;
-
-  /// Shown in the bottom bar when Next finds a mistake (a pop-up message would cover the buttons).
-  String? _stepError;
   bool _showProvincial = false;
+  bool _sameAddress = false;
   final Set<int> _openContacts = {};
   Map<String, dynamic> _form = {};
   Map<String, dynamic> _original = {};
@@ -75,10 +70,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   static const _steps = ['Personal information', 'Contact and address', 'Parents and guardian', 'Schooling and family', 'Review and send'];
 
-  // "provBarangay", "provZipCode"... but not "province", which is part of the main address.
-  static final _isProvincial = RegExp(r'^prov[A-Z]');
-  static final _mainAddress = _address.where((f) => !_isProvincial.hasMatch(f.key)).toList();
-  static final _provincial = _address.where((f) => _isProvincial.hasMatch(f.key)).toList();
+  static final _mainAddress = _address.where((f) => !provincialFromCurrent.containsKey(f.key)).toList();
+  static final _provincial = _address.where((f) => provincialFromCurrent.containsKey(f.key)).toList();
 
   @override
   void initState() {
@@ -90,7 +83,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   @override
   void dispose() {
     if (widget.userId.isNotEmpty && _editing && _changedItems.isNotEmpty) {
-      _draft = _Draft(widget.userId, _status?.termId, _form, _contacts, _yearLevel, _step);
+      _draft = _Draft(widget.userId, _status?.termId, _form, _contacts, _yearLevel, step, _sameAddress);
     }
     super.dispose();
   }
@@ -109,7 +102,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     _contacts = draft.contacts;
     if (s.yearLevelChoices.contains(draft.yearLevel)) _yearLevel = draft.yearLevel;
     _showProvincial = _provincial.any((f) => _text(_form[f.key]).isNotEmpty);
-    _step = draft.step;
+    _sameAddress = draft.sameAddress;
+    step = draft.step;
     _editing = true;
   }
 
@@ -120,16 +114,21 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     });
     try {
       final s = await _repo.status();
-      if (!mounted) return;
-      setState(() {
+      if (mounted) _show(s);
+    } catch (e) {
+      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
+    }
+  }
+
+  void _show(ReenrollmentStatus s) => setState(() {
         _status = s;
         _editing = false;
-        _confirmed = false;
-        _step = 0;
-        _stepError = null;
+        startOver();
+        _sameAddress = false;
         _openContacts.clear();
         _form = Map.of(s.form ?? {});
-        _original = Map.of(s.form ?? {});
+        if (s.form != null && _text(_form['nationality']).isEmpty) _form['nationality'] = usualNationality;
+        _original = Map.of(_form);
         _showProvincial = _provincial.any((f) => _text(_form[f.key]).isNotEmpty);
         _contacts = {for (final c in s.contacts) (c['relationType'] as num).toInt(): Map.of(c)};
         _originalContacts = {for (final c in s.contacts) (c['relationType'] as num).toInt(): Map.of(c)};
@@ -146,75 +145,44 @@ class _EnrollmentViewState extends State<EnrollmentView> {
             : (s.yearLevelChoices.isEmpty ? null : s.yearLevelChoices.first);
         _restoreDraft(s);
       });
-    } catch (e) {
-      if (mounted) setState(() => _error = getFriendlyErrorMessage(e));
-    }
-  }
 
   /// What is wrong with a value, or null. Used by the fields and to check hidden fields before Next.
   static String? _problem(_Field f, Object? raw) => fieldProblem(f, raw);
 
-  /// Checks this step only. Fields folded away (provincial address, a parent's card) are opened first
-  /// when they have a mistake, so the student sees it.
-  Future<void> _next() async {
-    if (_step == 1 && _provincial.any((f) => _problem(f, _form[f.key]) != null)) _showProvincial = true;
-    if (_step == 2) {
+  /// The provincial address and a parent's card, when they hold a mistake.
+  ///
+  /// A parent or guardian is asked for, not demanded. Kurt's decision, 2026-12-05: a student who does
+  /// not want to give one may go on without. The office holds no contacts at all for the 279 imported
+  /// students, and this form is the only route by which any ever arrive -- so a student who gives up
+  /// at this step costs more than one who skips it. The per-card rule still stands: a card half filled
+  /// in is a mistake, a card left alone is a choice.
+  @override
+  void openMistakes() {
+    if (step == 1 && _provincial.any((f) => _problem(f, _form[f.key]) != null)) {
+      _sameAddress = false;
+      _showProvincial = true;
+    }
+    if (step == 2) {
       for (final type in _contacts.keys) {
-        if (_hasContact(type) &&
-            _contactFields.any((f) => _problem(f, _contacts[type]![f.key]) != null)) {
+        if (_hasContact(type) && _contactFields.any((f) => _problem(f, _contacts[type]![f.key]) != null)) {
           _openContacts.add(type);
         }
       }
-      // Asked for, not demanded. Kurt's decision, 2026-12-05: a student who does not want to
-      // give a parent or guardian may go on without one.
-      //
-      // The office holds no contacts at all for the 279 imported students, and this form is the
-      // only route by which any ever arrive -- so a student who gives up at this step costs more
-      // than one who skips it. The per-card rule still stands below: a card half filled in is a
-      // mistake, a card left alone is a choice.
     }
-    setState(() {});
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    if (!(_formKey.currentState?.validate() ?? true)) {
-      setState(() => _stepError = 'Please fix the fields marked in red.');
-      return;
-    }
-    _goTo(_step + 1);
   }
 
-  void _back() => _goTo(_step - 1);
-
-  void _goTo(int step) => setState(() {
-        _step = step;
-        _stepError = null;
-      });
-
   Future<void> _cancel() async {
-    if (_changedItems.isNotEmpty) {
-      final leave = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Leave without sending?'),
-          content: const Text('Your changes will not be saved.'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Keep editing')),
-            TextButton(
-              key: const ValueKey('confirm_leave_button'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Leave'),
-            ),
-          ],
-        ),
-      );
-      if (leave != true) return;
-    }
-    await _load();
+    if (_changedItems.isNotEmpty && !await confirmLeavingForm(context, 'Your changes will not be saved.')) return;
+    if (mounted) await _load();
   }
 
   Future<void> _submit() async {
-    final s = _status!;
-    setState(() => _sending = true);
+    final s = _status;
+    if (sending || !_editing || s == null) return;
+    setState(() {
+      sending = true;
+      stepError = null;
+    });
     try {
       final message = await _repo.submit(
         termId: s.termId!,
@@ -229,9 +197,17 @@ class _EnrollmentViewState extends State<EnrollmentView> {
       _snack(message);
       await _load();
     } catch (e) {
-      _snack(getFriendlyErrorMessage(e), error: true);
+      // It may have arrived even so: the answer was lost on the way back, or this is the second try
+      // after that. Then the page that says it was sent is the true one, not an error.
+      final now = await _repo.status().then<ReenrollmentStatus?>((s) => s, onError: (_) => null);
+      if (!mounted) return;
+      if (now?.state == ReenrollmentStatus.submitted) {
+        _show(now!);
+      } else {
+        setState(() => stepError = getFriendlyErrorMessage(e));
+      }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => sending = false);
     }
   }
 
@@ -255,12 +231,28 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     };
   }
 
-  void _snack(String text, {bool error = false}) {
+  void _snack(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(text), backgroundColor: error ? AppColors.error : AppColors.success),
+      SnackBar(content: Text(text), backgroundColor: AppColors.success),
     );
   }
+
+  void _copyAddress() {
+    for (final e in provincialFromCurrent.entries) {
+      _form[e.key] = _form[e.value];
+    }
+  }
+
+  /// Unticked, the provincial address on file comes back.
+  void _setSameAddress(bool same) => setState(() {
+        _sameAddress = same;
+        if (same) return _copyAddress();
+        for (final key in provincialFromCurrent.keys) {
+          _form[key] = _original[key];
+        }
+        _showProvincial = _provincial.any((f) => _text(_form[f.key]).isNotEmpty);
+      });
 
   static String _text(Object? v) => fieldText(v);
 
@@ -279,13 +271,22 @@ class _EnrollmentViewState extends State<EnrollmentView> {
 
   bool _anyContactChange(int type) => _contactFields.any((f) => _contactChanged(type, f.key));
 
-  /// Each change and the step it is on, for the review list.
-  List<(String, int)> get _changedItems => [
-        for (final f in _personal) if (_changed(f.key)) (f.label, 0),
-        for (final f in _address) if (_changed(f.key)) (f.label, 1),
-        for (final type in _relations.keys) if (_anyContactChange(type)) (_relations[type]!, 2),
-        for (final f in [..._schooling, ..._family, ..._health]) if (_changed(f.key)) (f.label, 3),
+  /// Each change, what it says now, and the step it is on, for the review list.
+  List<(String, String, int)> get _changedItems => [
+        for (final f in _personal) if (_changed(f.key)) (f.label, shownAnswer(_form, f), 0),
+        for (final f in _address) if (_changed(f.key)) (f.label, shownAnswer(_form, f), 1),
+        for (final type in _relations.keys)
+          if (_anyContactChange(type)) (_relations[type]!, _contactName(type), 2),
+        for (final f in [..._schooling, ..._family, ..._health])
+          if (_changed(f.key)) (f.label, shownAnswer(_form, f), 3),
       ];
+
+  String _contactName(int type) {
+    final name = [for (final k in const ['firstName', 'middleName', 'lastName']) _text(_contacts[type]?[k])]
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+    return name.isEmpty ? '—' : name;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -336,12 +337,16 @@ class _EnrollmentViewState extends State<EnrollmentView> {
     }
     switch (s.state) {
       case ReenrollmentStatus.closed:
-        return const EnrollmentNotice(
-          key: ValueKey('enrollment_closed'),
+        return EnrollmentNotice(
+          key: const ValueKey('enrollment_closed'),
           icon: Icons.event_busy_outlined,
           color: AppColors.textSecondary,
           title: 'Online enrollment is not open right now',
-          lines: ['When the Registrar opens enrollment for the next term, you can enroll here.'],
+          lines: [
+            // Sent in the period that just ended, and turned down or taken back.
+            ?_lastOutcome(s, open: false),
+            'When the Registrar opens enrollment for the next term, you can enroll here.',
+          ],
         );
       case ReenrollmentStatus.notEligible:
         return EnrollmentNotice(
@@ -373,7 +378,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         key: const ValueKey('enrollment_open_banner'),
         title: 'Enrollment for ${s.termLabel} is open',
         lines: [
-          ?_lastOutcome(s),
+          ?_lastOutcome(s, open: true),
           [
             if (s.closesOn != null) 'You can enroll until ${_day.format(s.closesOn!)}.',
             'Your information${s.filledFromTerm != null ? ' from ${s.filledFromTerm}' : ''} is already filled in. '
@@ -384,17 +389,23 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           key: const ValueKey('start_enrollment_button'),
           icon: const Icon(Icons.how_to_reg_outlined, size: 18),
           label: Text('Enroll for ${s.termLabel}'),
-          onPressed: () => setState(() => _editing = true),
+          onPressed: () {
+            // Read now, so the lists are there by the time the address is asked.
+            PhAddresses.load().ignore();
+            setState(() => _editing = true);
+          },
         ),
       );
 
   /// The last enrollment sent for this term was not accepted, or was withdrawn: say so, and why.
-  String? _lastOutcome(ReenrollmentStatus s) {
+  String? _lastOutcome(ReenrollmentStatus s, {required bool open}) {
     final on = s.lastOutcomeAt != null ? ' on ${_day.format(s.lastOutcomeAt!.toLocal())}' : '';
     final why = (s.lastOutcomeReason ?? '').trim().isEmpty ? '.' : ': ${s.lastOutcomeReason!.trim()}.';
     return switch (s.lastOutcome) {
-      'Rejected' => 'The enrollment you sent was not accepted$on$why Correct it and send it again.',
-      'Withdrawn' => 'Your enrollment was withdrawn$on$why You can enroll again.',
+      'Rejected' when open => 'The enrollment you sent was not accepted$on$why Correct it and send it again.',
+      'Withdrawn' when open => 'Your enrollment was withdrawn$on$why You can enroll again.',
+      'Rejected' => 'The enrollment you sent for ${s.termLabel} was not accepted$on$why Please see the Registrar.',
+      'Withdrawn' => 'Your enrollment for ${s.termLabel} was withdrawn$on$why',
       _ => null,
     };
   }
@@ -440,20 +451,20 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   Widget _wizard(ReenrollmentStatus s) => EnrollmentWizard(
         title: 'Enroll for ${s.termLabel}',
         steps: _steps,
-        step: _step,
+        step: step,
         onCancel: _cancel,
-        onBack: _back,
-        onNext: _next,
-        sending: _sending,
-        stepError: _stepError,
-        formKey: _formKey,
+        onBack: back,
+        onNext: next,
+        sending: sending,
+        stepError: stepError,
+        formKey: formKey,
         sendButton: FilledButton.icon(
           key: const ValueKey('send_enrollment_button'),
-          icon: _sending
+          icon: sending
               ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
               : const Icon(Icons.send_rounded, size: 18),
           label: const Text('Send enrollment'),
-          onPressed: _sending || !_confirmed || _yearLevel == null ? null : _submit,
+          onPressed: sending || !confirmed || _yearLevel == null ? null : _submit,
         ),
         child: _stepBody(s),
       );
@@ -462,7 +473,7 @@ class _EnrollmentViewState extends State<EnrollmentView> {
   /// than any gap inside a card.
   static const _cardGap = SizedBox(height: 16);
 
-  Widget _stepBody(ReenrollmentStatus s) => switch (_step) {
+  Widget _stepBody(ReenrollmentStatus s) => switch (step) {
         0 => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -488,24 +499,14 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                 child: _fields(_form, _mainAddress, s.lockedFields, _changed),
               ),
               _cardGap,
-              if (_showProvincial)
-                EnrollmentFormCard(
-                  title: 'Provincial address',
-                  description: 'Only if your home province address is different.',
-                  child: _fields(_form, _provincial, s.lockedFields, _changed),
-                )
-              else
-                EnrollmentFormCard(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: TextButton.icon(
-                      key: const ValueKey('add_provincial_address'),
-                      icon: const Icon(Icons.add_rounded, size: 18),
-                      label: const Text('Add a provincial address'),
-                      onPressed: () => setState(() => _showProvincial = true),
-                    ),
-                  ),
-                ),
+              ProvincialAddressCard(
+                same: _sameAddress,
+                shown: _showProvincial,
+                onSame: _setSameAddress,
+                addKey: const ValueKey('add_provincial_address'),
+                onAdd: () => setState(() => _showProvincial = true),
+                fields: _fields(_form, _provincial, s.lockedFields, _changed),
+              ),
             ],
           ),
         2 => Column(
@@ -618,18 +619,28 @@ class _EnrollmentViewState extends State<EnrollmentView> {
                   child: Text('Nothing. Your information is the same as last time.',
                       style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
                 ),
-              for (final (label, step) in changes)
+              for (final (label, answer, at) in changes)
                 InkWell(
                   key: ValueKey('change_$label'),
-                  onTap: () => _goTo(step),
+                  onTap: () => goTo(at),
                   child: Padding(
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     child: Row(
                       children: [
                         const Icon(Icons.edit_note_rounded, size: 18, color: enrollmentAmber),
                         const SizedBox(width: 8),
-                        Expanded(child: Text(label, style: const TextStyle(fontSize: 14))),
-                        Text(_steps[step], style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(label, style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                              Text(answer,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontSize: 14)),
+                            ],
+                          ),
+                        ),
                         const Icon(Icons.chevron_right_rounded, color: AppColors.textMuted),
                       ],
                     ),
@@ -643,8 +654,8 @@ class _EnrollmentViewState extends State<EnrollmentView> {
           key: const ValueKey('confirm_checkbox'),
           contentPadding: EdgeInsets.zero,
           controlAffinity: ListTileControlAffinity.leading,
-          value: _confirmed,
-          onChanged: (v) => setState(() => _confirmed = v ?? false),
+          value: confirmed,
+          onChanged: (v) => setState(() => confirmed = v ?? false),
           title: const Text('I checked my information and it is correct.', style: TextStyle(fontSize: 14)),
         ),
       ],
@@ -662,6 +673,13 @@ class _EnrollmentViewState extends State<EnrollmentView> {
         locked: locked,
         changed: changed,
         prefix: prefix,
-        onChanged: (key, value) => setState(() => data[key] = value),
+        onChanged: (key, value) {
+          if (!mounted) return;
+          setState(() {
+            data[key] = value;
+            if (_sameAddress && identical(data, _form)) _copyAddress();
+          });
+          recheck();
+        },
       );
 }

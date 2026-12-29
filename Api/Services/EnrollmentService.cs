@@ -198,6 +198,8 @@ public class EnrollmentService : IEnrollmentService
     {
         string? Truncate(string? value, int maxLen, string fieldName)
         {
+            // Postgres cannot store the character U+0000, and answered it with a 500.
+            value = value?.Replace("\0", "");
             if (string.IsNullOrWhiteSpace(value)) return null;
             var trimmed = value.Trim();
             if (trimmed.Length > maxLen)

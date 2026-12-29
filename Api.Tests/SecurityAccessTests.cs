@@ -335,6 +335,29 @@ public class SecurityAccessTests : IClassFixture<SecurityApiFactory>
 
 public class SecurityRateLimitTests
 {
+    /// <summary>
+    /// Everyone on the campus Wi-Fi shares one address. Opening the public form must not use up the
+    /// applications, or the sixth person to look at the page in a minute stops everyone from applying.
+    /// </summary>
+    [Fact]
+    public async Task OpeningThePublicForm_DoesNotUseUpTheApplications()
+    {
+        using var factory = new SecurityApiFactory();
+        factory.Settings["RateLimiting:PublicEnrollPermitLimit"] = "2";
+        var client = factory.CreateClient();
+
+        for (int i = 0; i < 30; i++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/public/enrollment/status")).StatusCode);
+        }
+
+        async Task<HttpStatusCode> Send() =>
+            (await client.PostAsJsonAsync("/api/public/enrollment", new { emailAddress = "nobody@example.com" })).StatusCode;
+        Assert.Equal(HttpStatusCode.BadRequest, await Send());   // closed, but not refused for asking
+        Assert.Equal(HttpStatusCode.BadRequest, await Send());
+        Assert.Equal(HttpStatusCode.TooManyRequests, await Send());
+    }
+
     [Fact]
     public async Task EachPersonHasTheirOwnLimit_OnTheSameAddress()
     {
@@ -461,8 +484,17 @@ public class PersonNameTextTests
     [InlineData("Pen\u0303a", "Peña")]
     [InlineData("O'Brien-Cruz Jr.", "O'Brien-Cruz Jr.")]
     [InlineData("Мария", "Мария")]
+    [InlineData("Ana \U0001F600", "Ana \U0001F600")]
     public void Plain_RemovesAccentsButKeepsEnye(string name, string expected) =>
         Assert.Equal(expected, PersonNameText.Plain(name));
+
+    /// <summary>An emoji is two chars. Half of one cannot be normalized, and used to end in a 500.</summary>
+    [Fact]
+    public void Plain_NeverThrows_OnAnEmojiOrHalfOfOne()
+    {
+        Assert.Equal("\uFFFDAna", PersonNameText.Plain("\uD83DAna"));
+        Assert.Equal("Ana\uFFFD", PersonNameText.Plain("Ana\uDE00"));
+    }
 
     [Fact]
     public void SavedName_LosesAccentsBeforeTheRuleChecksIt()

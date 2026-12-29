@@ -377,7 +377,9 @@ class _ScheduleViewState extends State<ScheduleView> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'No classes were found for ${state.selectedTerm?.label ?? 'this term'}. If you just registered, please allow a few minutes or consult the Registrar.',
+                          // Only the running term can still be filling up. An old one that is empty stays empty.
+                          'No classes were found for ${state.selectedTerm?.label ?? 'this term'}.'
+                          '${state.selectedTerm?.isActive == false ? '' : ' If you just registered, please allow a few minutes or consult the Registrar.'}',
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 13,

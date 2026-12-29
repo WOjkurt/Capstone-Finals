@@ -143,8 +143,8 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
                       color: AppColors.primary.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
-                      Icons.mark_email_unread_outlined,
+                    child: Icon(
+                      widget.state.verified ? Icons.mark_email_read_outlined : Icons.mark_email_unread_outlined,
                       size: 34,
                       color: AppColors.primary,
                     ),
@@ -154,7 +154,11 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
 
                 // Title
                 Text(
-                  widget.state.emailSent ? 'Check your school email' : 'Verify your school email',
+                  widget.state.verified
+                      ? 'Your email is verified'
+                      : widget.state.emailSent
+                          ? 'Check your school email'
+                          : 'Verify your school email',
                   textAlign: TextAlign.center,
                   style: const TextStyle(
                     fontSize: 20,
@@ -166,7 +170,7 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
 
                 // Description
                 Text(
-                  !widget.state.emailSent
+                  !widget.state.emailSent || widget.state.verified
                       ? widget.state.email
                       : widget.state.email.isNotEmpty
                       ? 'We sent a verification link to:\n${widget.state.email}'
@@ -216,7 +220,7 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
 
                 // "I verified my email" button
                 ElevatedButton(
-                  onPressed: _checkVerified,
+                  onPressed: widget.state.checking ? null : _checkVerified,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primary,
                     foregroundColor: Colors.white,
@@ -226,9 +230,13 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
                     ),
                     elevation: 0,
                   ),
-                  child: const Text(
-                    'I verified my email',
-                    style: TextStyle(
+                  child: Text(
+                    widget.state.checking
+                        ? 'Checking…'
+                        : widget.state.verified
+                            ? 'Try again'
+                            : 'I verified my email',
+                    style: const TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
                     ),
@@ -236,9 +244,9 @@ class _VerifyEmailViewState extends State<VerifyEmailView> {
                 ),
                 const SizedBox(height: 12),
 
-                // "Resend" button with cooldown
-                OutlinedButton(
-                  onPressed: _cooldownSeconds > 0 ? null : _resend,
+                // "Resend" button with cooldown. Nothing to resend once the email is verified.
+                if (!widget.state.verified) OutlinedButton(
+                  onPressed: _cooldownSeconds > 0 || widget.state.checking ? null : _resend,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.primary,
                     padding: const EdgeInsets.symmetric(vertical: 14),

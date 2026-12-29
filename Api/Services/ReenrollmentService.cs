@@ -133,13 +133,18 @@ public partial class ReenrollmentService : IReenrollmentService
                        Domain.IdentityAccess.UserDetails? details = null) =>
             new(status, term, source, contacts ?? new(), details);
 
-        var term = (await _context.AcademicTerms.AsNoTracking()
-                .Where(t => t.EnrollmentOpensOn != null && t.EnrollmentClosesOn != null &&
-                            t.EnrollmentOpensOn <= today && t.EnrollmentClosesOn >= today)
-                .ToListAsync())
-            .OrderBy(t => t.EnrollmentClosesOn)
-            .FirstOrDefault();
-        if (term == null) return Done();
+        var started = await _context.AcademicTerms.AsNoTracking()
+            .Where(t => t.EnrollmentOpensOn != null && t.EnrollmentClosesOn != null && t.EnrollmentOpensOn <= today)
+            .ToListAsync();
+        var term = started.Where(t => t.EnrollmentClosesOn >= today).MinBy(t => t.EnrollmentClosesOn);
+        if (term == null)
+        {
+            // Closed, but a student who sent a form in the period that just ended still needs to see
+            // where it stands: the Registrar goes on reading them after the last day.
+            var ended = started.MaxBy(t => t.EnrollmentClosesOn);
+            if (ended != null) await TellSentAsync(status, studentId, ended);
+            return Done();
+        }
 
         status.TermId = term.TermID;
         status.TermLabel = TermLabel.Format(term.SchoolYear, term.Semester);
@@ -180,28 +185,7 @@ public partial class ReenrollmentService : IReenrollmentService
             return Done(term, details: details);
         }
 
-        // Already sent for this term. A rejected one can be sent again, and so can a withdrawn one:
-        // a student who withdrew and changed their mind enrolls again in the same term.
-        var thisTerm = await _context.EnrollmentApplications.AsNoTracking()
-            .Where(a => a.StudentUserID == studentId && a.TermID == term.TermID)
-            .OrderByDescending(a => a.CreatedAt)
-            .ToListAsync();
-        var sent = thisTerm.FirstOrDefault(a =>
-            a.Status != EnrollmentApplicationStatus.Rejected && a.Status != EnrollmentApplicationStatus.Withdrawn);
-        // ...and the student is told what happened to the last one, not just "Enrollment is open".
-        if (sent == null && thisTerm.FirstOrDefault() is { } last)
-        {
-            status.LastOutcome = EnrollmentApplicationStatus.GetName(last.Status);
-            status.LastOutcomeReason = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectionReason : last.WithdrawnReason;
-            status.LastOutcomeAt = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectedAt : last.WithdrawnAt;
-        }
-        if (sent != null)
-        {
-            status.State = ReenrollmentStates.Submitted;
-            status.SubmittedAt = sent.CreatedAt;
-            status.ApplicationStatus = EnrollmentApplicationStatus.GetName(sent.Status);
-            return Done(term, details: details);
-        }
+        if (await TellSentAsync(status, studentId, term)) return Done(term, details: details);
 
         if (details.ProgramID == null)
         {
@@ -276,6 +260,37 @@ public partial class ReenrollmentService : IReenrollmentService
                 .Select(a => TermLabel.Format(a.Term!.SchoolYear, a.Term.Semester))
                 .FirstOrDefaultAsync();
         return Done(term, source, contacts, details);
+    }
+
+    /// <summary>
+    /// Whether the student already sent an enrollment for this term, writing what became of it on the
+    /// status. A rejected one can be sent again, and so can a withdrawn one: a student who withdrew and
+    /// changed their mind enrolls again in the same term. They are told what happened to the last one.
+    /// </summary>
+    private async Task<bool> TellSentAsync(ReenrollmentStatusDto status, Guid studentId, AcademicTerm term)
+    {
+        var thisTerm = await _context.EnrollmentApplications.AsNoTracking()
+            .Where(a => a.StudentUserID == studentId && a.TermID == term.TermID)
+            .OrderByDescending(a => a.CreatedAt)
+            .ToListAsync();
+        if (thisTerm.Count == 0) return false;
+
+        status.TermId = term.TermID;
+        status.TermLabel = TermLabel.Format(term.SchoolYear, term.Semester);
+        var sent = thisTerm.FirstOrDefault(a =>
+            a.Status != EnrollmentApplicationStatus.Rejected && a.Status != EnrollmentApplicationStatus.Withdrawn);
+        if (sent == null)
+        {
+            var last = thisTerm[0];
+            status.LastOutcome = EnrollmentApplicationStatus.GetName(last.Status);
+            status.LastOutcomeReason = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectionReason : last.WithdrawnReason;
+            status.LastOutcomeAt = last.Status == EnrollmentApplicationStatus.Rejected ? last.RejectedAt : last.WithdrawnAt;
+            return false;
+        }
+        status.State = ReenrollmentStates.Submitted;
+        status.SubmittedAt = sent.CreatedAt;
+        status.ApplicationStatus = EnrollmentApplicationStatus.GetName(sent.Status);
+        return true;
     }
 
     private static bool IsBefore(AcademicTerm a, AcademicTerm b) =>

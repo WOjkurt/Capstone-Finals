@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:firebase_auth/firebase_auth.dart' show User;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_it/get_it.dart';
 import 'package:http/http.dart' as http;
@@ -241,6 +242,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Sign In to Portal'), findsOneWidget);
     }, () => MockClient((_) async => http.Response('{"isOpen": false}', 200)));
+  });
+
+  test('the portal carries the address lists of the enrollment forms', () async {
+    final data = await rootBundle.load('packages/sis_student_app/assets/data/ph_addresses.json');
+    expect(data.lengthInBytes, greaterThan(500000));
   });
 
   testWidgets('a part that will not download offers a refresh', (tester) async {

@@ -9,6 +9,8 @@ import 'package:sis_student_app/repositories/public_enrollment_repository.dart';
 import 'package:sis_student_app/theme/app_theme.dart';
 import 'package:sis_student_app/views/apply_view.dart';
 
+import 'enrollment_helpers.dart';
+
 Map<String, dynamic> openStatus() => {
       'isOpen': true,
       'termLabel': '2026-2027 · 2nd Semester',
@@ -134,18 +136,18 @@ void main() {
 
     Future<void> next(WidgetTester tester) async {
       await tester.tap(find.byKey(const ValueKey('next_button')));
-      await tester.pumpAndSettle();
+      await settleStep(tester);
     }
 
     Future<void> back(WidgetTester tester) async {
       await tester.tap(find.byKey(const ValueKey('back_button')));
-      await tester.pumpAndSettle();
+      await settleStep(tester);
     }
 
     /// From the review, jumps back to one step through its line in "Your answers".
     Future<void> openStep(WidgetTester tester, int step) async {
       await tapAt(tester, ValueKey('apply_review_step_$step'));
-      await tester.pumpAndSettle();
+      await settleStep(tester);
     }
 
     /// Unfolds a father (1), mother (2) or guardian (3) card on the parents step.
@@ -162,7 +164,7 @@ void main() {
         final nextButton = find.byKey(const ValueKey('next_button'));
         if (nextButton.evaluate().isEmpty) break;
         await tester.tap(nextButton);
-        await tester.pumpAndSettle();
+        await settleStep(tester);
         if (find.byKey(const ValueKey('step_error')).evaluate().isNotEmpty) return;
       }
       final confirm = find.byKey(const ValueKey('confirm_checkbox'));
@@ -171,20 +173,6 @@ void main() {
         await tester.pumpAndSettle();
       }
       await tapAt(tester, const ValueKey('apply_submit_button'));
-    }
-
-    /// Opens the calendar on a date field and accepts whatever it opens on, which is fixed:
-    /// a birthday opens 18 years ago, anything else opens at the start of this year.
-    Future<void> pickDate(WidgetTester tester, String key) async {
-      await tapAt(tester, ValueKey(key));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-    }
-
-    String openedOn({required bool birthday}) {
-      final year = DateTime.now().year - (birthday ? 18 : 0);
-      return '$year-01-01';
     }
 
     Future<void> choose(WidgetTester tester, String key, String value) async {
@@ -199,7 +187,7 @@ void main() {
     /// Everything the form insists on, step by step, ending on the review. A transferee's
     /// previous college and course are filled in too when the schooling step asks for them.
     Future<void> fillTheRequiredAnswers(WidgetTester tester) async {
-      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+      await pickFrom(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
       await next(tester);
 
       await type(tester, 'apply:lastName', 'Dela Cruz');
@@ -208,16 +196,14 @@ void main() {
       // Sex is required: the API has always refused an empty one, and the form now says so
       // rather than letting the applicant find out from a 400.
       await choose(tester, 'apply:sex', 'Male');
-      await type(tester, 'apply:nationality', 'Filipino');
-      await pickDate(tester, 'apply:dateOfBirth');
+      await typeDate(tester, 'apply:dateOfBirth', '03/14/2006');
       await next(tester);
 
       await type(tester, 'apply_email', 'applicant@example.com');
       await type(tester, 'apply:mobileNumber', '09171234567');
-      await type(tester, 'apply:barangay', 'Pardo');
-      await type(tester, 'apply:cityMunicipality', 'Cebu City');
-      await type(tester, 'apply:province', 'Cebu');
-      await type(tester, 'apply:zipCode', '6000');
+      await pickFrom(tester, 'apply:province', 'Cebu');
+      await pickFrom(tester, 'apply:cityMunicipality', 'Cebu City');
+      await pickFrom(tester, 'apply:barangay', 'Guadalupe');
       await next(tester);
 
       await next(tester); // parents and guardian: asked for, not demanded
@@ -297,7 +283,7 @@ void main() {
 
     testWidgets('an applicant must give their name, as the server refuses one without it', (tester) async {
       await pump(tester);
-      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+      await pickFrom(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
       await next(tester);
 
       await next(tester);
@@ -314,7 +300,7 @@ void main() {
       final answers = find.byKey(const ValueKey('apply_answers_card'));
       expect(find.descendant(of: answers, matching: find.text('BSIT — BS Information Technology · New student')),
           findsOneWidget);
-      expect(find.descendant(of: answers, matching: find.text('Juan Dela Cruz')), findsOneWidget);
+      expect(find.descendant(of: answers, matching: find.text('Juan Dela Cruz · Born Mar 14, 2006')), findsOneWidget);
       expect(find.descendant(of: answers, matching: find.text('None given')), findsOneWidget);
 
       // Not sent until they say they checked it.
@@ -586,7 +572,7 @@ void main() {
       await type(tester, 'apply_c1:middleName', 'Santos');
       await type(tester, 'apply_c1:lastName', 'Cruz');
       await type(tester, 'apply_c1:contactNo', '09170000001');
-      await pickDate(tester, 'apply_c1:dateOfBirth');
+      await typeDate(tester, 'apply_c1:dateOfBirth', '04/02/1980');
       await type(tester, 'apply_c1:workplace', 'City Hall');
       await type(tester, 'apply_c1:facebookAccount', 'pedro.cruz');
 
@@ -597,7 +583,7 @@ void main() {
       final father = (sentForm()['contacts'] as List<dynamic>).single as Map<String, dynamic>;
       expect(father['relationType'], 1);
       expect(father['middleName'], 'Santos');
-      expect(father['dateOfBirth'], openedOn(birthday: true));
+      expect(father['dateOfBirth'], '1980-04-02');
       expect(father['workplace'], 'City Hall');
       expect(father['facebookAccount'], 'pedro.cruz');
     });
@@ -626,7 +612,8 @@ void main() {
       await openContact(tester, 3);
       await type(tester, 'apply_c3:firstName', 'Tita');
       await type(tester, 'apply_c3:lastName', 'Reyes');
-      await type(tester, 'apply_c3:guardianRelationshipDescription', 'Aunt');
+      await type(tester, 'apply_c3:contactNo', '09170000003');
+      await pickFrom(tester, 'apply_c3:guardianRelationshipDescription', 'Aunt');
       await tapAt(tester, const ValueKey('apply_lives_with_guardian'));
       await tester.pump();
 
@@ -777,7 +764,7 @@ void main() {
 
     testWidgets('cancelling with answers asks first, then goes back to the start, emptied', (tester) async {
       await pump(tester);
-      await choose(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
+      await pickFrom(tester, 'apply_course_picker', 'BSIT — BS Information Technology');
 
       await tester.tap(find.byKey(const ValueKey('cancel_application_button')));
       await tester.pumpAndSettle();

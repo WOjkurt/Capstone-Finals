@@ -11,16 +11,19 @@ public static class PersonNameText
     public static string Plain(string text)
     {
         var plain = new StringBuilder(text.Length);
-        foreach (char letter in text.Normalize(NormalizationForm.FormC))
+        // By whole character, not by char: an emoji is two chars, and half of one cannot be
+        // normalized. Reading it as runes also replaces a half that arrives on its own.
+        var whole = string.Concat(text.EnumerateRunes());
+        foreach (var letter in whole.Normalize(NormalizationForm.FormC).EnumerateRunes())
         {
-            if (letter is 'Ñ' or 'ñ')
+            if (letter.Value is 'Ñ' or 'ñ')
             {
-                plain.Append(letter);
+                plain.Append((char)letter.Value);
                 continue;
             }
-            foreach (char part in letter.ToString().Normalize(NormalizationForm.FormD))
+            foreach (var part in letter.ToString().Normalize(NormalizationForm.FormD).EnumerateRunes())
             {
-                if (CharUnicodeInfo.GetUnicodeCategory(part) != UnicodeCategory.NonSpacingMark) plain.Append(part);
+                if (Rune.GetUnicodeCategory(part) != UnicodeCategory.NonSpacingMark) plain.Append(part.ToString());
             }
         }
         return plain.ToString();

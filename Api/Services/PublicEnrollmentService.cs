@@ -59,15 +59,17 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
         var term = await OpenTermAsync(today);
         if (term == null) return new PublicEnrollmentStatusDto { IsOpen = false };
 
-        var programs = await _context.AcademicPrograms.AsNoTracking()
-            .OrderBy(p => p.ProgramCode)
+        // With its major: two BTVTED programs have the same name and differ only in that.
+        var programs = (await _context.AcademicPrograms.AsNoTracking()
+                .OrderBy(p => p.ProgramCode)
+                .ToListAsync())
             .Select(p => new PublicProgramDto
             {
                 ProgramId = p.ProgramID,
                 ProgramCode = p.ProgramCode,
-                ProgramName = p.ProgramName
+                ProgramName = p.FullName
             })
-            .ToListAsync();
+            .ToList();
 
         return new PublicEnrollmentStatusDto
         {
@@ -89,30 +91,32 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
         // Lower-cased like the Excel importer does with the Google Form's address column, so the
         // same applicant does not appear twice to the Registrar for having capitalised their name.
         var email = (dto.EmailAddress ?? string.Empty).Trim().ToLowerInvariant();
-        if (email.Length > 320 || !Email().IsMatch(email))
+        if (email.Length > 320 || email.Any(char.IsControl) || !Email().IsMatch(email))
         {
             throw new InvalidOperationException(
                 "That does not look like an email address. The Registrar replies to this, so it has to be right.");
         }
         dto.EmailAddress = email;
 
-        Required(form.FirstName, "First name");
-        Required(form.LastName, "Last name");
-
         // Dates are checked here and rewritten as yyyy-MM-dd, not left as the applicant typed
         // them. The Registrar's own form takes a real date for both of these, so a blank or a
         // "dunno" would reach them as a response they cannot save without retyping it -- and the
         // applicant would be long gone by then. A date picker in the page is not enough on its
         // own: this endpoint is open, so anything can be posted to it.
-        form.DateOfBirth = Date(form.DateOfBirth, "Date of birth");
-        form.YearGraduated = Date(form.YearGraduated, "Year of last school attended");
+        form.DateOfBirth = Date(form.DateOfBirth, "Date of birth", yearIsEnough: false);
+        form.YearGraduated = Date(form.YearGraduated, "Year of last school attended", yearIsEnough: true);
+
+        // Contacts may also arrive inside the form, where nothing below would look at them.
+        dto.Contacts = (dto.Contacts is { Count: > 0 } ? dto.Contacts : form.Contacts ?? new())
+            .Where(c => c != null && !PublicApplicationRules.IsBlank(c))
+            .ToList();
+        form.Contacts = null;
         foreach (var contact in dto.Contacts)
         {
             // Optional for a contact, but still a date when it is given.
-            if (!string.IsNullOrWhiteSpace(contact.DateOfBirth))
-            {
-                contact.DateOfBirth = Date(contact.DateOfBirth, $"Date of birth for {contact.FirstName} {contact.LastName}".Trim());
-            }
+            contact.DateOfBirth = string.IsNullOrWhiteSpace(contact.DateOfBirth)
+                ? null
+                : Date(contact.DateOfBirth, $"Date of birth for {contact.FirstName} {contact.LastName}".Trim(), yearIsEnough: false);
         }
 
         if (form.StudentType is not { } type || !AcceptedStudentTypes.Contains(type))
@@ -126,6 +130,16 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
         {
             throw new InvalidOperationException("Choose the course you are applying for.");
         }
+        // Compared here, not in the query: what a stranger typed never goes to the database as is.
+        var wanted = form.IncomingCourse.Trim();
+        var course = (await _context.AcademicPrograms.AsNoTracking().Select(p => p.ProgramCode).ToListAsync())
+                .FirstOrDefault(code => string.Equals(code.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException("Choose the course you are applying for from the list.");
+        form.IncomingCourse = course;
+        // The Registrar's screen goes by this one first, and the page never sends it.
+        form.IntendedProgramCode = null;
+
+        PublicApplicationRules.Check(form, dto.Contacts, transferee: type == 3, today);
 
         // Set here, not taken from the applicant: which term they are applying for is the school's
         // fact, and a first-year starts at year 1. A transferee's year level is left for the
@@ -191,24 +205,16 @@ public partial class PublicEnrollmentService : IPublicEnrollmentService
     public static string ReferenceFor(Guid responseId) =>
         responseId.ToString().Split('-')[0].ToUpperInvariant();
 
-    private static void Required(string? value, string what)
-    {
-        if (string.IsNullOrWhiteSpace(value))
-        {
-            throw new InvalidOperationException($"{what} is required.");
-        }
-    }
-
     /// <summary>
-    /// A date the Registrar's form will accept, written as yyyy-MM-dd. A bare year counts, the way
-    /// the Excel importer reads the Google Form's "year of last school attended" column.
+    /// A date the Registrar's form will accept, written as yyyy-MM-dd. For a school year a bare year
+    /// counts, the way the Excel importer reads the Google Form's "year of last school attended" column.
     /// </summary>
-    private static string Date(string? raw, string what)
+    private static string Date(string? raw, string what, bool yearIsEnough)
     {
         var text = (raw ?? string.Empty).Trim();
         if (text.Length == 0) throw new InvalidOperationException($"{what} is required.");
 
-        if (int.TryParse(text, out var year) && year is >= 1900 and <= 2100)
+        if (yearIsEnough && int.TryParse(text, out var year) && year is >= 1900 and <= 2100)
         {
             return new DateOnly(year, 1, 1).ToString("yyyy-MM-dd");
         }

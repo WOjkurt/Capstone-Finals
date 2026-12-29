@@ -61,7 +61,7 @@ public class PublicEnrollmentController : ControllerBase
     /// <summary>Whether enrollment is open, and the courses to choose from. No personal data.</summary>
     [HttpGet("status")]
     [AllowAnonymous]
-    [EnableRateLimiting("enroll-public")]
+    [EnableRateLimiting("enroll-public-status")]
     public async Task<IActionResult> GetStatus()
     {
         AsPublicApplicant();

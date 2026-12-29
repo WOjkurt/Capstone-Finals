@@ -42,6 +42,7 @@ public class ForwardedHeaderTrustTests
     private static async Task<List<HttpStatusCode>> TenSubmissions(string connectingFrom, Func<int, string> forwardedFor)
     {
         using var root = new SecurityApiFactory();
+        root.Settings["RateLimiting:PublicEnrollPermitLimit"] = "5";
         using var factory = root.WithWebHostBuilder(b => b.ConfigureTestServices(s =>
             s.AddTransient<IStartupFilter>(_ => new ConnectingFrom(IPAddress.Parse(connectingFrom)))));
         var client = factory.CreateClient();

@@ -75,11 +75,31 @@ public class PublicEnrollmentTests : IDisposable
                 LastName = last,
                 StudentType = studentType,
                 IncomingCourse = course,
+                Sex = "Female",
+                CivilStatus = "Single",
+                Nationality = "Filipino",
                 MobileNumber = "09171234567",
+                Barangay = "Pardo",
+                CityOfMunicipality = "Cebu City",
+                Province = "Cebu",
+                ZipCode = "6000",
                 DateOfBirth = "2005-03-14",
+                LastSchoolAttended = "Abellana National School",
                 YearGraduated = "2024",
+                PreviousCollege = studentType == 3 ? "Some University" : null,
+                PreviousCourse = studentType == 3 ? "BS Information Technology" : null,
             }
         };
+
+    private static ResponseContactDto Contact(int relation = 1, string first = "Pedro", string last = "Cruz", string number = "09170000001") =>
+        new() { FirstName = first, LastName = last, RelationType = relation, ContactNo = number };
+
+    private async Task<string> Refused(CreateEnrollmentResponseDto dto)
+    {
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => _service.SubmitAsync(dto, WhileOpen));
+        Assert.Empty(_recorded);
+        return refused.Message;
+    }
 
     // ── Is anyone allowed in today ───────────────────────────────────────────
 
@@ -200,8 +220,7 @@ public class PublicEnrollmentTests : IDisposable
     public async Task Submit_KeepsAPreviousCollegeFromATransferee()
     {
         var dto = Application(studentType: 3);
-        dto.Form!.PreviousCollege = "Some University";
-        dto.Form.PreviousStudentID = "2019-00123";
+        dto.Form!.PreviousStudentID = "2019-00123";
 
         await _service.SubmitAsync(dto, WhileOpen);
 
@@ -498,17 +517,163 @@ public class PublicEnrollmentTests : IDisposable
         Assert.Equal(20, Assert.Single(_recorded).Form!.Age);
     }
 
-    [Fact]
-    public async Task Submit_LeavesTheAgeUnsetWhenTheBirthdayIsInTheFuture()
+    // ── Everything the page asks for, the server asks for too ────────────────
+
+    public static TheoryData<string, string> RequiredAnswers => new()
     {
-        // A readable date, so it is kept and the Registrar can see and correct it -- but no age is
-        // invented from it. A missing birthday is refused outright, which is tested separately.
-        var notYetBorn = Application();
-        notYetBorn.Form!.DateOfBirth = "2030-01-01";
+        { nameof(ResponseFormDataDto.LastName), "Last name is required." },
+        { nameof(ResponseFormDataDto.FirstName), "First name is required." },
+        { nameof(ResponseFormDataDto.Sex), "Sex is required." },
+        { nameof(ResponseFormDataDto.CivilStatus), "Civil status is required." },
+        { nameof(ResponseFormDataDto.Nationality), "Nationality is required." },
+        { nameof(ResponseFormDataDto.MobileNumber), "Mobile number is required." },
+        { nameof(ResponseFormDataDto.Province), "Province is required." },
+        { nameof(ResponseFormDataDto.CityOfMunicipality), "City / municipality is required." },
+        { nameof(ResponseFormDataDto.Barangay), "Barangay is required." },
+        { nameof(ResponseFormDataDto.ZipCode), "ZIP code is required." },
+        { nameof(ResponseFormDataDto.LastSchoolAttended), "Last school attended is required." },
+        { nameof(ResponseFormDataDto.YearGraduated), "Year of last school attended is required." },
+        { nameof(ResponseFormDataDto.PreviousCollege), "Previous college is required." },
+        { nameof(ResponseFormDataDto.PreviousCourse), "Previous course is required." },
+    };
 
-        await _service.SubmitAsync(notYetBorn, WhileOpen);
+    [Theory]
+    [MemberData(nameof(RequiredAnswers))]
+    public async Task Submit_WithARequiredAnswerMissing_IsRefusedAndSaysWhichOne(string field, string message)
+    {
+        foreach (var empty in new[] { null, "", "   " })
+        {
+            var dto = Application(studentType: 3);
+            typeof(ResponseFormDataDto).GetProperty(field)!.SetValue(dto.Form, empty);
+            Assert.Equal(message, await Refused(dto));
+        }
+    }
 
-        Assert.Null(Assert.Single(_recorded).Form!.Age);
+    [Theory]
+    [InlineData(nameof(ResponseFormDataDto.FirstName), "Ana3", "First name can only use")]
+    [InlineData(nameof(ResponseFormDataDto.LastName), "Cruz \U0001F600", "Last name can only use")]
+    [InlineData(nameof(ResponseFormDataDto.MiddleName), "S4ntos", "Middle name can only use")]
+    [InlineData(nameof(ResponseFormDataDto.MobileNumber), "12345", "Mobile number must be 11 digits")]
+    [InlineData(nameof(ResponseFormDataDto.ZipCode), "60", "ZIP code must be 4 digits")]
+    [InlineData(nameof(ResponseFormDataDto.ProvZipCode), "60000", "Provincial ZIP code must be 4 digits")]
+    [InlineData(nameof(ResponseFormDataDto.DateOfBirth), "2099-01-01", "cannot be in the future")]
+    [InlineData(nameof(ResponseFormDataDto.DateOfBirth), "2020-01-01", "does not look right")]
+    [InlineData(nameof(ResponseFormDataDto.DateOfBirth), "1900-01-01", "does not look right")]
+    [InlineData(nameof(ResponseFormDataDto.DateOfBirth), "2005", "not a date")]
+    [InlineData(nameof(ResponseFormDataDto.YearGraduated), "2099", "does not look right")]
+    [InlineData(nameof(ResponseFormDataDto.YearGraduated), "1990", "does not look right")]
+    [InlineData(nameof(ResponseFormDataDto.LRN), "1234", "12 digits")]
+    [InlineData(nameof(ResponseFormDataDto.IncomingCourse), "Astronaut", "from the list")]
+    public async Task Submit_WithAnAnswerTheRegistrarCouldNotSave_IsRefused(string field, string value, string message)
+    {
+        var dto = Application();
+        typeof(ResponseFormDataDto).GetProperty(field)!.SetValue(dto.Form, value);
+        Assert.Contains(message, await Refused(dto));
+    }
+
+    [Theory]
+    [InlineData(-3)]
+    [InlineData(99)]
+    public async Task Submit_WithAnImpossibleNumberOfSiblings_IsRefused(int siblings)
+    {
+        var dto = Application();
+        dto.Form!.NumberOfSiblings = siblings;
+        Assert.Contains("Number of siblings", await Refused(dto));
+    }
+
+    [Fact]
+    public async Task Submit_WithATooLongAnswer_SaysSo_InsteadOfCuttingIt()
+    {
+        var dto = Application();
+        dto.Form!.HouseStreet = new string('a', 501);
+        Assert.Equal("House no. / street is too long. Use 500 characters or fewer.", await Refused(dto));
+    }
+
+    [Fact]
+    public async Task Submit_AcceptsWhatPeopleReallyType()
+    {
+        var dto = Application(first: "José Niño", last: "Dela Peña-Cruz");
+        dto.Form!.MobileNumber = "+63 917 123 4567";
+        dto.Form.ZipCode = "6 000";
+        dto.Form.LRN = "1234-5678-9012";
+        dto.Form.YearGraduated = "2027";   // the school year running now, 2026-2027
+        dto.Form.NumberOfSiblings = 0;
+        dto.Form.IncomingCourse = " bsit ";
+        dto.Contacts.Add(Contact(number: "032 253 1234"));
+        dto.Contacts.Add(Contact(2, "N/A", "N/A", "N/A"));
+
+        await _service.SubmitAsync(dto, WhileOpen);
+
+        var sent = Assert.Single(_recorded).Form!;
+        Assert.Equal("Jose Niño", sent.FirstName);
+        Assert.Equal("09171234567", sent.MobileNumber);
+        Assert.Equal("6000", sent.ZipCode);
+        Assert.Equal("BSIT", sent.IncomingCourse);
+    }
+
+    [Fact]
+    public async Task Submit_WithAContactStartedButNotFinished_IsRefused()
+    {
+        var noNumber = Application();
+        noNumber.Contacts.Add(Contact(number: ""));
+        Assert.Equal("Father's contact number is required.", await Refused(noNumber));
+
+        var noName = Application();
+        noName.Contacts.Add(Contact(2, first: "", last: ""));
+        Assert.Equal("Mother's last name is required.", await Refused(noName));
+
+        var badNumber = Application();
+        badNumber.Contacts.Add(Contact(3, number: "123"));
+        Assert.Contains("Guardian's contact number must be", await Refused(badNumber));
+
+        var twice = Application();
+        twice.Contacts.AddRange(new[] { Contact(), Contact(first: "Juan") });
+        Assert.Contains("Father is given twice", await Refused(twice));
+
+        var nobody = Application();
+        nobody.Contacts.Add(Contact(0));
+        Assert.Contains("father, mother or guardian", await Refused(nobody));
+    }
+
+    [Fact]
+    public async Task Submit_LeavesOutAContactWithNothingInIt()
+    {
+        var dto = Application();
+        dto.Contacts.Add(new ResponseContactDto { RelationType = 3, LivingWithGuardian = true });
+        dto.Contacts.Add(Contact());
+
+        await _service.SubmitAsync(dto, WhileOpen);
+
+        Assert.Equal(1, Assert.Single(Assert.Single(_recorded).Contacts).RelationType);
+    }
+
+    [Fact]
+    public async Task Submit_ChecksContactsSentInsideTheForm_LikeTheOthers()
+    {
+        var dto = Application();
+        dto.Form!.Contacts = new() { Contact(number: "123") };
+        Assert.Contains("Father's contact number", await Refused(dto));
+
+        dto = Application();
+        dto.Form!.Contacts = new() { Contact() };
+        dto.Contacts = null!;
+        await _service.SubmitAsync(dto, WhileOpen);
+        Assert.Single(Assert.Single(_recorded).Contacts);
+    }
+
+    [Fact]
+    public async Task Status_NamesEachCourseWithItsMajor()
+    {
+        _context.AcademicPrograms.AddRange(
+            new AcademicProgram { ProgramID = 3, ProgramCode = "BTVTED-AT", ProgramName = "Bachelor of Technical-Vocational Teacher Education", Major = "Automotive Technology" },
+            new AcademicProgram { ProgramID = 4, ProgramCode = "BTVTED-MT", ProgramName = "Bachelor of Technical-Vocational Teacher Education", Major = "Mechanical Technology" });
+        _context.SaveChanges();
+
+        var names = (await _service.GetStatusAsync(WhileOpen)).Programs.Select(p => p.ProgramName).ToList();
+
+        Assert.Contains("Bachelor of Technical-Vocational Teacher Education, Major in Automotive Technology", names);
+        Assert.Contains("Bachelor of Technical-Vocational Teacher Education, Major in Mechanical Technology", names);
+        Assert.Contains("BS Computer Science", names);
     }
 
     // ── The controller, where the database is told who is asking ─────────────

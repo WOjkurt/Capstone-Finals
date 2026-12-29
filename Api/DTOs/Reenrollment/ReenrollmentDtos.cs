@@ -56,7 +56,7 @@ public class ReenrollmentStatusDto
 
 public static class ReenrollmentStates
 {
-    /// <summary>No term is open for online enrollment today.</summary>
+    /// <summary>No term is open for online enrollment today, and nothing was sent in the period that ended last.</summary>
     public const string Closed = "Closed";
     /// <summary>The student has to see the Registrar (no earlier term, already has a load...).
     /// No form on file is NOT one of these any more -- they fill one in.</summary>

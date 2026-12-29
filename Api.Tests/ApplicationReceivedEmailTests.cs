@@ -43,6 +43,8 @@ public class ApplicationReceivedEmailTests : IDisposable
         {
             FirstName = "Ana", LastName = "Cruz", StudentType = 1, IncomingCourse = "BSIT",
             MobileNumber = "09171234567", DateOfBirth = "2005-03-14", YearGraduated = "2024",
+            Sex = "Female", CivilStatus = "Single", Nationality = "Filipino", LastSchoolAttended = "Abellana National School",
+            Barangay = "Pardo", CityOfMunicipality = "Cebu City", Province = "Cebu", ZipCode = "6000",
         },
     };
 
